@@ -1,10 +1,10 @@
 import { test, expect, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { makeStubScript, type Scenario } from './helpers'
+import { makeStubScript, type Scenario, type StubOverrides } from './helpers'
 
 /** 加载渲染产物页面（去掉 CSP meta 以免拦截测试注入），并注入 window.opia 内存桩。 */
-export async function loadApp(page: Page, scenario: Scenario): Promise<void> {
+export async function loadApp(page: Page, scenario: Scenario, overrides?: StubOverrides): Promise<void> {
   const html = readFileSync(join(__dirname, '../../out/renderer/index.html'), 'utf-8').replace(
     /<meta[\s\S]*?Content-Security-Policy[\s\S]*?>/,
     ''
@@ -16,7 +16,7 @@ export async function loadApp(page: Page, scenario: Scenario): Promise<void> {
       void route.continue()
     }
   })
-  await page.addInitScript(makeStubScript(scenario))
+  await page.addInitScript(makeStubScript(scenario, overrides))
   await page.goto('/')
   // App ready：标题栏「设置」按钮出现即初始化完成（限定 banner，避免与 settings 标签按钮的 title 冲突）
   await page.getByRole('banner').getByTitle('设置').waitFor({ state: 'visible' })

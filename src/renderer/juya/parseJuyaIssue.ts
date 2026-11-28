@@ -54,6 +54,11 @@ export interface JuyaSection {
   entries: JuyaEntry[]
 }
 
+export interface JuyaIssueFooter {
+  notice: string | null
+  links: JuyaLink[]
+}
+
 export interface JuyaIssue {
   /** 期头（首个 h1） */
   heading: string
@@ -61,6 +66,7 @@ export interface JuyaIssue {
   overview?: JuyaOverviewEntry[]
   /** 全文栏目（概览除外） */
   sections: JuyaSection[]
+  footer?: JuyaIssueFooter
 }
 
 /** 从 code 元素文本提取编号：'#3' → '3'；无效返回 null */
@@ -140,6 +146,44 @@ function parseEntry(h3: Element): JuyaEntry {
   return entry
 }
 
+/** 只移出末条新闻所在容器末尾的期号页脚，保留条目内部的分隔线和正文。 */
+function extractIssueFooter(lastEntry: Element): JuyaIssueFooter | undefined {
+  const paragraph = lastEntry.parentElement?.lastElementChild
+  const divider = paragraph?.previousElementSibling
+  if (paragraph?.tagName !== 'P' || divider?.tagName !== 'HR' || paragraph.querySelector('img')) return
+
+  const links = [...paragraph.querySelectorAll(':scope > a[href]')].map((anchor) => ({
+    text: (anchor.textContent ?? '').trim(),
+    href: anchor.getAttribute('href') ?? ''
+  }))
+  if (
+    links.length !== 2 ||
+    links[0].text !== '查看网页全文' ||
+    links[1].text !== '查看 Markdown' ||
+    !/^查看网页全文\s*·\s*查看 Markdown$/.test(paragraph.textContent?.trim() ?? '') ||
+    links.some(({ href }) => !/^https?:\/\//i.test(href) || !URL.canParse(href))
+  ) {
+    return
+  }
+
+  const previous = divider.previousElementSibling
+  const noticeLabel = previous?.firstElementChild
+  const noticeText = previous?.textContent?.trim() ?? ''
+  const notice =
+    previous?.tagName === 'P' &&
+    previous.previousElementSibling?.tagName === 'HR' &&
+    !previous.querySelector('img') &&
+    noticeLabel?.tagName === 'STRONG' &&
+    noticeLabel.textContent?.trim() === '提示' &&
+    /^提示\s*[：:]\s*内容由\s*AI\s*辅助创作/.test(noticeText)
+      ? previous
+      : null
+
+  paragraph.remove()
+  notice?.remove()
+  return { notice: notice ? noticeText : null, links }
+}
+
 /** 解析橘鸦 content:encoded 为结构化语义模型；骨架缺失返回 null（整篇降级）。 */
 export function parseJuyaIssue(html: string): JuyaIssue | null {
   if (!html || !html.trim()) return null
@@ -160,6 +204,7 @@ export function parseJuyaIssue(html: string): JuyaIssue | null {
   // 按文档顺序遍历 h2/h3，把 h3 条目归入其前方最近的 h2 栏目
   const headings = [...body.querySelectorAll('h2, h3')]
   let current: JuyaSection | null = null
+  let pendingEntry: { heading: Element; section: JuyaSection } | undefined
 
   for (const h of headings) {
     if (h.tagName === 'H2') {
@@ -180,16 +225,19 @@ export function parseJuyaIssue(html: string): JuyaIssue | null {
         current = { heading: title, entries: [] }
         sections.push(current)
       }
-    } else {
-      // h3：仅当处于某个非概览栏目内时作为条目标题
-      if (current) current.entries.push(parseEntry(h))
+    } else if (current) {
+      // 保留末条新闻，循环结束后先提取页脚，再解析该条正文
+      if (pendingEntry) pendingEntry.section.entries.push(parseEntry(pendingEntry.heading))
+      pendingEntry = { heading: h, section: current }
     }
   }
 
-  const hasEntries = sections.some((s) => s.entries.length > 0)
-  if (!hasEntries) return null
+  if (!pendingEntry) return null
+  const footer = extractIssueFooter(pendingEntry.heading)
+  pendingEntry.section.entries.push(parseEntry(pendingEntry.heading))
 
   const issue: JuyaIssue = { heading, sections: sections.filter((s) => s.entries.length > 0) }
   if (overview) issue.overview = overview
+  if (footer) issue.footer = footer
   return issue
 }

@@ -226,7 +226,12 @@ export type Scenario =
   | 'tabsMany'
   | 'miniText'
 
-export function makeStubScript(scenario: Scenario): string {
+export interface StubOverrides {
+  articles?: Article[]
+  settings?: Partial<Settings>
+}
+
+export function makeStubScript(scenario: Scenario, overrides?: StubOverrides): string {
   const settings: Settings = { ...DEFAULT_SETTINGS }
   let sources: FeedSource[] = [DEFAULT_SOURCE]
   let articles: Article[] = [juyaArticle()]
@@ -495,7 +500,14 @@ export function makeStubScript(scenario: Scenario): string {
         }
       }
     : undefined
-  const data = { settings, sources, articles, themes: BUILTIN_THEMES, session, history }
+  const data = {
+    settings: { ...settings, ...overrides?.settings },
+    sources,
+    articles: overrides?.articles ?? articles,
+    themes: BUILTIN_THEMES,
+    session,
+    history
+  }
 
   return `
     window.__stubData = ${JSON.stringify(data)};

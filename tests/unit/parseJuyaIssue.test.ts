@@ -11,6 +11,87 @@ const FIXTURE_PATH = join(process.cwd(), 'tests/fixtures/juya-content.html')
 const hasFixture = existsSync(FIXTURE_PATH)
 const fixtureHtml = hasFixture ? readFileSync(FIXTURE_PATH, 'utf-8') : ''
 
+describe('parseJuyaIssue — 期号页脚', () => {
+  it.each([
+    { day: '2026-11-28', paragraphs: ['分隔线前的正文。', '分隔线后的正文。'], links: [] },
+    {
+      day: '2026-11-27',
+      paragraphs: ['含来源链接的正文。'],
+      links: [{ text: '新闻自己的来源', href: 'https://example.com/source' }]
+    }
+  ])('$day 的末条新闻只含自己的正文和相关链接', ({ day, paragraphs, links }) => {
+    const html = readFileSync(join(process.cwd(), `tests/e2e/fixtures/juya-footer-${day}.html`), 'utf-8')
+    const issue = parseJuyaIssue(html)
+    expect(issue?.sections[0].entries[0]).toMatchObject({
+      paragraphs,
+      blocks: paragraphs.map((text) => ({ kind: 'p', text })),
+      links
+    })
+    expect(issue?.footer).toEqual({
+      notice: '提示：内容由AI辅助创作，可能存在幻觉和错误。',
+      links: [
+        { text: '查看网页全文', href: `https://daily.juya.uk/issues/${day}/` },
+        { text: '查看 Markdown', href: `https://daily.juya.uk/markdown/${day}.md` }
+      ]
+    })
+  })
+
+  it('无页脚时保留新闻内部 hr 后的正文', () => {
+    const issue = parseJuyaIssue('<h2>栏目</h2><h3>新闻</h3><p>前段</p><hr><p>后段</p>')
+    expect(issue?.footer).toBeUndefined()
+    expect(issue?.sections[0].entries[0].paragraphs).toEqual(['前段', '后段'])
+  })
+
+  it('末条新闻所在容器后有空栏目时仍然提取页脚', () => {
+    const html = readFileSync(
+      join(process.cwd(), 'tests/e2e/fixtures/juya-footer-2026-11-28.html'), 'utf-8'
+    )
+    const issue = parseJuyaIssue(html + '<div><h2>空栏目</h2></div>')
+    expect(issue?.sections.map(({ heading }) => heading)).toEqual(['产品应用'])
+    expect(issue?.footer?.links).toHaveLength(2)
+  })
+
+  it('期末链接保留源地址中的大小写和查询参数，且允许省略 AI 提示', () => {
+    const issue = parseJuyaIssue(
+      '<h2>栏目</h2><h3>新闻</h3><p>正文</p><hr><p><strong>提示</strong>：这是新闻自己的说明。</p>' +
+      '<hr><p><a href="https://example.com/Issue/?a=1&amp;b=%2f">查看网页全文</a> · ' +
+      '<a href="http://example.com/Issue.md">查看 Markdown</a></p>'
+    )
+    expect(issue?.sections[0].entries[0].paragraphs).toEqual(['正文', '提示：这是新闻自己的说明。'])
+    expect(issue?.footer?.notice).toBeNull()
+    expect(issue?.footer?.links.map(({ href }) => href)).toEqual([
+      'https://example.com/Issue/?a=1&b=%2f',
+      'http://example.com/Issue.md'
+    ])
+  })
+
+  it.each(['/relative', 'javascript:alert(1)', 'https://'])('页脚地址 %s 不是有效 HTTP(S) URL', (href) => {
+    const issue = parseJuyaIssue(
+      '<h2>栏目</h2><h3>新闻</h3><p>正文</p><hr>' +
+      `<p><a href="${href}">查看网页全文</a> · <a href="https://example.com/issue.md">查看 Markdown</a></p>`
+    )
+    expect(issue?.footer).toBeUndefined()
+    expect(issue?.sections[0].entries[0].paragraphs).toEqual(['正文', '查看网页全文 · 查看 Markdown'])
+  })
+
+  it('页脚样式的段落包含新闻图片时保留图片', () => {
+    const img = '<img src="https://example.com/news.png" alt="新闻图片">'
+    const links =
+      '<a href="https://example.com/issue/">查看网页全文</a> · ' +
+      '<a href="https://example.com/issue.md">查看 Markdown</a>'
+    const issue = parseJuyaIssue(`<h2>栏目</h2><h3>新闻</h3><hr><p>${img}${links}</p>`)
+    expect(issue?.footer).toBeUndefined()
+    expect(issue?.sections[0].entries[0].images).toHaveLength(1)
+
+    const withNotice = parseJuyaIssue(
+      '<h2>栏目</h2><h3>新闻</h3><hr>' +
+      `<p><strong>提示</strong>：内容由AI辅助创作。${img}</p><hr><p>${links}</p>`
+    )
+    expect(withNotice?.footer?.notice).toBeNull()
+    expect(withNotice?.sections[0].entries[0].images).toHaveLength(1)
+  })
+})
+
 describe.skipIf(!hasFixture)('parseJuyaIssue — 完整结构', () => {
   const issue = parseJuyaIssue(fixtureHtml)
 

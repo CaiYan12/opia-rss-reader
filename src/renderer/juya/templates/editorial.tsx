@@ -1,4 +1,4 @@
-import { EntryTitle, Lead, LinksBlock, OverviewItems } from './shared'
+import { EntryTitle, Lead, LinksBlock, IssueFooter, OverviewItems } from './shared'
 import { DefaultFeedItem, FeedShell } from './parts'
 import { EditorialFeedMasthead } from './editorial-feed-craft'
 import type { JuyaTemplate, JuyaIssueProps, JuyaFeedProps } from '../templateTypes'
@@ -97,6 +97,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
         <footer className="juya-colophon">本期编辑 · 橘鸦日报 · {publicationDay}</footer>
       </div>
     </div>

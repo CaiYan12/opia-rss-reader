@@ -1,9 +1,107 @@
 import { test, expect } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { JUYA_STYLE_IDS } from '../../src/shared/types'
 import { loadApp, openFirstArticle, activeTab } from './setup'
-import { readEntryPortFacts, readGridPlane, SYNTHWAVE_GRID, type GridPlaneFacts } from './helpers'
+import { juyaArticle, readEntryPortFacts, readGridPlane, SYNTHWAVE_GRID, type GridPlaneFacts } from './helpers'
 
 /** 阅读页分流与降级：橘鸦定制路径三重判据（源身份 + 风格开启 + 解析成功）。
  *  keep-alive 下主页与阅读页同时在 DOM，故断言限定活动标签容器。 */
+
+function footerIssue(day: string) {
+  return juyaArticle({
+    guid: `juya-footer-${day}`,
+    title: `AI 早报 ${day}`,
+    pubDate: `${day}T01:00:00.000Z`,
+    contentHtml: readFileSync(join(__dirname, `fixtures/juya-footer-${day}.html`), 'utf-8')
+  })
+}
+
+for (const day of ['2026-11-28', '2026-11-27']) {
+  test(`橘鸦期号页脚 ${day}：提示和两个链接独立于末条新闻`, async ({ page }) => {
+    await loadApp(page, 'default', { articles: [footerIssue(day)] })
+    await openFirstArticle(page)
+
+    const root = activeTab(page).locator('.juya-root')
+    const lastEntry = root.locator('.juya-entry').last()
+    const footer = root.locator('.juya-issue-footer')
+    await expect(root.getByText('查看网页全文', { exact: false })).toHaveCount(1)
+    await expect(root.getByText('查看 Markdown', { exact: false })).toHaveCount(1)
+    await expect(root.getByText('内容由AI辅助创作', { exact: false })).toHaveCount(1)
+    await expect(lastEntry).not.toContainText(/内容由AI辅助创作|查看网页全文|查看 Markdown/)
+    await expect(footer).toHaveCount(1)
+    await expect(footer).toContainText('内容由AI辅助创作')
+    await expect(footer.getByRole('link', { name: '查看网页全文' })).toHaveAttribute(
+      'href', `https://daily.juya.uk/issues/${day}/`
+    )
+    await expect(footer.getByRole('link', { name: '查看 Markdown' })).toHaveAttribute(
+      'href', `https://daily.juya.uk/markdown/${day}.md`
+    )
+    expect(await footer.evaluate((el) => el.previousElementSibling?.matches('.juya-section'))).toBe(true)
+    if (day === '2026-11-28') {
+      await expect(lastEntry).toContainText('分隔线后的正文。')
+    } else {
+      await expect(lastEntry.getByRole('link', { name: '新闻自己的来源' })).toHaveAttribute(
+        'href', 'https://example.com/source'
+      )
+    }
+  })
+}
+
+for (const style of JUYA_STYLE_IDS) {
+  if (style === 'off' || style === 'folio') continue
+  test(`橘鸦期号页脚 ${style}：在栏目后渲染一次`, async ({ page }) => {
+    await loadApp(page, 'default', {
+      articles: [footerIssue('2026-11-28')],
+      settings: { themeMode: 'light', juyaLightStyleId: style }
+    })
+    await openFirstArticle(page)
+
+    const root = activeTab(page).locator('.juya-root')
+    await expect(root).toHaveAttribute('data-juya-variant', `${style}-light`)
+    await expect(root.locator('.juya-issue-footer')).toHaveCount(1)
+    await expect(root.locator('.juya-section + .juya-issue-footer').getByRole('link')).toHaveCount(2)
+  })
+}
+
+for (const behavior of ['system', 'builtin'] as const) {
+  test(`橘鸦期号页脚按 ${behavior} 设置打开链接`, async ({ page }) => {
+    await loadApp(page, 'default', {
+      articles: [footerIssue('2026-11-28')],
+      settings: { externalLinkBehavior: behavior }
+    })
+    await openFirstArticle(page)
+
+    const href = 'https://daily.juya.uk/markdown/2026-11-28.md'
+    const footer = activeTab(page).locator('.juya-issue-footer')
+    await footer.getByRole('link', { name: '查看 Markdown' }).click()
+    const externalCalls = await page.evaluate(() =>
+      window.__stubCalls.filter(([kind]) => kind === 'openExternal')
+    )
+    if (behavior === 'system') {
+      expect(externalCalls).toEqual([['openExternal', href]])
+      await expect(activeTab(page).locator('webview')).toHaveCount(0)
+    } else {
+      expect(externalCalls).toEqual([])
+      await expect(activeTab(page).locator('webview')).toHaveAttribute('src', href)
+    }
+  })
+}
+
+test('橘鸦期号页脚在风格关闭时由通用阅读保留原始链接', async ({ page }) => {
+  await loadApp(page, 'off', { articles: [footerIssue('2026-11-28')] })
+  await openFirstArticle(page)
+
+  const tab = activeTab(page)
+  await expect(tab.locator('.juya-issue-footer')).toHaveCount(0)
+  const content = tab.locator('.article-content')
+  await expect(content.getByRole('link', { name: '查看网页全文' })).toHaveAttribute(
+    'href', 'https://daily.juya.uk/issues/2026-11-28/'
+  )
+  await expect(content.getByRole('link', { name: '查看 Markdown' })).toHaveAttribute(
+    'href', 'https://daily.juya.uk/markdown/2026-11-28.md'
+  )
+})
 
 test('默认（纸感精读式）：橘鸦文章走定制模板（结构化栏目/条目/编号徽章）', async ({ page }) => {
   await loadApp(page, 'default')
@@ -12,6 +110,7 @@ test('默认（纸感精读式）：橘鸦文章走定制模板（结构化栏�
   const root = activeTab(page).locator('.juya-root')
   await expect(root).toBeVisible()
   await expect(root).toHaveAttribute('data-juya-variant', 'folio-light')
+  await expect(root.locator('.juya-issue-footer')).toHaveCount(0)
   await expect(root.locator('.juya-masthead h1')).toHaveText('AI 早报 2026-08-28')
   await expect(root.locator('.juya-section > h2')).toHaveText(['要闻', '模型发布', '产品应用'])
   // 条目内编号徽章带 # 前缀（概览区徽章为纯数字，故限定条目作用域）

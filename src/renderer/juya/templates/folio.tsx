@@ -1,5 +1,5 @@
 import { Fragment } from 'react'
-import { EntryTitle, Lead, LinksBlock, OverviewItems } from './shared'
+import { EntryTitle, Lead, LinksBlock, IssueFooter, OverviewItems } from './shared'
 import { DefaultFeedItem, FeedShell } from './parts'
 import { FolioFeedMasthead } from './folio-feed-craft'
 import type { JuyaTemplate, JuyaIssueProps, JuyaFeedProps } from '../templateTypes'
@@ -84,6 +84,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
       </div>
     </div>
   )

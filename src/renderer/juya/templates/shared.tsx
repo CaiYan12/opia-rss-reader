@@ -1,6 +1,6 @@
-import type { ReactNode } from 'react'
+import { Fragment, type ReactNode } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import type { JuyaEntry, JuyaImage, JuyaLink, JuyaOverviewEntry } from '../parseJuyaIssue'
+import type { JuyaEntry, JuyaImage, JuyaIssueFooter, JuyaLink, JuyaOverviewEntry } from '../parseJuyaIssue'
 import { scrollToEntry } from '../scrollToEntry'
 
 /** 语义层共享构件：只负责「语义模型 → 安全的 React 元素」映射（文本经 React 转义，
@@ -45,6 +45,31 @@ export function SafeLink({
     >
       {children}
     </a>
+  )
+}
+
+export function IssueFooter({
+  footer,
+  onOpenLink
+}: {
+  footer?: JuyaIssueFooter
+  onOpenLink: (href: string) => void
+}): JSX.Element | null {
+  if (!footer) return null
+  return (
+    <footer className="juya-issue-footer">
+      {footer.notice && <p>{footer.notice}</p>}
+      <p>
+        {footer.links.map(({ href, text }, i) => (
+          <Fragment key={text}>
+            {i > 0 && ' · '}
+            <SafeLink href={href} onOpenLink={onOpenLink}>
+              {text}
+            </SafeLink>
+          </Fragment>
+        ))}
+      </p>
+    </footer>
   )
 }
 

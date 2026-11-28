@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import type { Article } from '../../../shared/types'
 import type { JuyaTemplate, JuyaIssueProps, JuyaFeedProps } from '../templateTypes'
-import { EntryBlocks, EntryTitle, OverviewItems } from './shared'
+import { EntryBlocks, EntryTitle, IssueFooter, OverviewItems } from './shared'
 import { FeedShell, type FeedGates, type FeedItemMode } from './parts'
 import { useAppStore } from '../../stores/useAppStore'
 
@@ -52,6 +52,7 @@ export function makeJuyaTemplate(opts: TemplateOptions): JuyaTemplate {
               ))}
             </section>
           ))}
+          <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
         </div>
       </div>
     )

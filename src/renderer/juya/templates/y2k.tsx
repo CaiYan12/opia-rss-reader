@@ -1,4 +1,4 @@
-import { OverviewItems } from './shared'
+import { IssueFooter, OverviewItems } from './shared'
 import { DefaultFeedItem, EntrySplit, FeedShell, Scene } from './parts'
 import { Y2kFeedMasthead } from './y2k-feed-craft'
 import type { JuyaTemplate, JuyaIssueProps, JuyaFeedProps } from '../templateTypes'
@@ -26,6 +26,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
       </div>
     </div>
   )

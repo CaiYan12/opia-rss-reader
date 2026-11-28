@@ -1,7 +1,7 @@
 import { type CSSProperties } from 'react'
 import { makeJuyaTemplate } from './base'
 import type { JuyaFeedProps, JuyaIssueProps, JuyaTemplate } from '../templateTypes'
-import { EntryBlocks, EntryTitle, OverviewItems } from './shared'
+import { EntryBlocks, EntryTitle, IssueFooter, OverviewItems } from './shared'
 import { NewsprintFeedMasthead } from './newsprint90s-feed-craft'
 import { useAppStore } from '../../stores/useAppStore'
 
@@ -62,6 +62,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
       </div>
     </div>
   )

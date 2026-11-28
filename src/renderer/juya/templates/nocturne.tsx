@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react'
 import { createPortal } from 'react-dom'
-import { EntryTitle, Lead, LinksBlock, OverviewItems, Paragraphs, SafeLink } from './shared'
+import { EntryTitle, Lead, LinksBlock, IssueFooter, OverviewItems, Paragraphs, SafeLink } from './shared'
 import { DefaultFeedItem, FeedShell, Scene } from './parts'
 import { NocturneFeedMasthead } from './nocturne-feed-craft'
 import type { JuyaEntry, JuyaImage } from '../parseJuyaIssue'
@@ -232,6 +232,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
       </div>
       {zoomed && <NocturneLightbox image={zoomed} onClose={() => setZoomed(null)} />}
     </div>

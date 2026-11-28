@@ -1,4 +1,4 @@
-import { EntryTitle, Lead, LinksBlock, OverviewItems } from './shared'
+import { EntryTitle, Lead, LinksBlock, IssueFooter, OverviewItems } from './shared'
 import { FeedShell } from './parts'
 import type { JuyaTemplate, JuyaIssueProps, JuyaFeedProps } from '../templateTypes'
 import { useAppStore } from '../../stores/useAppStore'
@@ -36,6 +36,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
       </div>
     </div>
   )

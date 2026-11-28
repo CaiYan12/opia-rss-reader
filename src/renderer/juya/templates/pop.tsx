@@ -1,4 +1,4 @@
-import { EntryTitle, ImageGrid, Lead, LinksBlock, OverviewItems, Paragraphs } from './shared'
+import { EntryTitle, ImageGrid, Lead, LinksBlock, IssueFooter, OverviewItems, Paragraphs } from './shared'
 import { DefaultFeedItem, FeedShell } from './parts'
 import { PopFeedMasthead } from './pop-feed-craft'
 import type { JuyaTemplate, JuyaIssueProps, JuyaFeedProps } from '../templateTypes'
@@ -56,6 +56,7 @@ function IssueView({ article, issue, onOpenLink, variantId }: JuyaIssueProps): J
             ))}
           </section>
         ))}
+        <IssueFooter footer={issue.footer} onOpenLink={onOpenLink} />
       </div>
     </div>
   )

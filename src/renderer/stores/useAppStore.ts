@@ -8,6 +8,7 @@ import type {
   Settings,
   ThemeTokens
 } from '../../shared/types'
+import { JUYA_SOURCE_ID } from '../../shared/types'
 import { applyTheme } from '../theme/applyTheme'
 import { resolveThemeScheme, type ThemeScheme } from '../../shared/theme'
 import { useToastStore } from './useToastStore'
@@ -20,6 +21,8 @@ export type Tab =
   | { id: string; kind: 'settings' }
 
 let tabSeq = 0
+let zoomRequest = 0
+let savedZoom = { request: 0, value: 1 }
 function nextTabId(): string {
   tabSeq += 1
   return `tab-${tabSeq}`
@@ -63,6 +66,8 @@ interface AppState {
   openHomeTab(): void
   /** 新开阅读标签并激活 */
   openReaderTab(article: Article): void
+  openReaderIssue(tabId: string, article: Article): boolean
+  markArticleRead(guid: string): Promise<void>
   /** 新开内置浏览器标签并激活 */
   openBrowserTab(url: string): void
   /** 新开设置标签并激活 */
@@ -161,6 +166,7 @@ export const useAppStore = create<AppState>((set, get) => ({
       window.opia.themeList(),
       window.opia.themeSystemGet()
     ])
+    savedZoom = { request: zoomRequest, value: settings.uiZoom }
     applyConfiguredTheme(themes, settings, systemDark)
 
     const enabled = sources.filter((s) => s.enabled)
@@ -253,14 +259,18 @@ export const useAppStore = create<AppState>((set, get) => ({
     } else {
       get().openReaderTab(article)
     }
-    await window.opia.historyMarkRead(article.guid)
+    await get().markArticleRead(article.guid)
+  },
+
+  async markArticleRead(guid) {
+    await window.opia.historyMarkRead(guid)
     set((st) => ({
       history: {
         ...st.history,
-        [article.guid]: {
-          guid: article.guid,
+        [guid]: {
+          guid,
           read: true,
-          favorite: st.history[article.guid]?.favorite ?? false,
+          favorite: st.history[guid]?.favorite ?? false,
           readAt: new Date().toISOString()
         }
       }
@@ -284,35 +294,50 @@ export const useAppStore = create<AppState>((set, get) => ({
 
   async updateSettings(patch) {
     const next = await window.opia.settingsSet(patch)
-    set({ settings: next })
+    // 只接收本次写入的字段，较早的响应不能覆盖后来在控件上看到的缩放值。
+    const saved = Object.fromEntries(
+      (Object.keys(patch) as Array<keyof Settings>).map((key) => [key, next[key]])
+    )
+    set((state) => ({ settings: { ...(state.settings ?? next), ...saved } }))
   },
 
   async setThemeMode(mode) {
-    const next = await window.opia.settingsSet({ themeMode: mode })
-    set({ settings: next })
-    applyConfiguredTheme(get().themes, next, get().systemDark)
+    await get().updateSettings({ themeMode: mode })
+    const { themes, settings, systemDark } = get()
+    if (settings) applyConfiguredTheme(themes, settings, systemDark)
   },
 
   async setThemeForScheme(scheme, id) {
     const theme = get().themes.find((item) => item.id === id) ?? (await window.opia.themeGet(id))
     if (!theme || resolveThemeScheme(theme) !== scheme) return
     const patch = scheme === 'light' ? { lightThemeId: id } : { darkThemeId: id }
-    const next = await window.opia.settingsSet(patch)
-    set({ settings: next })
-    if (effectiveScheme(next, get().systemDark) === scheme) applyTheme(theme)
+    await get().updateSettings(patch)
+    const { settings, systemDark } = get()
+    if (settings && effectiveScheme(settings, systemDark) === scheme) applyTheme(theme)
   },
 
   async setJuyaStyle(scheme, id) {
     const patch =
       scheme === 'light' ? { juyaLightStyleId: id } : { juyaDarkStyleId: id }
-    const next = await window.opia.settingsSet(patch)
-    set({ settings: next })
+    await get().updateSettings(patch)
   },
 
   setZoom(z) {
     const next = Math.min(2, Math.max(0.5, Math.round(z * 100) / 100))
-    if (next === (get().settings?.uiZoom ?? 1)) return
-    void get().updateSettings({ uiZoom: next })
+    const { settings } = get()
+    if (!settings || next === settings.uiZoom) return
+    const request = ++zoomRequest
+    set({ settings: { ...settings, uiZoom: next } })
+    void window.opia.settingsSet({ uiZoom: next }).then(({ uiZoom }) => {
+      if (request > savedZoom.request) savedZoom = { request, value: uiZoom }
+    }).catch(async () => {
+      if (request !== zoomRequest) return
+      const persisted = await window.opia.settingsGet().catch(() => null)
+      if (request !== zoomRequest) return
+      const uiZoom = persisted?.uiZoom ?? savedZoom.value
+      savedZoom = { request, value: uiZoom }
+      set((state) => state.settings ? { settings: { ...state.settings, uiZoom } } : state)
+    })
   },
 
   async toggleMini() {
@@ -353,18 +378,7 @@ export const useAppStore = create<AppState>((set, get) => ({
   },
 
   async openFromMini(article) {
-    await window.opia.historyMarkRead(article.guid)
-    set((st) => ({
-      history: {
-        ...st.history,
-        [article.guid]: {
-          guid: article.guid,
-          read: true,
-          favorite: st.history[article.guid]?.favorite ?? false,
-          readAt: new Date().toISOString()
-        }
-      }
-    }))
+    await get().markArticleRead(article.guid)
     // 查看更多 = 回正常模式读全文（阅读标签），不开外链；
     // 上限守卫在 openReaderTab 内：满员弹提示且不切标签，此时不退出 Mini
     get().openReaderTab(article)
@@ -403,6 +417,19 @@ export const useAppStore = create<AppState>((set, get) => ({
     }
     const tab: Tab = { id: nextTabId(), kind: 'reader', article }
     set((st) => ({ tabs: [...st.tabs, tab], activeTabId: tab.id }))
+  },
+
+  openReaderIssue(tabId, article) {
+    const { tabs, activeTabId } = get()
+    const tab = tabs.find((item) => item.id === tabId)
+    if (tabId !== activeTabId || tab?.kind !== 'reader' || tab.article.sourceId !== JUYA_SOURCE_ID ||
+      article.sourceId !== JUYA_SOURCE_ID || article.guid === tab.article.guid) return false
+
+    set({ tabs: tabs.map((item) => item.id === tabId ? { ...tab, article } : item) })
+    void get().markArticleRead(article.guid).catch((error: unknown) => {
+      console.error('[reader] 保存已读状态失败', error)
+    })
+    return true
   },
 
   openBrowserTab(url) {

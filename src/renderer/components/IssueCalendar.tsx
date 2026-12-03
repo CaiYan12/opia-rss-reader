@@ -1,0 +1,94 @@
+import { useEffect, useMemo, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
+import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../shared/types'
+import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
+import { useAppStore } from '../stores/useAppStore'
+
+export function IssueCalendar({ article, settings, active, onOpen }: {
+  article: Article
+  settings: ReadingWidgetSettings['calendar']
+  active: boolean
+  onOpen: (article: Article) => void
+}): JSX.Element {
+  const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
+  const currentDate = issueDateKey(article)
+  const [entryDate] = useState(currentDate)
+  const [today, setToday] = useState(() => localDateKey(new Date()))
+  const [browsedMonth, setBrowsedMonth] = useState<number | null>(null)
+  const issues = useMemo(() => {
+    const dates = issueDates(articles ?? [])
+    // 仍打开的期号可能已在缓存清理时移除。
+    if (currentDate && !dates.has(currentDate)) dates.set(currentDate, article)
+    return dates
+  }, [articles, article, currentDate])
+
+  useEffect(() => {
+    if (!active) return
+    let timer: number | undefined
+    const update = (): void => {
+      window.clearTimeout(timer)
+      const now = new Date()
+      setToday(localDateKey(now))
+      const midnight = new Date(now)
+      midnight.setHours(24, 0, 0, 0)
+      timer = window.setTimeout(update, midnight.getTime() - now.getTime())
+    }
+    update()
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('focus', update)
+    }
+  }, [active])
+
+  const todayMonth = monthOfDate(today)
+  const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
+  const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
+  const navClass = 'grid size-7 place-items-center rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent'
+
+  return (
+    <div role="group" aria-label={`期号日历 ${month.label}`} className="space-y-1">
+      <div className="flex items-center justify-between">
+        <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
+          onClick={() => setBrowsedMonth(month.month - 1)}>
+          <ChevronLeft size={16} aria-hidden="true" />
+        </button>
+        <span className="text-sm font-medium" aria-live="polite">{month.label}</span>
+        <button type="button" className={navClass} aria-label="下个月" disabled={!month.canNext}
+          onClick={() => setBrowsedMonth(month.month + 1)}>
+          <ChevronRight size={16} aria-hidden="true" />
+        </button>
+      </div>
+      <div className="grid grid-cols-7 gap-y-1 text-center text-xs tabular-nums">
+        {month.headings.map((day) => <span key={day} className="text-text-secondary">{day}</span>)}
+        {month.days.map((key, index) => {
+          const day = index + 1
+          const label = `${month.label}${day}日`
+          const target = issues.get(key)
+          const isToday = key === today
+          const current = key === currentDate
+          const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
+          const cellClass = 'grid h-6 place-items-center rounded'
+          if (!target) return (
+            <span key={key} style={style} title={`${label} · 无期号`} aria-label={`${label}，无期号`}
+              aria-current={isToday ? 'date' : undefined}
+              className={`${cellClass} text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`}>
+              {day}
+            </span>
+          )
+          return (
+            <button key={key} type="button" style={style} className={`${cellClass} ${current
+              ? 'bg-accent text-on-accent'
+              : 'text-text hover:bg-chip'} ${isToday ? 'ring-1 ring-inset ring-accent font-bold' : ''}`}
+              aria-label={label} aria-current={isToday ? 'date' : undefined}
+              aria-pressed={current} onClick={() => { if (!current) onOpen(target) }}>
+              {day}
+            </button>
+          )
+        })}
+      </div>
+    </div>
+  )
+}

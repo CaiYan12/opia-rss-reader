@@ -1,4 +1,4 @@
-import { useId, useMemo } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef } from 'react'
 import DOMPurify from 'dompurify'
 import { ExternalLink, Star } from 'lucide-react'
 import type { Article } from '../../shared/types'
@@ -8,18 +8,34 @@ import { parseJuyaIssue } from '../juya/parseJuyaIssue'
 import { attachOverviewAnchors } from '../juya/overviewAnchors'
 import { resolveJuyaVariant } from '../juya/effectiveJuyaStyle'
 import { JUYA_TEMPLATES } from '../juya/templates'
+import { BackToTop } from './BackToTop'
+import { IssueWidget } from './IssueWidget'
 
 interface Props {
   article: Article
+  tabId: string
+  active: boolean
 }
 
-export function ReaderView({ article }: Props): JSX.Element {
-  const { toggleFavorite, history, openExternalSmart, settings, systemDark } = useAppStore()
+export function ReaderView({ article, tabId, active }: Props): JSX.Element {
+  const scroller = useRef<HTMLDivElement>(null)
+  const positions = useRef(new Map<string, number>())
+  const { toggleFavorite, history, openExternalSmart, openReaderIssue, settings, systemDark } = useAppStore()
   const favorite = history[article.guid]?.favorite ?? false
   // keep-alive 下多个阅读页同时在 DOM：锚点 id 加实例前缀，避免文档级重复 id
   const anchorPrefix = `juya-${useId().replace(/[^a-zA-Z0-9_-]/g, '')}`
   // 内容区缩放系数：只作用于正文（工具栏在 zoom 容器外，保持固定尺寸）
   const uiZoom = settings?.uiZoom ?? 1
+  const widgets = settings?.readingWidgets
+
+  useLayoutEffect(() => {
+    if (scroller.current) scroller.current.scrollTop = positions.current.get(article.guid) ?? 0
+  }, [article.guid])
+
+  const switchIssue = (next: Article): boolean => {
+    positions.current.set(article.guid, scroller.current?.scrollTop ?? 0)
+    return openReaderIssue(tabId, next)
+  }
 
   const cleanHtml = useMemo(
     () =>
@@ -74,41 +90,47 @@ export function ReaderView({ article }: Props): JSX.Element {
   )
 
   return (
-    <div className="flex h-full flex-col">
+    <div className="relative flex h-full flex-col">
       {toolbar}
-      {/* view-scroll：滚动容器挂类，供 juya.css 以 :has() 向上匹配做滚动条风格适配（Mini 无橘鸦风格不挂） */}
-      <div className="view-scroll flex-1 overflow-y-auto">
-        {/* 内容区随 uiZoom 缩放；工具栏在 zoom 容器外，保持固定尺寸。
-            橘鸦分支补齐高度链（min-height 100% + flex 列容器，配合 .juya-root 的 flex:1），
-            短内容时纸面铺满视口；通用阅读分支保持原样 */}
-        <div
-          style={
-            juya
-              ? { zoom: uiZoom, minHeight: '100%', display: 'flex', flexDirection: 'column' }
-              : { zoom: uiZoom }
-          }
-        >
-          {juya ? (
-            <juya.template.IssueView
-              article={article}
-              issue={juya.issue}
-              variantId={juya.variant.id}
-              onOpenLink={(href) => void openExternalSmart(href)}
-            />
-          ) : (
-            <div className="reader-body mx-auto max-w-3xl px-6 py-8">
-              <h1 className="mb-6 font-heading text-3xl font-bold leading-tight text-accent">
-                {article.title}
-              </h1>
-              <div
-                className="article-content leading-relaxed"
-                onClick={onContentClick}
-                dangerouslySetInnerHTML={{ __html: cleanHtml }}
+      <div className="relative flex min-h-0 flex-1">
+        {/* view-scroll 供 juya.css 按所属阅读风格适配滚动条。 */}
+        <div ref={scroller} tabIndex={-1} className="view-scroll flex-1 overflow-y-auto">
+          {/* 正文独立缩放，工具栏与浮动控件保持固定尺寸。短期号的纸面仍铺满视口。 */}
+          <div
+            key={article.guid}
+            style={
+              juya
+                ? { zoom: uiZoom, minHeight: '100%', display: 'flex', flexDirection: 'column' }
+                : { zoom: uiZoom }
+            }
+          >
+            {juya ? (
+              <juya.template.IssueView
+                article={article}
+                issue={juya.issue}
+                variantId={juya.variant.id}
+                onOpenLink={(href) => void openExternalSmart(href)}
               />
-            </div>
-          )}
+            ) : (
+              <div className="reader-body mx-auto max-w-3xl px-6 py-8">
+                <h1 className="mb-6 font-heading text-3xl font-bold leading-tight text-accent">
+                  {article.title}
+                </h1>
+                <div
+                  className="article-content leading-relaxed"
+                  onClick={onContentClick}
+                  dangerouslySetInnerHTML={{ __html: cleanHtml }}
+                />
+              </div>
+            )}
+          </div>
         </div>
+        {article.sourceId === JUYA_SOURCE_ID && widgets?.enabled && (widgets.clock.enabled || widgets.calendar.enabled) && (
+          <IssueWidget article={article} widgets={widgets} scroller={scroller} active={active}
+            zoom={uiZoom} variantId={juya?.variant.id} onOpen={switchIssue} />
+        )}
       </div>
+      <BackToTop scroller={scroller} />
     </div>
   )
 }

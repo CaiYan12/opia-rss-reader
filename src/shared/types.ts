@@ -45,6 +45,21 @@ export interface ShortcutConfig {
   zoomWheel: string
 }
 
+export interface ReadingWidgetSettings {
+  enabled: boolean
+  clock: {
+    enabled: boolean
+    hourCycle: '12h' | '24h'
+    showSeconds: boolean
+    showZone: boolean
+  }
+  calendar: {
+    enabled: boolean
+    weekStartsOn: 'monday' | 'sunday'
+    initialMonth: 'device' | 'issue'
+  }
+}
+
 /** 橘鸦定制阅读风格标识。'off' = 关闭（回退通用阅读页）。 */
 export type JuyaStyleId =
   | 'off'
@@ -100,6 +115,8 @@ export interface Settings {
   miniSize: { w: number; h: number }
   /** 内容区缩放系数（1 = 100%），持久化 */
   uiZoom: number
+  issueWidgetExpanded: boolean
+  readingWidgets: ReadingWidgetSettings
   /** 橘鸦定制阅读风格（亮色侧）。'off' = 关闭，回退通用阅读页。 */
   juyaLightStyleId: JuyaStyleId
   /** 橘鸦定制阅读风格（暗色侧）。'off' = 关闭，回退通用阅读页。 */
@@ -172,6 +189,12 @@ export const DEFAULT_SETTINGS: Settings = {
   },
   miniSize: { w: 360, h: 480 },
   uiZoom: 1,
+  issueWidgetExpanded: true,
+  readingWidgets: {
+    enabled: true,
+    clock: { enabled: true, hourCycle: '12h', showSeconds: true, showZone: true },
+    calendar: { enabled: true, weekStartsOn: 'monday', initialMonth: 'device' }
+  },
   juyaLightStyleId: DEFAULT_JUYA_LIGHT,
   juyaDarkStyleId: DEFAULT_JUYA_DARK
 }

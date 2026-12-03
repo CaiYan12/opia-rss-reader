@@ -59,6 +59,7 @@ export class StoreService {
   getSettings(): Settings {
     // 与默认值合并：保证旧数据缺少新增字段（如 externalLinkBehavior）时回退到默认值
     const saved = this.store.get('settings')
+    const widgets = DEFAULT_SETTINGS.readingWidgets
     return {
       ...DEFAULT_SETTINGS,
       ...saved,
@@ -70,6 +71,12 @@ export class StoreService {
       shortcuts: {
         ...DEFAULT_SETTINGS.shortcuts,
         ...saved?.shortcuts
+      },
+      readingWidgets: {
+        ...widgets,
+        ...saved?.readingWidgets,
+        clock: { ...widgets.clock, ...saved?.readingWidgets?.clock },
+        calendar: { ...widgets.calendar, ...saved?.readingWidgets?.calendar }
       },
       // 清洗橘鸦风格：'card' 已于 2026-09-24 重设计中移除，旧值回退该侧默认（即时生效，不依赖写盘）；
       // 'dreamcore' → 'synthwave' 为 2026-10-22 改名，先映射再校验，用户选择不丢。

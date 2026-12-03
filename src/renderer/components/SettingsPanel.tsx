@@ -3,6 +3,7 @@ import { LoaderCircle, Monitor, Moon, Plus, Star, Sun, Trash2 } from 'lucide-rea
 import { useAppStore } from '../stores/useAppStore'
 import { ThemeEditor } from './ThemeEditor'
 import { Select } from './Select'
+import { ReadingWidgetControls } from './ReadingWidgetSettings'
 import type {
   JuyaStyleId,
   LayoutConfig,
@@ -476,6 +477,10 @@ export function SettingsPanel(): JSX.Element {
               </div>
             </div>
           </div>
+        </Section>
+
+        <Section title="橘鸦阅读小组件">
+          <ReadingWidgetControls widgets={settings.readingWidgets} />
         </Section>
 
         <Section title="主题">

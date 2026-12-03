@@ -1,0 +1,160 @@
+import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { Ellipsis, Minus } from 'lucide-react'
+import type { Article, ReadingWidgetSettings } from '../../shared/types'
+import { useAppStore } from '../stores/useAppStore'
+import { IssueCalendar } from './IssueCalendar'
+import { IssueClock } from './IssueClock'
+
+const WIDTH = 224
+const INSET = 12
+const GUTTER = 16
+
+export function IssueWidget({ article, widgets, scroller, active, zoom, variantId, onOpen }: {
+  article: Article
+  widgets: ReadingWidgetSettings
+  scroller: RefObject<HTMLDivElement | null>
+  active: boolean
+  zoom: number
+  variantId: string | undefined
+  onOpen: (article: Article) => boolean
+}): JSX.Element {
+  const preferred = useAppStore((state) => state.settings?.issueWidgetExpanded ?? true)
+  const updateSettings = useAppStore((state) => state.updateSettings)
+  const [wide, setWide] = useState(false)
+  const [temporary, setTemporary] = useState(false)
+  const panelId = useId()
+  const clockId = useId()
+  const root = useRef<HTMLDivElement>(null)
+  const capsule = useRef<HTMLButtonElement>(null)
+  const collapse = useRef<HTMLButtonElement>(null)
+  const focusTarget = useRef<'panel' | 'capsule' | null>(null)
+  const expanded = wide ? preferred : temporary
+
+  useLayoutEffect(() => {
+    const view = scroller.current
+    if (!active || !view) return
+    const column = view.querySelector('.juya-issue, .reader-body')
+    if (!column) return
+    const measure = (): void => {
+      if (!column.isConnected) return
+      const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
+      const fits = room >= WIDTH + INSET + GUTTER
+      if (root.current?.contains(document.activeElement)) {
+        if (!fits && !temporary) focusTarget.current = 'capsule'
+        if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
+        if (fits && !preferred) focusTarget.current = 'capsule'
+      }
+      setWide(fits)
+      if (fits) setTemporary(false)
+    }
+    measure()
+    const resize = new ResizeObserver(measure)
+    resize.observe(view)
+    resize.observe(column)
+    return () => resize.disconnect()
+  }, [active, article.guid, preferred, scroller, temporary, variantId, zoom])
+
+  useLayoutEffect(() => {
+    if (!active || !focusTarget.current) return
+    const target = expanded ? collapse : capsule
+    if ((expanded ? 'panel' : 'capsule') === focusTarget.current) {
+      target.current?.focus({ preventScroll: true })
+      focusTarget.current = null
+    }
+  }, [active, expanded])
+
+  useEffect(() => {
+    if (!active || wide || !expanded) return
+    const dismiss = (event: PointerEvent): void => {
+      if (event.target instanceof Node && !root.current?.contains(event.target)) setTemporary(false)
+    }
+    const dismissOnEscape = (event: KeyboardEvent): void => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return
+      focusTarget.current = 'capsule'
+      setTemporary(false)
+    }
+    document.addEventListener('pointerdown', dismiss)
+    document.addEventListener('keydown', dismissOnEscape)
+    return () => {
+      document.removeEventListener('pointerdown', dismiss)
+      document.removeEventListener('keydown', dismissOnEscape)
+    }
+  }, [active, expanded, wide])
+
+  const setExpanded = (value: boolean): void => {
+    focusTarget.current = value ? 'panel' : 'capsule'
+    if (wide) {
+      void updateSettings({ issueWidgetExpanded: value }).catch((error: unknown) => {
+        focusTarget.current = null
+        console.error('[reader] 保存浮窗开合偏好失败', error)
+      })
+    } else {
+      setTemporary(value)
+    }
+  }
+
+  return (
+    <div
+      ref={root}
+      className="issue-widget absolute top-2 z-30"
+      style={{ right: INSET, width: WIDTH }}
+      data-expanded={expanded}
+      onBlur={(event) => {
+        if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
+          focusTarget.current = null
+        }
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Escape' || !wide || !expanded) return
+        event.stopPropagation()
+        setExpanded(false)
+      }}
+    >
+      <div
+        id={panelId}
+        role="group"
+        aria-label="阅读小组件"
+        aria-hidden={!expanded}
+        inert={!expanded}
+        className="issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text shadow-sm hover:shadow-md"
+      >
+        <div className="mb-1 flex items-center justify-between gap-2">
+          <span className="text-xs font-medium text-text-secondary">阅读小组件</span>
+          <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
+            aria-controls={panelId} aria-expanded={true}
+            className="grid size-7 place-items-center rounded-full hover:bg-chip" onClick={() => setExpanded(false)}>
+            <Minus size={16} aria-hidden="true" />
+          </button>
+        </div>
+        {widgets.clock.enabled && (
+          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} />
+        )}
+        {widgets.clock.enabled && widgets.calendar.enabled && <hr className="my-2 border-border" />}
+        {widgets.calendar.enabled && (
+          <IssueCalendar article={article} settings={widgets.calendar} active={active}
+            onOpen={(next) => {
+              if (onOpen(next) && !wide) setExpanded(false)
+            }} />
+        )}
+      </div>
+      {!expanded && (
+        <button
+          ref={capsule}
+          type="button"
+          aria-label="展开阅读小组件"
+          aria-controls={panelId}
+          aria-describedby={widgets.clock.enabled ? clockId : undefined}
+          aria-expanded={false}
+          title="展开阅读小组件"
+          className="pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none"
+          onClick={() => setExpanded(true)}
+        >
+          {widgets.clock.enabled && (
+            <span id={clockId}><IssueClock settings={widgets.clock} active={active} compact /></span>
+          )}
+          <Ellipsis size={16} aria-hidden="true" />
+        </button>
+      )}
+    </div>
+  )
+}

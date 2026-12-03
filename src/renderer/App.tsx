@@ -53,6 +53,7 @@ export default function App(): JSX.Element {
   const closingTabRef = useRef<string | null>(null)
   const activeTab = tabs.find((tab) => tab.id === activeTabId)
   const activePageTitle = activeTab ? getTabTitle(activeTab) : ''
+  const zoomWheel = settings?.shortcuts.zoomWheel || 'Ctrl'
 
   const requestCloseTab = useCallback((id: string): void => {
     if (closingTabRef.current || !tabs.some((tab) => tab.id === id)) return
@@ -125,21 +126,25 @@ export default function App(): JSX.Element {
     return () => window.removeEventListener('keydown', onKey)
   }, [settings, tabs, activeTabId, requestCloseTab, activateTab])
 
-  // 内容区缩放：按住配置的修饰键组合（默认 Ctrl）滚动滚轮调节
+  // 全局快捷键和控件上的普通滚轮共用监听，避免同一事件缩放两次。
   useEffect(() => {
-    if (!settings) return
-    const mods = parseModifiers(settings.shortcuts.zoomWheel || 'Ctrl')
+    if (!ready) return
+    const mods = parseModifiers(zoomWheel)
     const onWheel = (e: WheelEvent): void => {
-      if ((e.ctrlKey || e.metaKey) !== mods.ctrl || e.shiftKey !== mods.shift || e.altKey !== mods.alt) {
-        return
-      }
+      if (e.defaultPrevented || !e.cancelable || e.deltaY === 0) return
+      const ctrl = e.ctrlKey || e.metaKey
+      const shortcut = ctrl === mods.ctrl && e.shiftKey === mods.shift && e.altKey === mods.alt
+      const onWidget = !ctrl && !e.shiftKey && !e.altKey &&
+        e.target instanceof Element && e.target.closest('.zoom-widget')
+      if (!shortcut && !onWidget) return
       e.preventDefault()
-      setZoom((settings.uiZoom ?? 1) + (e.deltaY < 0 ? 0.05 : -0.05))
+      const zoom = useAppStore.getState().settings?.uiZoom ?? 1
+      setZoom(zoom + (e.deltaY < 0 ? 0.05 : -0.05))
     }
     // passive: false 才能拦截 Chromium 对 Ctrl+滚轮（触控板捏合）的默认页面缩放
     window.addEventListener('wheel', onWheel, { passive: false })
     return () => window.removeEventListener('wheel', onWheel)
-  }, [settings, setZoom])
+  }, [ready, setZoom, zoomWheel])
 
   if (!ready) {
     return (
@@ -163,7 +168,7 @@ export default function App(): JSX.Element {
       case 'home':
         return <HomeView tab={tab} showFavorites={showFavorites} />
       case 'reader':
-        return <ReaderView article={tab.article} />
+        return <ReaderView tabId={tab.id} active={tab.id === activeTabId} article={tab.article} />
       case 'browser':
         return <BrowserPage tabId={tab.id} url={tab.url} />
       case 'settings':

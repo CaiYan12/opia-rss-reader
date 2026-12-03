@@ -176,7 +176,7 @@ async function loadStubScript(scenario) {
   mkdirSync(dirname(STUB_BUNDLE), { recursive: true })
   writeFileSync(STUB_BUNDLE, built.outputFiles[0].text, 'utf-8')
   const mod = await import(pathToFileURL(STUB_BUNDLE).href)
-  return mod.makeStubScript(scenario)
+  return mod.makeStyleArchiveStub(scenario)
 }
 
 // ------------------------------------------------------------------ PNG 解码 / 比对（与 contrast.spec.ts 同口径）
@@ -352,7 +352,7 @@ await new Promise((res, rej) => {
 console.log(`[服务] 静态服务 ${ORIGIN} → ${OUT_DIR}（独立端口，不占 playwright.config.ts 的 4173）`)
 
 const stubScript = await loadStubScript('nocturneSvg')
-console.log('[桩] 复用已入库 tests/e2e/helpers.ts 的 makeStubScript(\'nocturneSvg\')（esbuild 现场打包，未手抄）')
+console.log("[桩] 复用 tests/e2e/helpers.ts 的 makeStyleArchiveStub('nocturneSvg')")
 
 const browser = await chromium.launch()
 const results = new Map()

@@ -64,6 +64,17 @@ describe('StoreService 默认值', () => {
 })
 
 describe('StoreService.getSettings 旧数据深合并', () => {
+  it('阅读小组件已有偏好保留，新增分项从默认值补齐', () => {
+    raw.data.settings = { readingWidgets: { enabled: false, clock: { showSeconds: false } } }
+    const settings = store.getSettings()
+    expect(settings.readingWidgets).toEqual({
+      enabled: false,
+      clock: { enabled: true, hourCycle: '12h', showSeconds: false, showZone: true },
+      calendar: { enabled: true, weekStartsOn: 'monday', initialMonth: 'device' }
+    })
+    expect(settings.issueWidgetExpanded).toBe(true)
+  })
+
   it('缺失的新增顶层字段回退默认值，已有字段保留', () => {
     seedSettings({ clickBehavior: 'browser' })
     const settings = store.getSettings()

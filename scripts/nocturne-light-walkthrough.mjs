@@ -107,7 +107,7 @@ async function loadStubScript(scenario) {
   mkdirSync(dirname(STUB_BUNDLE), { recursive: true })
   writeFileSync(STUB_BUNDLE, built.outputFiles[0].text, 'utf-8')
   const mod = await import(pathToFileURL(STUB_BUNDLE).href)
-  return mod.makeStubScript(scenario)
+  return mod.makeStyleArchiveStub(scenario)
 }
 
 // ------------------------------------------------------------------ PNG / WCAG 工具
@@ -394,7 +394,7 @@ await new Promise((res, rej) => {
 console.log(`[服务] 静态服务 ${ORIGIN} → ${OUT_DIR}（独立端口 4200）`)
 
 const stubScript = await loadStubScript('nocturneLightSvg')
-console.log("[桩] 复用 tests/e2e/helpers.ts 的 makeStubScript('nocturneLightSvg')")
+console.log("[桩] 复用 tests/e2e/helpers.ts 的 makeStyleArchiveStub('nocturneLightSvg')")
 
 const browser = await chromium.launch()
 const results = new Map()

@@ -231,6 +231,13 @@ export interface StubOverrides {
   settings?: Partial<Settings>
 }
 
+/** 风格归档比较固定的排版像素，阅读浮窗另有独立的交互测试。 */
+export function makeStyleArchiveStub(scenario: Scenario): string {
+  return makeStubScript(scenario, {
+    settings: { readingWidgets: { ...DEFAULT_SETTINGS.readingWidgets, enabled: false } }
+  })
+}
+
 export function makeStubScript(scenario: Scenario, overrides?: StubOverrides): string {
   const settings: Settings = { ...DEFAULT_SETTINGS }
   let sources: FeedSource[] = [DEFAULT_SOURCE]
@@ -581,7 +588,11 @@ export function makeStubScript(scenario: Scenario, overrides?: StubOverrides): s
       openExternal: async (url) => { window.__stubCalls.push(['openExternal', url]); },
       onFeedUpdated: () => () => {},
       onWindowMaximizeChanged: () => () => {},
-      onThemeSystemChanged: () => () => {}
+      onThemeSystemChanged: (callback) => {
+        const listener = (event) => callback(event.detail);
+        window.addEventListener('opia-test-system-theme', listener);
+        return () => window.removeEventListener('opia-test-system-theme', listener);
+      }
     };
   `
 }

@@ -986,7 +986,7 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
       /<main className="view-scroll flex-1 overflow-y-auto">/
     )
     expect(reader, 'ReaderView 滚动容器应挂 view-scroll').toMatch(
-      /<div className="view-scroll flex-1 overflow-y-auto">/
+      /<div\b[^>]*\bclassName="view-scroll flex-1 overflow-y-auto"/
     )
     expect(mini, 'MiniView 不应挂 view-scroll').not.toContain('view-scroll')
   })

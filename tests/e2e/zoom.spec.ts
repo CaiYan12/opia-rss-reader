@@ -1,6 +1,40 @@
 import { test, expect, type Page } from '@playwright/test'
 import { loadApp, openFirstArticle, activeTab } from './setup'
 
+test('缩放控件滚轮逐格缩放，修饰键组合只处理一次', async ({ page }) => {
+  await loadApp(page, 'default')
+  const zoom = page.getByRole('group', { name: '内容缩放' })
+  await zoom.dispatchEvent('wheel', { deltaY: -100 })
+  await expect(zoom).toContainText('105%')
+  await zoom.dispatchEvent('wheel', { deltaY: -100, ctrlKey: true })
+  await expect(zoom).toContainText('110%')
+  await zoom.evaluate((element) => {
+    for (let index = 0; index < 2; index += 1) {
+      element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: 100 }))
+    }
+  })
+  await expect(zoom).toContainText('100%')
+})
+
+test('连续缩放保存失败且无法读取设置时，回到最后确认的缩放值', async ({ page }) => {
+  await loadApp(page, 'default')
+  const zoom = page.getByRole('group', { name: '内容缩放' })
+  const writes = await zoom.evaluate(async (element) => {
+    const requested: number[] = []
+    window.opia.settingsSet = async (patch) => {
+      if (patch.uiZoom !== undefined) requested.push(patch.uiZoom)
+      throw new Error('fixture: settings write fails')
+    }
+    window.opia.settingsGet = async () => { throw new Error('fixture: settings read fails') }
+    for (let index = 0; index < 2; index += 1) {
+      element.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -100 }))
+    }
+    return requested
+  })
+  expect(writes).toEqual([1.05, 1.1])
+  await expect(zoom).toContainText('100%')
+})
+
 /** 内容区缩放（uiZoom）：各视图内 nav（详情工具栏/设置标题栏/浏览器地址栏）应保持固定尺寸，
  *  不随 zoom 缩放；内容区随缩放。keep-alive 下断言限定活动标签容器。 */
 

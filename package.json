@@ -1,6 +1,6 @@
 {
   "name": "opia-rss-reader",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "private": true,
   "description": "Windows desktop AI news RSS reader",
   "main": "out/main/index.js",

@@ -4,6 +4,17 @@
 
 现行发版流程见 `README.md`（`build.bat` / `build.ps1`）与 [Windows 运行与构建参考](agents/windows-runtime.md)；历史环境结论须先在当前检出核查。
 
+## v0.2.2（2026-12-04）
+
+移植橘鸦期号日历及换期滚动位置恢复、阅读小组件设置和本地时钟。缩放控件支持普通滚轮，回顶按钮新增退场淡出并遵循系统减少动效设置。 [GitHub Release](https://github.com/CaiYan12/opia-rss-reader/releases/tag/v0.2.2)
+
+- 标签 `v0.2.2` 指向 `fc6d0a428c82269a2cdd83bee83db99e7c5c6cec`，应用版本为 `0.2.2`，两种可执行文件的 PE 固定版本均为 `0.2.2.0`，Authenticode 状态均为 `NotSigned`。 [提交](https://github.com/CaiYan12/opia-rss-reader/commit/fc6d0a428c82269a2cdd83bee83db99e7c5c6cec)
+- `OpiaRSSReader-v0.2.2-portable.exe` 为 104,098,175 字节，SHA256 为 `22d349589071fdd5beab17f9922388bee4f57c853a0a1ab86d6e19fc79ed17c5`。
+- `OpiaRSSReader-v0.2.2-win32-x64.zip` 为 155,897,894 字节，SHA256 为 `43b9a14b5569b286e35bdd0d887e9e5440f453231df3a8bde3f698d68bea8742`。ZIP 保留 en-US 与 zh-CN。
+- 隔离源码目录执行 `npm ci`、`npm run verify`，均退出 0。651 项单测、293 项 E2E、nocturne 对比度审计和亮暗各 5 张归档比对通过。 [标签 Windows CI](https://github.com/CaiYan12/opia-rss-reader/actions/runs/47280232543)
+- 发行构建使用独立依赖和从本机复制到发行目录的 Electron `43.4.1`。真实 Electron 隐藏窗口验收了换期及滚动位置恢复、缩放、回顶和重启后的设置。解压版和便携版的实际启动均验证了打包版本、渲染页面及设置 IPC，两者的 `app.asar` SHA256 一致，解压版内 72 个应用构建文件与验收输出逐字节相同。
+- GitHub 发行附件的大小、状态及 SHA256 均与本地一致；发布后两个无凭据下载地址均返回 HTTP 200。
+
 ## v0.2.1r2（2026-11-28）
 
 修复八种橘鸦定制阅读风格中的期号页脚。AI 提示和「查看网页全文 · 查看 Markdown」在栏目之后显示，两个链接沿用 RSS 地址和应用的外链打开设置。应用版本号为 `0.2.1`，Windows 可执行文件的 PE 固定版本为 `0.2.1.0`。 [GitHub Release](https://github.com/CaiYan12/opia-rss-reader/releases/tag/v0.2.1r2)
@@ -85,5 +96,6 @@ v0.2.1 的重发构建（r1），收 v0.2.1 之后的 nocturne 双端补完：�
 | 验证/CI 基建与工程治理（verify 单闸门、归档脚本入库、fixture 入库、正本强跟踪、actions v5） | 2026-10-21 ~ 10-25 | 随 v0.2.1 发布 |
 | nocturne 暗侧星尘夜空 + 亮侧破晓（封版）+ 本机打包标签修复 | 2026-10-31 | 随 v0.2.1r1 发布；详见 `docs/STYLE-WORKLOG.md` 与 Windows 运行参考 |
 | 橘鸦定制阅读期号页脚恢复 | 2026-11-28 | 随 v0.2.1r2 发布 |
+| 橘鸦期号日历、阅读小组件和本地时钟，缩放与回顶改进 | 2026-12-03 | 随 v0.2.2 发布 |
 
 当前无未发版批次。

@@ -221,6 +221,8 @@ plugins/<your-plugin>/
 
 - [x] 补充 IPC、FeedService、标签会话与主题系统的自动化测试（`npm test`：契约三处同步守卫、provider 选中与源锁定、会话序列化与恢复截断、主题亮暗分类与校验）
 - [x] 完善 `FeedProvider`、`Theme`、`CardRenderer` 插件 API 文档与示例（[docs/PLUGIN_API.md](docs/PLUGIN_API.md) + `plugins/` 三个示例；CardRenderer 明确标注 v1 未接通）
+- [x] 制作阅读页面的小组件
+- [ ] 为各橘鸦定制主题分别制作定制的特色风格小组件
 - [ ] 持续优化不同 Windows 环境下的兼容性、打包与升级体验
 - [ ] 根据社区反馈完善订阅管理、阅读体验与无障碍支持
 - [ ] `nocturne-light` 字体：亮侧字体栈仍指向本机未安装的 `Inter / SF Pro`，实际落 Segoe UI + Noto Sans SC；后续尝试通过字体 CDN 加载，需评估离线可用性、许可证、首屏与缓存成本（2026-10-31 破晓设计稿 §8）

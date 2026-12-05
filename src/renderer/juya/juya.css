@@ -544,7 +544,7 @@
 /* 页边夹笺以朱丝双线和折角呼应阅读页的信纸。 */
 .issue-widget-folio {
   --folio-numerals: Cambria, Georgia, serif;
-  --folio-lining: color-mix(in srgb, var(--jy-lead-bg) 70%, var(--jy-card));
+  --folio-date-tint: color-mix(in srgb, var(--jy-accent) 6%, var(--jy-card));
   --folio-stock: color-mix(in srgb, var(--jy-border) 56%, var(--jy-card));
   --folio-rule: color-mix(in srgb, var(--jy-muted) 32%, var(--jy-card));
   --folio-faint-ink: color-mix(in srgb, var(--jy-muted) 94%, var(--jy-card));
@@ -713,8 +713,6 @@
   gap: 4px;
   align-items: end;
   padding-block: 4px 8px;
-  /* 翻月键与月份同组，留出右上角的收起位置。 */
-  padding-inline-end: 36px;
 }
 
 .issue-widget-folio .issue-calendar-month {
@@ -772,8 +770,9 @@
 }
 
 .issue-widget-folio button.issue-calendar-day {
-  background-color: transparent;
-  color: var(--jy-heading);
+  --folio-hover: color-mix(in srgb, var(--jy-accent) 4%, var(--jy-card));
+  --folio-pressed: var(--folio-date-tint);
+  color: var(--jy-accent);
 }
 
 .issue-widget-folio button.issue-calendar-day[aria-pressed='false']::before {
@@ -781,13 +780,22 @@
   inset-block-end: 1px;
   inset-inline: calc(50% - 4px);
   block-size: 1px;
-  background-color: var(--folio-mark-ink);
+  background-color: currentColor;
   content: '';
+}
+
+.issue-widget-folio .issue-calendar-day[aria-current='date'] {
+  background-color: var(--folio-date-tint);
+}
+
+.issue-widget-folio span.issue-calendar-day[aria-current='date'] {
+  color: var(--jy-muted);
 }
 
 .issue-widget-folio .issue-calendar-day[aria-pressed='true'] {
   border-color: var(--jy-accent);
-  background-color: var(--folio-lining);
+  background-color: var(--jy-accent);
+  color: var(--jy-on-accent);
 }
 
 .issue-widget-folio .issue-calendar-day[aria-current='date']::after {
@@ -796,9 +804,13 @@
   inset-inline-end: 2px;
   inline-size: 4px;
   block-size: 4px;
-  background-color: var(--jy-muted);
+  background-color: var(--jy-accent);
   transform: rotate(45deg);
   content: '';
+}
+
+.issue-widget-folio .issue-calendar-day[aria-pressed='true']::after {
+  background-color: currentColor;
 }
 
 @media (hover: hover) and (pointer: fine) {

@@ -152,11 +152,10 @@ test('Folio 书目式读数突出小时分钟，跨秒不位移，纸面随亮�
   expect(await period.boundingBox()).toEqual(periodBefore)
 
   const month = panel.locator('.issue-calendar-month-number')
-  const close = panel.getByRole('button', { name: '收起阅读小组件' })
   const next = panel.getByRole('button', { name: '下个月' })
   const nextRight = await next.evaluate((element) => element.getBoundingClientRect().right)
-  const closeLeft = await close.evaluate((element) => element.getBoundingClientRect().left)
-  expect(nextRight).toBeLessThan(closeLeft)
+  const gridRight = await panel.locator('.issue-calendar-grid').evaluate((element) => element.getBoundingClientRect().right)
+  expect(nextRight).toBeCloseTo(gridRight)
   await expect(month).toHaveCSS('color', 'rgb(179, 69, 46)')
   await expect(panel.locator('.issue-calendar-weekday').first()).toHaveCSS('font-size', '12px')
   await expect(panel).toHaveCSS('background-color', 'rgb(255, 253, 246)')
@@ -221,12 +220,12 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
   const transparent = 'rgba(0, 0, 0, 0)'
   const focusColor = (button: Element): string => getComputedStyle(button).outlineColor
-  const readDatePaint = (day: Element): { fill: string; mark: string | null } => {
-    const fill = getComputedStyle(day).backgroundColor
+  const readDatePaint = (day: Element): { fill: string; ink: string; mark: string | null } => {
+    const { backgroundColor: fill, color: ink } = getComputedStyle(day)
     const mark = getComputedStyle(day, '::after')
     const visibleMark = !['none', 'normal'].includes(mark.content) && mark.visibility === 'visible'
       && parseFloat(mark.width) > 0 && parseFloat(mark.height) > 0 && parseFloat(mark.opacity) > 0
-    return { fill, mark: visibleMark ? mark.backgroundColor : null }
+    return { fill, ink, mark: visibleMark ? mark.backgroundColor : null }
   }
   await expect(capsule).toHaveAccessibleDescription('展开期号日历')
   await capsule.press('Enter')
@@ -239,9 +238,11 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   await expect(panel.locator('time')).toHaveCount(0)
   const calendar = panel.getByRole('group', { name: /期号日历/ })
   const nextMonth = calendar.getByRole('button', { name: '下个月' })
-  const nextMonthRight = await nextMonth.evaluate((button) => button.getBoundingClientRect().right)
-  const collapseLeft = await collapse.evaluate((button) => button.getBoundingClientRect().left)
-  expect(nextMonthRight).toBeLessThan(collapseLeft)
+  const nextMonthBounds = (await nextMonth.boundingBox())!
+  const collapseBounds = (await collapse.boundingBox())!
+  const gridBounds = (await calendar.locator('.issue-calendar-grid').boundingBox())!
+  expect(nextMonthBounds.x + nextMonthBounds.width).toBeCloseTo(gridBounds.x + gridBounds.width)
+  expect(nextMonthBounds.y).toBeGreaterThan(collapseBounds.y + collapseBounds.height)
   const current = calendar.getByRole('button', { name: '2026年8月28日' })
   const backIssue = calendar.getByRole('button', { name: '2026年8月27日' })
   await expect(current).toHaveAttribute('aria-current', 'date')
@@ -250,6 +251,9 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   const todaySelected = await current.evaluate(readDatePaint)
   const available = await backIssue.evaluate(readDatePaint)
   await expect(current).toHaveCSS('border-block-start-color', collapseFocus)
+  expect(todaySelected.fill).toBe(collapseFocus)
+  expect(todaySelected.ink).toBe(todaySelected.mark)
+  expect(available.ink).toBe(collapseFocus)
   await expect(current).toHaveCSS('font-weight', await backIssue.evaluate((day) => getComputedStyle(day).fontWeight))
   const monthInk = await calendar.locator('.issue-calendar-month-number').evaluate((month) => getComputedStyle(month).color)
   expect(monthInk).toBe(collapseFocus)
@@ -271,12 +275,11 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   await expect(backIssue).toHaveAttribute('aria-pressed', 'true')
   await expect(current).toHaveAttribute('aria-current', 'date')
   await expect(current).toHaveAttribute('aria-pressed', 'false')
-  expect(await backIssue.evaluate(readDatePaint)).toEqual({ fill: todaySelected.fill, mark: null })
+  expect(await backIssue.evaluate(readDatePaint)).toEqual({ ...todaySelected, mark: null })
   const today = await current.evaluate(readDatePaint)
-  expect(today.fill).toBe(available.fill)
-  expect(today.mark).toEqual(expect.any(String))
-  expect(today.mark).not.toBe(transparent)
-  expect(today.mark).not.toBe(paper)
+  expect(today.fill).not.toBe(available.fill)
+  expect(today.ink).toBe(collapseFocus)
+  expect(today.mark).toBe(collapseFocus)
 
   await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -284,7 +287,14 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   await expect(todayWithoutIssue).toHaveAttribute('aria-current', 'date')
   await expect(todayWithoutIssue).toHaveCSS('opacity', '1')
   await expect(todayWithoutIssue).toHaveCSS('box-shadow', 'none')
-  expect(await todayWithoutIssue.evaluate(readDatePaint)).toEqual(today)
+  const todayWithoutIssuePaint = await todayWithoutIssue.evaluate(readDatePaint)
+  expect(todayWithoutIssuePaint).toEqual({ ...today, ink: expect.any(String) })
+  expect(todayWithoutIssuePaint.ink).not.toBe(available.ink)
+  const missingIssue = calendar.getByTitle('2026年8月30日 · 无期号')
+  const missingIssuePaint = await missingIssue.evaluate(readDatePaint)
+  expect(missingIssuePaint.fill).toBe(transparent)
+  expect(missingIssuePaint.mark).toBeNull()
+  expect(missingIssuePaint.ink).not.toBe(available.ink)
   await expect(calendar.getByRole('button', { name: '2026年8月29日' })).toHaveCount(0)
   await collapse.press('Escape')
   await expect(capsule).toBeFocused()

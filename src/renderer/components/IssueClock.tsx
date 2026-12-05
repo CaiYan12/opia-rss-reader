@@ -49,8 +49,8 @@ export function IssueClock({ active, compact, settings }: {
   return (
     <div className="issue-clock space-y-1">
       <time dateTime={now.toISOString()} className="issue-clock-time flex items-baseline gap-2 text-xl font-medium tabular-nums">
-        <span>
-          <span>{text}</span>
+        <span className="issue-clock-digits">
+          <span className="issue-clock-hours">{text}</span>
           {showSeconds && <span className="issue-clock-seconds">:{String(now.getSeconds()).padStart(2, '0')}</span>}
         </span>
         {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}

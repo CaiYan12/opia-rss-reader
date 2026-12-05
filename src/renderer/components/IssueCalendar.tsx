@@ -4,10 +4,11 @@ import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-export function IssueCalendar({ article, settings, active, onOpen }: {
+export function IssueCalendar({ article, settings, active, folio, onOpen }: {
   article: Article
   settings: ReadingWidgetSettings['calendar']
   active: boolean
+  folio: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
@@ -55,7 +56,20 @@ export function IssueCalendar({ article, settings, active, onOpen }: {
           onClick={() => setBrowsedMonth(month.month - 1)}>
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
-        <span className="issue-calendar-month text-sm font-medium" aria-live="polite">{month.label}</span>
+        <span className="issue-calendar-month text-sm font-medium" aria-live="polite">
+          {folio ? (
+            <>
+              <span className="sr-only">{month.label}</span>
+              <span className="issue-calendar-month-imprint" aria-hidden="true">
+                <span>
+                  <span className="issue-calendar-month-number">{month.monthNumber}</span>
+                  <span className="issue-calendar-month-unit">月</span>
+                </span>
+                <span className="issue-calendar-year">{month.year} 年</span>
+              </span>
+            </>
+          ) : month.label}
+        </span>
         <button type="button" className={navClass} aria-label="下个月" disabled={!month.canNext}
           onClick={() => setBrowsedMonth(month.month + 1)}>
           <ChevronRight size={16} aria-hidden="true" />

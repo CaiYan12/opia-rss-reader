@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { CalendarDays, ChevronDown, Ellipsis, Minus } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronUp, Ellipsis, Minus } from 'lucide-react'
 import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
@@ -126,7 +126,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
             aria-controls={panelId} aria-expanded={true}
             className="grid size-7 place-items-center rounded-full hover:bg-chip" onClick={() => setExpanded(false)}>
-            <Minus size={16} aria-hidden="true" />
+            {folio ? <ChevronUp size={15} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
           </button>
         </div>
         {widgets.clock.enabled && (
@@ -134,7 +134,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
         {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
         {widgets.calendar.enabled && (
-          <IssueCalendar article={article} settings={widgets.calendar} active={active}
+          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio}
             onOpen={(next) => {
               if (onOpen(next) && !wide) setExpanded(false)
             }} />

@@ -30,6 +30,7 @@ Windows 桌面 RSS 阅读器，使用 Electron + React + TypeScript。主进程�
 | 开始或继续一个工作阶段、外部写操作 | [工作流阶段门](docs/agents/workflow.md) |
 | 依赖、Windows 启动、打包、GPU、原生窗口 | [Windows 运行与构建参考](docs/agents/windows-runtime.md)；具体命令查 [README](README.md) 与 `package.json` |
 | 标签、主题、缩放、Mini、橘鸦模板与 CSS | [UI 与橘鸦阅读参考](docs/agents/ui-reference.md)的相关小节 |
+| 橘鸦定制风格的小组件设计、实现或验收 | [橘鸦定制风格设计标准](DESIGN.md) |
 | 某个风格的修改、验收或封版后需求 | [逐风格施工记录](docs/STYLE-WORKLOG.md)中该风格的范围和已接受取舍 |
 | 测试、截图、原生验收或新增探针 | [验证指南](docs/agents/verification.md) |
 | 派实现子代理 | [实施代理 brief](docs/agents/implementer-brief.md) |

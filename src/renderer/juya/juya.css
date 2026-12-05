@@ -493,9 +493,9 @@
 
 /* ---- 纸感精读式（2026-09-24 重设计新增，替代 card，亮侧默认） ----
    朱丝栏：内容区两侧内嵌绯色竖线（中式线装书）；和纸细颗粒材质 */
+.issue-widget-folio[data-issue-widget-variant='folio-light'],
 [data-juya-variant='folio-light'] {
   --jy-bg: #f6f2e9;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.38 0 0 0 0 0.30 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   --jy-card: #fffdf6;
   --jy-border: #ddd3bd;
   --jy-heading: #2b2620;
@@ -512,9 +512,9 @@
   --jy-font-heading: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Songti SC', serif;
 }
 
+.issue-widget-folio[data-issue-widget-variant='folio-dark'],
 [data-juya-variant='folio-dark'] {
   --jy-bg: #17140f;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.75 0 0 0 0 0.71 0 0 0 0 0.62 0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
   --jy-card: #201b14;
   --jy-border: #3a3226;
   --jy-heading: #ede4d2;
@@ -529,6 +529,170 @@
   --jy-radius: 10px;
   --jy-font-body: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Songti SC', serif;
   --jy-font-heading: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Songti SC', serif;
+}
+
+[data-juya-variant='folio-light'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.42 0 0 0 0 0.38 0 0 0 0 0.30 0 0 0 0.05 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+[data-juya-variant='folio-dark'] {
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.75 0 0 0 0 0.71 0 0 0 0 0.62 0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+/* 小笺在阅读模板之外，复用同一套墨色、纸色和朱砂。纸纹只铺在阅读页。 */
+.issue-widget-folio {
+  --folio-widget-numerals: Cambria, Georgia, serif;
+  --folio-widget-hover: color-mix(in srgb, var(--jy-accent) 9%, var(--jy-card));
+  --folio-widget-pressed: color-mix(in srgb, var(--jy-accent) 17%, var(--jy-card));
+  font-family: var(--jy-font-body);
+}
+
+.issue-widget-folio :is(.issue-widget-panel, .issue-widget-capsule) {
+  border: 1px solid var(--jy-border);
+  border-radius: 3px;
+  background-color: var(--jy-card);
+  color: var(--jy-text);
+  box-shadow: 0 2px 6px rgb(0 0 0 / 0.1);
+}
+
+.issue-widget-folio .issue-widget-panel {
+  position: relative;
+  padding: 12px;
+  background-image: linear-gradient(var(--jy-accent), var(--jy-accent));
+  background-repeat: no-repeat;
+  background-position: 12px 0;
+  background-size: 24px 2px;
+}
+
+.issue-widget-folio .issue-widget-capsule {
+  gap: 6px;
+  padding-inline: 9px 7px;
+  border-inline-start: 2px solid var(--jy-accent);
+}
+
+.issue-widget-folio .issue-widget-capsule time {
+  color: var(--jy-heading);
+  font: 600 16px / 1 var(--folio-widget-numerals);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.issue-widget-folio .issue-widget-controls {
+  position: absolute;
+  inset-block-start: 8px;
+  inset-inline-end: 8px;
+  margin: 0;
+}
+
+.issue-widget-folio :is(.issue-widget-controls button, .issue-calendar-nav) {
+  border-radius: 2px;
+  color: var(--jy-muted);
+}
+
+.issue-widget-folio button:enabled:focus-visible {
+  outline: 2px solid var(--jy-focus);
+  outline-offset: 2px;
+}
+
+.issue-widget-folio :is(.issue-widget-capsule, .issue-widget-controls button, .issue-calendar-nav, button.issue-calendar-day[aria-pressed='false']):enabled:hover {
+  background-color: var(--folio-widget-hover);
+}
+
+.issue-widget-folio :is(.issue-widget-capsule, .issue-widget-controls button, .issue-calendar-nav, button.issue-calendar-day[aria-pressed='false']):enabled:active {
+  background-color: var(--folio-widget-pressed);
+}
+
+.issue-widget-folio .issue-widget-rule {
+  margin-block: 10px 8px;
+  border-color: var(--jy-border);
+}
+
+.issue-widget-folio .issue-clock-time {
+  padding-inline-end: 28px;
+  color: var(--jy-heading);
+  font: 600 34px / 1.1 var(--folio-widget-numerals);
+  font-variant-numeric: lining-nums tabular-nums;
+  white-space: nowrap;
+}
+
+.issue-widget-folio .issue-clock-seconds {
+  display: inline-block;
+  min-inline-size: 3ch;
+  margin-inline-start: 2px;
+  font-size: 16px;
+}
+
+.issue-widget-folio :is(.issue-clock-seconds, .issue-clock-period, .issue-clock-zone) {
+  color: var(--jy-muted);
+  font-weight: 400;
+}
+
+.issue-widget-folio .issue-clock-zone {
+  overflow-wrap: anywhere;
+}
+
+.issue-widget-folio .issue-calendar-header {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  gap: 2px;
+}
+
+.issue-widget-folio .issue-widget-panel:not(:has(.issue-clock)) .issue-calendar-header {
+  padding-inline-end: 30px;
+}
+
+.issue-widget-folio .issue-calendar-month {
+  grid-area: 1 / 1;
+  color: var(--jy-heading);
+  font-weight: 700;
+}
+
+.issue-widget-folio .issue-calendar-grid {
+  align-items: center;
+  font-family: var(--folio-widget-numerals);
+  font-variant-numeric: lining-nums tabular-nums;
+}
+
+.issue-widget-folio .issue-calendar-weekday {
+  padding-block: 3px;
+  border-block-end: 1px solid var(--jy-border);
+  color: var(--jy-muted);
+  font-family: var(--jy-font-body);
+}
+
+.issue-widget-folio .issue-calendar-day {
+  position: relative;
+  border-radius: 2px;
+  color: var(--jy-muted);
+  box-shadow: none;
+  opacity: 1;
+}
+
+.issue-widget-folio button.issue-calendar-day {
+  background-color: transparent;
+  color: var(--jy-heading);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.issue-widget-folio .issue-calendar-day[aria-pressed='true'] {
+  background-color: var(--jy-accent);
+  color: var(--jy-on-accent);
+  font-weight: 700;
+}
+
+.issue-widget-folio .issue-calendar-day[aria-current='date']::after {
+  position: absolute;
+  inset-block-start: 4px;
+  inset-inline-end: 3px;
+  inline-size: 4px;
+  block-size: 4px;
+  background-color: var(--jy-accent);
+  transform: rotate(45deg);
+  content: '';
+}
+
+.issue-widget-folio .issue-calendar-day[aria-pressed='true']::after {
+  background-color: var(--jy-on-accent);
 }
 
 /* 书目式刊头（下划细线 + 朱色短粗线，无彩色横幅）；日期右对齐；印章水印在内容区右上角。

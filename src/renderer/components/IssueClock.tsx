@@ -32,7 +32,6 @@ export function IssueClock({ active, compact, settings }: {
   const hour = now.getHours()
   const twelveHour = settings.hourCycle === '12h'
   const parts = [twelveHour ? hour % 12 || 12 : hour, now.getMinutes()]
-  if (showSeconds) parts.push(now.getSeconds())
   const text = parts.map((value) => String(value).padStart(2, '0')).join(':')
   const period = twelveHour ? (hour < 12 ? 'AM' : 'PM') : ''
   if (compact) {
@@ -48,11 +47,15 @@ export function IssueClock({ active, compact, settings }: {
   const minutes = Math.abs(offset % 60)
   const utc = `UTC${offset < 0 ? '−' : '+'}${Math.floor(Math.abs(offset) / 60)}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`
   return (
-    <div className="space-y-1">
-      <time dateTime={now.toISOString()} className="flex items-baseline gap-2 text-xl font-medium tabular-nums">
-        {text}{period && <span className="text-xs text-text-secondary">{period}</span>}
+    <div className="issue-clock space-y-1">
+      <time dateTime={now.toISOString()} className="issue-clock-time flex items-baseline gap-2 text-xl font-medium tabular-nums">
+        <span>
+          <span>{text}</span>
+          {showSeconds && <span className="issue-clock-seconds">:{String(now.getSeconds()).padStart(2, '0')}</span>}
+        </span>
+        {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}
       </time>
-      {settings.showZone && <p className="text-xs text-text-secondary">{zone} · {utc}</p>}
+      {settings.showZone && <p className="issue-clock-zone text-xs text-text-secondary">{zone} · {utc}</p>}
     </div>
   )
 }

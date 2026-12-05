@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test'
+import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 
@@ -105,10 +106,111 @@ test('系统主题替换当前阅读模板后，按新正文宽度重新决定�
   })
   await expect(reader.locator('[data-juya-variant="nocturne-dark"]')).toBeVisible()
   await expect(panel).toBeVisible()
+  await expect(panel).toHaveCSS('background-image', 'none')
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: false }))
   })
   await expect(capsule).toBeVisible()
+})
+
+test('Folio 书目式读数突出小时分钟，跨秒不位移，纸面随亮暗侧切换', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date(2026, 7, 28, 13) })
+  await page.clock.pauseAt(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'system',
+      juyaDarkStyleId: 'folio',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+  const hours = panel.getByText('01:04', { exact: true })
+  const seconds = panel.getByText(':05', { exact: true })
+  const period = panel.getByText('PM', { exact: true })
+  const zone = panel.getByText(/ · UTC/)
+  await expect(hours).toBeVisible()
+  await expect(seconds).toBeVisible()
+  await expect(period).toBeVisible()
+  await expect(zone).toBeVisible()
+  const fontSize = (element: Element): number => parseFloat(getComputedStyle(element).fontSize)
+  const mainSize = await hours.evaluate(fontSize)
+  for (const detail of [seconds, period, zone]) {
+    expect(await detail.evaluate(fontSize)).toBeLessThan(mainSize)
+  }
+  const hoursBefore = await hours.boundingBox()
+  const periodBefore = await period.boundingBox()
+  await page.clock.runFor(1000)
+  await expect(panel.getByText(':06', { exact: true })).toBeVisible()
+  expect(await hours.boundingBox()).toEqual(hoursBefore)
+  expect(await period.boundingBox()).toEqual(periodBefore)
+
+  await expect(panel).toHaveCSS('background-color', 'rgb(255, 253, 246)')
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+  })
+  await expect(panel).toHaveCSS('background-color', 'rgb(32, 27, 20)')
+  await expect(hours).toBeVisible()
+})
+
+test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正在阅读的期号', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 520 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const earlier = juyaArticle({
+    guid: 'https://daily.juya.uk/issues/2026-08-27/',
+    link: 'https://daily.juya.uk/issues/2026-08-27/',
+    title: '2026-08-27',
+    pubDate: '2026-08-27T08:00:00Z'
+  })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    articles: [juyaArticle(), earlier],
+    settings: { readingWidgets: { ...widgets, clock: { ...widgets.clock, enabled: false } } }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  await expect(capsule).toHaveAccessibleDescription('展开期号日历')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(collapse).toHaveCSS('outline-style', 'solid')
+  await expect(panel.locator('time')).toHaveCount(0)
+  const calendar = panel.getByRole('group', { name: /期号日历/ })
+  const nextMonth = calendar.getByRole('button', { name: '下个月' })
+  const nextMonthRight = await nextMonth.evaluate((button) => button.getBoundingClientRect().right)
+  const collapseLeft = await collapse.evaluate((button) => button.getBoundingClientRect().left)
+  expect(nextMonthRight).toBeLessThan(collapseLeft)
+  const current = calendar.getByRole('button', { name: '2026年8月28日' })
+  const backIssue = calendar.getByRole('button', { name: '2026年8月27日' })
+  await expect(current).toHaveAttribute('aria-current', 'date')
+  await expect(current).toHaveAttribute('aria-pressed', 'true')
+  await expect(backIssue).toHaveAttribute('aria-pressed', 'false')
+  await backIssue.press('Tab')
+  await expect(current).toBeFocused()
+  await expect(current).toHaveCSS('outline-style', 'solid')
+  await expect(current).toHaveCSS('outline-offset', '2px')
+  await backIssue.click()
+  await expect(capsule).toBeFocused()
+  await capsule.press('Enter')
+  await expect(backIssue).toHaveAttribute('aria-pressed', 'true')
+  await expect(current).toHaveAttribute('aria-current', 'date')
+  await expect(current).toHaveAttribute('aria-pressed', 'false')
+
+  await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(calendar.getByTitle('2026年8月29日 · 无期号')).toHaveAttribute('aria-current', 'date')
+  await expect(calendar.getByRole('button', { name: '2026年8月29日' })).toHaveCount(0)
+  await collapse.press('Escape')
+  await expect(capsule).toBeFocused()
 })
 
 test('快速更改时钟设置和缩放时，较早的 IPC 响应保留其他控件的新值', async ({ page }) => {

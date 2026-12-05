@@ -1,5 +1,5 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
-import { Ellipsis, Minus } from 'lucide-react'
+import { CalendarDays, ChevronDown, Ellipsis, Minus } from 'lucide-react'
 import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
@@ -29,6 +29,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const collapse = useRef<HTMLButtonElement>(null)
   const focusTarget = useRef<'panel' | 'capsule' | null>(null)
   const expanded = wide ? preferred : temporary
+  const folio = variantId === 'folio-light' || variantId === 'folio-dark'
 
   useLayoutEffect(() => {
     const view = scroller.current
@@ -96,9 +97,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   return (
     <div
       ref={root}
-      className="issue-widget absolute top-2 z-30"
+      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}`}
       style={{ right: INSET, width: WIDTH }}
       data-expanded={expanded}
+      data-issue-widget-variant={folio ? variantId : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           focusTarget.current = null
@@ -118,8 +120,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         inert={!expanded}
         className="issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text shadow-sm hover:shadow-md"
       >
-        <div className="mb-1 flex items-center justify-between gap-2">
-          <span className="text-xs font-medium text-text-secondary">阅读小组件</span>
+        <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
+          {!folio && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
             aria-controls={panelId} aria-expanded={true}
             className="grid size-7 place-items-center rounded-full hover:bg-chip" onClick={() => setExpanded(false)}>
@@ -129,7 +131,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         {widgets.clock.enabled && (
           <IssueClock settings={widgets.clock} active={active && expanded} compact={false} />
         )}
-        {widgets.clock.enabled && widgets.calendar.enabled && <hr className="my-2 border-border" />}
+        {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
         {widgets.calendar.enabled && (
           <IssueCalendar article={article} settings={widgets.calendar} active={active}
             onOpen={(next) => {
@@ -145,14 +147,19 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           aria-controls={panelId}
           aria-describedby={widgets.clock.enabled ? clockId : undefined}
           aria-expanded={false}
-          title="展开阅读小组件"
-          className="pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none"
+          title={folio && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'}
+          className="issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none"
           onClick={() => setExpanded(true)}
         >
           {widgets.clock.enabled && (
             <span id={clockId}><IssueClock settings={widgets.clock} active={active} compact /></span>
           )}
-          <Ellipsis size={16} aria-hidden="true" />
+          {folio ? (
+            <>
+              {!widgets.clock.enabled && <CalendarDays size={15} aria-hidden="true" />}
+              <ChevronDown size={13} aria-hidden="true" />
+            </>
+          ) : <Ellipsis size={16} aria-hidden="true" />}
         </button>
       )}
     </div>

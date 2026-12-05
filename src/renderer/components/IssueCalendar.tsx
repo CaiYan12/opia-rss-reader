@@ -46,23 +46,23 @@ export function IssueCalendar({ article, settings, active, onOpen }: {
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
-  const navClass = 'grid size-7 place-items-center rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent'
+  const navClass = 'issue-calendar-nav grid size-7 place-items-center rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent'
 
   return (
     <div role="group" aria-label={`期号日历 ${month.label}`} className="space-y-1">
-      <div className="flex items-center justify-between">
+      <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
           onClick={() => setBrowsedMonth(month.month - 1)}>
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
-        <span className="text-sm font-medium" aria-live="polite">{month.label}</span>
+        <span className="issue-calendar-month text-sm font-medium" aria-live="polite">{month.label}</span>
         <button type="button" className={navClass} aria-label="下个月" disabled={!month.canNext}
           onClick={() => setBrowsedMonth(month.month + 1)}>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="grid grid-cols-7 gap-y-1 text-center text-xs tabular-nums">
-        {month.headings.map((day) => <span key={day} className="text-text-secondary">{day}</span>)}
+      <div className="issue-calendar-grid grid grid-cols-7 gap-y-1 text-center text-xs tabular-nums">
+        {month.headings.map((day) => <span key={day} className="issue-calendar-weekday text-text-secondary">{day}</span>)}
         {month.days.map((key, index) => {
           const day = index + 1
           const label = `${month.label}${day}日`
@@ -70,7 +70,7 @@ export function IssueCalendar({ article, settings, active, onOpen }: {
           const isToday = key === today
           const current = key === currentDate
           const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
-          const cellClass = 'grid h-6 place-items-center rounded'
+          const cellClass = 'issue-calendar-day grid h-6 place-items-center rounded'
           if (!target) return (
             <span key={key} style={style} title={`${label} · 无期号`} aria-label={`${label}，无期号`}
               aria-current={isToday ? 'date' : undefined}

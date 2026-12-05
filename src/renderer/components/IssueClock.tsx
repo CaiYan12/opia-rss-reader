@@ -1,10 +1,42 @@
 import { useEffect, useState } from 'react'
 import type { ReadingWidgetSettings } from '../../shared/types'
 
-export function IssueClock({ active, compact, settings }: {
+const LCD_SEGMENTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
+const LCD_DIGITS: Record<string, string> = {
+  '0': 'abcdef',
+  '1': 'bc',
+  '2': 'abdeg',
+  '3': 'abcdg',
+  '4': 'bcfg',
+  '5': 'acdfg',
+  '6': 'acdefg',
+  '7': 'abc',
+  '8': 'abcdefg',
+  '9': 'abcdfg'
+}
+
+function LcdDigits({ value, size }: { value: string; size: 'main' | 'seconds' | 'task' }): JSX.Element {
+  return (
+    <span aria-hidden="true" className={`issue-clock-lcd issue-clock-lcd-${size}`}>
+      {Array.from(value, (digit, index) => digit === ':' ? (
+        <span key={index} className="issue-clock-lcd-colon" />
+      ) : (
+        <span key={index} className="issue-clock-lcd-digit">
+          {LCD_SEGMENTS.map((segment) => (
+            <span key={segment} className="issue-clock-lcd-segment" data-segment={segment}
+              data-lit={LCD_DIGITS[digit].includes(segment) ? '' : undefined} />
+          ))}
+        </span>
+      ))}
+    </span>
+  )
+}
+
+export function IssueClock({ active, compact, settings, y2k = false }: {
   active: boolean
   compact: boolean
   settings: ReadingWidgetSettings['clock']
+  y2k?: boolean
 }): JSX.Element {
   const [now, setNow] = useState(() => new Date())
   const showSeconds = !compact && settings.showSeconds
@@ -35,8 +67,17 @@ export function IssueClock({ active, compact, settings }: {
   const text = parts.map((value) => String(value).padStart(2, '0')).join(':')
   const period = twelveHour ? (hour < 12 ? 'AM' : 'PM') : ''
   if (compact) {
+    const description = `${text} ${period}`.trim()
+    if (y2k) {
+      return (
+        <time dateTime={now.toISOString()} title={description} className="issue-clock-lcd-task-screen">
+          <span className="sr-only">{description}</span>
+          <LcdDigits value={text} size="task" />
+        </time>
+      )
+    }
     return (
-      <time dateTime={now.toISOString()} title={`${text} ${period}`.trim()}>
+      <time dateTime={now.toISOString()} title={description}>
         {text}{period && <span className="sr-only"> {period}</span>}
       </time>
     )
@@ -46,12 +87,36 @@ export function IssueClock({ active, compact, settings }: {
   const offset = -now.getTimezoneOffset()
   const minutes = Math.abs(offset % 60)
   const utc = `UTC${offset < 0 ? '−' : '+'}${Math.floor(Math.abs(offset) / 60)}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`
+  const seconds = showSeconds ? String(now.getSeconds()).padStart(2, '0') : ''
+  if (y2k) {
+    const description = `${text}${seconds ? `:${seconds}` : ''} ${period}`.trim()
+    return (
+      <div className="issue-clock issue-clock-instrument" role="group" aria-label="本地时钟">
+        <div className="issue-clock-lcd-frame">
+          <time dateTime={now.toISOString()} className="issue-clock-lcd-glass">
+            <span className="sr-only">{description}</span>
+            <LcdDigits value={text} size="main" />
+            {(period || seconds) && (
+              <span className="issue-clock-lcd-side" aria-hidden="true">
+                {period && <span>{period}</span>}
+                {seconds && <LcdDigits value={seconds} size="seconds" />}
+              </span>
+            )}
+          </time>
+        </div>
+        {settings.showZone && (
+          <p className="issue-clock-lcd-plaque"><span>{zone}</span>{' '}<span>{utc}</span></p>
+        )}
+      </div>
+    )
+  }
+
   return (
     <div className="issue-clock space-y-1">
       <time dateTime={now.toISOString()} className="issue-clock-time flex items-baseline gap-2 text-xl font-medium tabular-nums">
         <span className="issue-clock-digits">
           <span className="issue-clock-hours">{text}</span>
-          {showSeconds && <span className="issue-clock-seconds">:{String(now.getSeconds()).padStart(2, '0')}</span>}
+          {seconds && <span className="issue-clock-seconds">:{seconds}</span>}
         </span>
         {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}
       </time>

@@ -3,6 +3,107 @@ import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 
+test.describe('Y2K 仅时钟', () => {
+  test.use({ timezoneId: 'Asia/Kolkata' })
+
+  test('液晶读数跨秒稳定，亮暗侧都有完整的控制和读数', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 800 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date('2026-08-28T07:30:00Z') })
+    await page.clock.pauseAt(new Date('2026-08-28T07:34:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'system',
+        juyaLightStyleId: 'y2k',
+        juyaDarkStyleId: 'y2k',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true },
+          calendar: { ...widgets.calendar, enabled: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const clock = panel.getByRole('group', { name: '本地时钟' })
+    const readout = clock.getByRole('time')
+    const mainDigits = readout.locator('.issue-clock-lcd-main')
+    const seconds = readout.locator('.issue-clock-lcd-seconds')
+    await expect(clock).toBeVisible()
+    await expect(readout).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
+    await expect(clock.getByText(/^Asia\/(Kolkata|Calcutta)$/)).toBeVisible()
+    await expect(clock.getByText('UTC+5:30', { exact: true })).toBeVisible()
+    await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
+    await expect(mainDigits).toBeVisible()
+    await expect(seconds).toBeVisible()
+    const panelBox = (await panel.boundingBox())!
+    const digitsBox = (await mainDigits.boundingBox())!
+    expect(digitsBox.height).toBeGreaterThan((await seconds.boundingBox())!.height)
+    expect(digitsBox.y).toBeGreaterThan((await collapse.boundingBox())!.y)
+
+    const litSegment = mainDigits.locator('[data-lit]').first()
+    const unlitSegment = mainDigits.locator('.issue-clock-lcd-segment:not([data-lit])').first()
+    const lightInk = await litSegment.evaluate((element) => getComputedStyle(element).backgroundColor)
+    expect(lightInk).not.toBe(await unlitSegment.evaluate((element) => getComputedStyle(element).backgroundColor))
+    await page.clock.runFor(1_000)
+    await expect(readout).toMatchAriaSnapshot(`- time: 01:04:06 PM`)
+    expect(await mainDigits.boundingBox()).toEqual(digitsBox)
+    expect(await panel.boundingBox()).toEqual(panelBox)
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="y2k-dark"]')).toBeVisible()
+    await expect(litSegment).not.toHaveCSS('background-color', lightInk)
+    await expect(readout).toMatchAriaSnapshot(`- time: 01:04:06 PM`)
+
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    await collapse.press('Enter')
+    await expect(capsule).toBeFocused()
+    await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+    await expect(capsule.getByRole('time').locator('.issue-clock-lcd-task')).toBeVisible()
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await expect(collapse).toHaveCSS('outline-style', 'solid')
+  })
+
+  test('24 小时制仅显示时分时，窗口随内容收窄', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 800 })
+    await page.clock.setFixedTime(new Date('2026-08-28T07:34:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        juyaLightStyleId: 'y2k',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+          calendar: { ...widgets.calendar, enabled: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.getByRole('group', { name: '本地时钟' })
+    await expect(clock.getByRole('time')).toMatchAriaSnapshot(`- time: 13:04`)
+    await expect(clock.locator('.issue-clock-lcd-seconds')).toHaveCount(0)
+    await expect(clock.getByText(/UTC/)).toHaveCount(0)
+    const { panelWidth, frameWidth, rightGap } = await panel.evaluate((element) => {
+      const panelBounds = element.getBoundingClientRect()
+      const frameBounds = element.parentElement!.getBoundingClientRect()
+      return {
+        panelWidth: panelBounds.width,
+        frameWidth: frameBounds.width,
+        rightGap: frameBounds.right - panelBounds.right
+      }
+    })
+    expect(panelWidth).toBeLessThan(frameWidth)
+    expect(rightGap).toBeCloseTo(0)
+  })
+})
+
 test('回顶作用于当前阅读区，退场时移出键盘路径', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

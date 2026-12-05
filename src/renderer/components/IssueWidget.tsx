@@ -32,6 +32,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const focusTarget = useRef<'panel' | 'capsule' | null>(null)
   const expanded = wide ? preferred : temporary
   const folio = variantId === 'folio-light' || variantId === 'folio-dark'
+  const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
 
   useLayoutEffect(() => {
     const view = scroller.current
@@ -104,11 +105,12 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   return (
     <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}`}
+      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}`}
       style={{ right: INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
-      data-issue-widget-variant={folio ? variantId : undefined}
+      data-issue-widget-variant={folio || y2k ? variantId : undefined}
+      data-clock-only={y2k && widgets.clock.enabled && !widgets.calendar.enabled ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           focusTarget.current = null
@@ -133,7 +135,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         }}
         className={
           'issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text' +
-          (folio ? '' : ' shadow-sm hover:shadow-md')
+          (folio || y2k ? '' : ' shadow-sm hover:shadow-md')
         }
       >
         <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
@@ -145,7 +147,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </button>
         </div>
         {widgets.clock.enabled && (
-          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} />
+          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} />
         )}
         {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
         {widgets.calendar.enabled && (
@@ -163,21 +165,23 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           aria-controls={panelId}
           aria-describedby={widgets.clock.enabled ? clockId : undefined}
           aria-expanded={false}
-          title={folio && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'}
+          title={(folio || y2k) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'}
           className={
             'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
-            (folio ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+            (folio || y2k ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
           }
           onClick={(event) => setExpanded(true, event.detail > 0)}
         >
           {widgets.clock.enabled && (
-            <span id={clockId}><IssueClock settings={widgets.clock} active={active} compact /></span>
+            <span id={clockId}><IssueClock settings={widgets.clock} active={active} compact y2k={y2k} /></span>
           )}
           {folio ? (
             <>
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
               <ChevronDown size={16} aria-hidden="true" />
             </>
+          ) : y2k ? (
+            !widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />
           ) : <Ellipsis size={16} aria-hidden="true" />}
         </button>
       )}

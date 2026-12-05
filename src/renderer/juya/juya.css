@@ -1271,6 +1271,309 @@
   --jy-font-heading: 'SimHei', 'Microsoft YaHei', sans-serif;
 }
 
+/* 阅读浮窗独立于正文根元素，亮暗材质以实际阅读变体赋值。 */
+.issue-widget-y2k[data-issue-widget-variant='y2k-light'] {
+  --y2k-widget-case: #cbdaf0;
+  --y2k-widget-case-top: #e5eefb;
+  --y2k-widget-case-bottom: #dce7f8;
+  --y2k-widget-rim: #577ba7;
+  --y2k-widget-highlight: #f4fbff;
+  --y2k-widget-shade: #748dad;
+  --y2k-widget-shadow: #3149733b;
+  --y2k-widget-bar-top: #a7c9fd;
+  --y2k-widget-bar-bottom: #648ecf;
+  --y2k-widget-bar-glint: #dcedff;
+  --y2k-widget-bar-ink: #081e46;
+  --y2k-widget-key-top: #f3f8ff;
+  --y2k-widget-key-face: #d0e1f8;
+  --y2k-widget-key-hover: #e5f0ff;
+  --y2k-widget-key-ink: #173c80;
+  --y2k-widget-focus: #002986;
+  --y2k-widget-meter-rim: #6a85a5;
+  --y2k-widget-meter-depth: #425972;
+  --y2k-widget-glass-top: #a8bbc9;
+  --y2k-widget-glass-bottom: #c1ccd2;
+  --y2k-widget-glass-ink: #142c40;
+  --y2k-widget-glass-off: #23374715;
+  --y2k-widget-glass-glint: #f6fcff85;
+  --y2k-widget-glass-shade: #17334842;
+  --y2k-widget-plaque-ink: #30496d;
+}
+
+.issue-widget-y2k[data-issue-widget-variant='y2k-dark'] {
+  --y2k-widget-case: #1e3156;
+  --y2k-widget-case-top: #273e65;
+  --y2k-widget-case-bottom: #172949;
+  --y2k-widget-rim: #4e78b9;
+  --y2k-widget-highlight: #8fbffc;
+  --y2k-widget-shade: #09162d;
+  --y2k-widget-shadow: #020712ae;
+  --y2k-widget-bar-top: #3465a8;
+  --y2k-widget-bar-bottom: #244987;
+  --y2k-widget-bar-glint: #8dbdfa;
+  --y2k-widget-bar-ink: #f3f8ff;
+  --y2k-widget-key-top: #35547e;
+  --y2k-widget-key-face: #284267;
+  --y2k-widget-key-hover: #436899;
+  --y2k-widget-key-ink: #c4e0ff;
+  --y2k-widget-focus: #d1e9ff;
+  --y2k-widget-meter-rim: #668cbf;
+  --y2k-widget-meter-depth: #090f22;
+  --y2k-widget-glass-top: #08152b;
+  --y2k-widget-glass-bottom: #0f2849;
+  --y2k-widget-glass-ink: #a9dcff;
+  --y2k-widget-glass-off: #9ad5ff1a;
+  --y2k-widget-glass-glint: #93d3ff73;
+  --y2k-widget-glass-shade: #050c1cd9;
+  --y2k-widget-plaque-ink: #b5ccee;
+}
+
+.issue-widget-y2k .issue-widget-panel {
+  border: 1px solid var(--y2k-widget-rim);
+  border-radius: 0;
+  padding: 4px;
+  background: var(--y2k-widget-case) linear-gradient(var(--y2k-widget-case-top), var(--y2k-widget-case) 38%, var(--y2k-widget-case-bottom));
+  box-shadow: inset 1px 1px var(--y2k-widget-highlight), inset -2px -2px var(--y2k-widget-shade), 3px 3px var(--y2k-widget-shadow);
+  color: var(--y2k-widget-bar-ink);
+}
+
+.issue-widget-y2k[data-clock-only] .issue-widget-panel {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.issue-widget-y2k .issue-widget-controls {
+  justify-content: start;
+  gap: 7px;
+  margin: 0;
+  border: 1px solid var(--y2k-widget-rim);
+  padding: 2px 3px 2px 6px;
+  background: linear-gradient(var(--y2k-widget-bar-glint), var(--y2k-widget-bar-top) 6px, var(--y2k-widget-bar-bottom));
+  box-shadow: inset 1px 1px var(--y2k-widget-bar-glint), inset -1px -1px var(--y2k-widget-rim);
+}
+
+.issue-widget-y2k .issue-widget-controls > span {
+  flex: 1;
+  color: var(--y2k-widget-bar-ink);
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.issue-widget-y2k .issue-widget-controls::before {
+  content: '';
+  width: 12px;
+  height: 11px;
+  border: 1px solid currentColor;
+  border-top-width: 3px;
+}
+
+.issue-widget-y2k :is(.issue-widget-controls button, .issue-widget-capsule) {
+  border: 1px solid var(--y2k-widget-rim);
+  border-radius: 0;
+  background: linear-gradient(var(--y2k-widget-key-top), var(--y2k-widget-key-face));
+  box-shadow: inset 1px 1px var(--y2k-widget-highlight), inset -1px -2px var(--y2k-widget-shade), 1px 1px var(--y2k-widget-shadow);
+  color: var(--y2k-widget-key-ink);
+}
+
+.issue-widget-y2k .issue-widget-controls button {
+  flex: 0 0 24px;
+  height: 24px;
+}
+
+.issue-widget-y2k .issue-widget-controls button svg {
+  transform: translateY(2px);
+}
+
+@media (hover: hover) {
+  .issue-widget-y2k :is(.issue-widget-controls button, .issue-widget-capsule):hover {
+    background: linear-gradient(var(--y2k-widget-key-hover), var(--y2k-widget-key-face));
+  }
+}
+
+.issue-widget-y2k :is(.issue-widget-controls button, .issue-widget-capsule):active {
+  background: var(--y2k-widget-key-face);
+  box-shadow: inset 1px 2px var(--y2k-widget-shade), inset -1px -1px var(--y2k-widget-highlight);
+}
+
+.issue-widget-y2k :is(.issue-widget-controls button, .issue-widget-capsule):focus-visible {
+  outline: 2px solid var(--y2k-widget-focus);
+  outline-offset: 2px;
+}
+
+.issue-widget-y2k .issue-widget-capsule {
+  height: auto;
+  min-height: 29px;
+  gap: 7px;
+  padding: 3px 7px 3px 4px;
+}
+
+.issue-widget-y2k .issue-widget-capsule::after {
+  content: '';
+  width: 5px;
+  height: 7px;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+
+.issue-widget-y2k .issue-clock-instrument {
+  padding: 8px 6px 5px;
+}
+
+.issue-widget-y2k .issue-clock-lcd-frame {
+  border: 1px solid var(--y2k-widget-meter-rim);
+  padding: 3px;
+  background: var(--y2k-widget-meter-depth);
+  box-shadow: inset 1px 1px var(--y2k-widget-shade), inset -1px -1px var(--y2k-widget-highlight);
+}
+
+.issue-widget-y2k :is(.issue-clock-lcd-glass, .issue-clock-lcd-task-screen) {
+  border: 1px solid var(--y2k-widget-glass-shade);
+  background: linear-gradient(174deg, var(--y2k-widget-glass-top), var(--y2k-widget-glass-bottom));
+  box-shadow: inset 1px 2px 4px var(--y2k-widget-glass-shade), inset 0 -1px var(--y2k-widget-glass-glint);
+  color: var(--y2k-widget-glass-ink);
+}
+
+.issue-widget-y2k .issue-clock-lcd-glass {
+  position: relative;
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 11px;
+  padding: 10px 11px;
+}
+
+.issue-widget-y2k .issue-clock-lcd-glass::before {
+  position: absolute;
+  content: '';
+  pointer-events: none;
+  inset: 2px 44% auto 4px;
+  height: 2px;
+  background: linear-gradient(90deg, var(--y2k-widget-glass-glint), transparent);
+}
+
+.issue-widget-y2k .issue-clock-lcd-side {
+  display: grid;
+  justify-items: center;
+  min-width: 24px;
+  gap: 5px;
+  font: 700 11px/1 'Segoe UI', sans-serif;
+  letter-spacing: .045em;
+}
+
+.issue-widget-y2k .issue-clock-lcd-plaque {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 7px;
+  margin: 4px 0 0;
+  padding: 3px 4px 2px;
+  border-block: 1px solid;
+  border-block-start-color: var(--y2k-widget-highlight);
+  border-block-end-color: var(--y2k-widget-shade);
+  background: linear-gradient(var(--y2k-widget-case-top), var(--y2k-widget-case));
+  color: var(--y2k-widget-plaque-ink);
+  font: 700 11px/1.2 Consolas, monospace;
+}
+
+.issue-widget-y2k .issue-clock-lcd-plaque > :first-child {
+  overflow-wrap: anywhere;
+}
+
+.issue-widget-y2k .issue-clock-lcd-plaque > :last-child {
+  white-space: nowrap;
+}
+
+.issue-widget-y2k .issue-clock-lcd-task-screen {
+  display: block;
+  padding: 2px 3px;
+}
+
+.issue-widget-y2k .issue-clock-lcd {
+  display: flex;
+  align-items: center;
+  gap: calc(var(--lcd-width) * .12);
+  flex: none;
+}
+
+.issue-widget-y2k .issue-clock-lcd-main {
+  --lcd-width: 25px;
+  --lcd-height: 44px;
+}
+
+.issue-widget-y2k .issue-clock-lcd-seconds {
+  --lcd-width: 11px;
+  --lcd-height: 19px;
+}
+
+.issue-widget-y2k .issue-clock-lcd-task {
+  --lcd-width: 9px;
+  --lcd-height: 16px;
+}
+
+.issue-widget-y2k .issue-clock-lcd-digit {
+  position: relative;
+  width: var(--lcd-width);
+  height: var(--lcd-height);
+}
+
+.issue-widget-y2k .issue-clock-lcd-segment {
+  position: absolute;
+  background: var(--y2k-widget-glass-off);
+}
+
+.issue-widget-y2k .issue-clock-lcd-segment[data-lit] {
+  background: currentColor;
+}
+
+.issue-widget-y2k .issue-clock-lcd-segment:is([data-segment='a'], [data-segment='d'], [data-segment='g']) {
+  width: 69%;
+  height: 13%;
+  left: 15.5%;
+  clip-path: polygon(15% 0, 85% 0, 100% 50%, 85% 100%, 15% 100%, 0 50%);
+}
+
+.issue-widget-y2k .issue-clock-lcd-segment[data-segment='a'] { top: 0; }
+.issue-widget-y2k .issue-clock-lcd-segment[data-segment='g'] { top: 43.5%; }
+.issue-widget-y2k .issue-clock-lcd-segment[data-segment='d'] { bottom: 0; }
+
+.issue-widget-y2k .issue-clock-lcd-segment:is([data-segment='b'], [data-segment='c'], [data-segment='e'], [data-segment='f']) {
+  width: 23%;
+  height: 37%;
+  clip-path: polygon(50% 0, 100% 16%, 100% 84%, 50% 100%, 0 84%, 0 16%);
+}
+
+.issue-widget-y2k .issue-clock-lcd-segment:is([data-segment='b'], [data-segment='c']) { right: 0; }
+.issue-widget-y2k .issue-clock-lcd-segment:is([data-segment='e'], [data-segment='f']) { left: 0; }
+.issue-widget-y2k .issue-clock-lcd-segment:is([data-segment='b'], [data-segment='f']) { top: 7%; }
+.issue-widget-y2k .issue-clock-lcd-segment:is([data-segment='c'], [data-segment='e']) { bottom: 7%; }
+
+.issue-widget-y2k .issue-clock-lcd-colon {
+  position: relative;
+  width: calc(var(--lcd-width) * .26);
+  height: var(--lcd-height);
+}
+
+.issue-widget-y2k .issue-clock-lcd-colon::before,
+.issue-widget-y2k .issue-clock-lcd-colon::after {
+  content: '';
+  position: absolute;
+  inset-inline: 13%;
+  aspect-ratio: 1;
+  background: currentColor;
+}
+
+.issue-widget-y2k .issue-clock-lcd-colon::before { top: 29%; }
+.issue-widget-y2k .issue-clock-lcd-colon::after { bottom: 29%; }
+
+@media (forced-colors: active) {
+  .issue-widget-y2k .issue-clock-lcd {
+    forced-color-adjust: none;
+    color: CanvasText;
+    --y2k-widget-glass-off: transparent;
+  }
+}
+
 /* 像素感边框：双层 inset 高光/阴影模拟斜面，链接复古 ↗ */
 .jyy2k .juya-entry,
 .jyy2k .juya-masthead,

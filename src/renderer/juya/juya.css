@@ -541,45 +541,43 @@
   background-image: var(--folio-paper-grain);
 }
 
-/* 页边夹笺借用阅读页的朱丝栏、文武线与印记。 */
+/* 页边夹笺以朱丝双线和折角呼应阅读页的信纸。 */
 .issue-widget-folio {
   --folio-numerals: Cambria, Georgia, serif;
   --folio-lining: color-mix(in srgb, var(--jy-lead-bg) 70%, var(--jy-card));
   --folio-stock: color-mix(in srgb, var(--jy-border) 56%, var(--jy-card));
   --folio-rule: color-mix(in srgb, var(--jy-muted) 32%, var(--jy-card));
+  --folio-faint-ink: color-mix(in srgb, var(--jy-muted) 94%, var(--jy-card));
+  --folio-mark-ink: color-mix(in srgb, var(--jy-muted) 72%, var(--jy-card));
   --folio-fiber: color-mix(in srgb, var(--jy-muted) 8%, transparent);
   --folio-laid-paper: repeating-linear-gradient(0deg, var(--folio-fiber) 0 1px, transparent 1px 5px);
-  --folio-hover: color-mix(in srgb, var(--jy-accent) 13%, var(--folio-lining));
-  --folio-pressed: color-mix(in srgb, var(--jy-accent) 23%, var(--folio-lining));
+  --folio-fold: linear-gradient(135deg, transparent 50%, var(--folio-rule) 50% calc(50% + 1px), var(--folio-stock) calc(50% + 1px));
+  --folio-hover: color-mix(in srgb, var(--jy-muted) 12%, var(--jy-card));
+  --folio-pressed: color-mix(in srgb, var(--jy-muted) 20%, var(--jy-card));
   font-family: var(--jy-font-body);
+  font-weight: 500;
 }
 
 .issue-widget-folio :is(.issue-widget-panel, .issue-widget-capsule) {
   border: 1px solid var(--folio-rule);
   background-color: var(--jy-card);
+  background-image: var(--folio-paper-grain), var(--folio-fold), var(--folio-laid-paper);
+  background-position: center, right bottom, left top;
+  background-repeat: repeat, no-repeat, no-repeat;
   color: var(--jy-text);
 }
 
 .issue-widget-folio .issue-widget-panel {
   position: relative;
-  padding: 10px 12px 16px;
-  border-radius: 1px 1px 14px 1px;
-  background-image:
-    var(--folio-paper-grain),
-    linear-gradient(135deg, transparent 47%, var(--folio-rule) 48% 50%, var(--folio-stock) 51%, var(--folio-lining) 83%),
-    var(--folio-laid-paper),
-    radial-gradient(ellipse at top right, var(--folio-lining), transparent 70%),
-    linear-gradient(150deg, var(--folio-lining), transparent 60%);
-  background-position: center, bottom right, left top, top right, center;
-  background-size: auto, 14px 14px, 10px 100%, 60% 48%, 100% 100%;
-  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  padding: 12px 12px 16px;
+  border-radius: 1px 1px 12px 1px;
+  background-size: auto, 16px 16px, 12px 100%;
   transform-origin: calc(100% - 16px) 12px;
   transition: none;
-  --folio-cast-shadow: 0 4px 12px rgb(0 0 0 / 0.11);
   box-shadow:
     -3px 3px 0 -1px var(--folio-stock),
     -4px 4px 0 -1px var(--folio-rule),
-    var(--folio-cast-shadow);
+    0 4px 12px rgb(0 0 0 / 0.11);
 }
 
 .issue-widget-folio[data-expanded='false'] .issue-widget-panel {
@@ -593,15 +591,13 @@
 }
 
 .issue-widget-folio .issue-widget-capsule {
+  min-block-size: 28px;
   block-size: auto;
-  gap: 7px;
-  padding: 4px 7px 4px 10px;
-  border-inline-start: 4px solid var(--jy-accent);
-  border-radius: 1px 9px 1px 1px;
-  background-image: var(--folio-paper-grain), var(--folio-laid-paper), linear-gradient(110deg, var(--folio-lining), transparent);
-  background-position: center, left top, center;
-  background-size: auto, 6px 100%, 100% 100%;
-  background-repeat: repeat, no-repeat, no-repeat;
+  gap: 8px;
+  padding: 4px 12px 4px 8px;
+  border-inline-start: 4px double var(--jy-accent);
+  border-radius: 1px 1px 8px 1px;
+  background-size: auto, 8px 8px, 8px 100%;
   transition: none;
   --folio-cast-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
   box-shadow:
@@ -612,15 +608,13 @@
 
 .issue-widget-folio .issue-widget-capsule time {
   color: var(--jy-heading);
-  font: 600 20px / 1 var(--folio-numerals);
+  font: 500 14px / 1 var(--folio-numerals);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
-.issue-widget-folio .issue-widget-capsule > svg:last-child {
-  box-sizing: content-box;
-  padding: 4px 0 4px 5px;
-  border-inline-start: 1px solid var(--folio-rule);
-  color: var(--jy-link);
+.issue-widget-folio svg {
+  flex: none;
+  stroke-width: 1.5;
 }
 
 .issue-widget-folio .issue-widget-controls {
@@ -634,17 +628,19 @@
 .issue-widget-folio :is(.issue-widget-controls button, .issue-calendar-nav) {
   border: 1px solid var(--folio-rule);
   border-radius: 1px;
-  background-color: var(--jy-card);
-  color: var(--jy-link);
+  background-color: transparent;
+  color: var(--jy-muted);
+}
+
+.issue-widget-folio .issue-calendar-nav:disabled {
+  background-color: transparent;
+  color: var(--folio-mark-ink);
+  opacity: 1;
 }
 
 .issue-widget-folio button:enabled:focus-visible {
-  outline: 2px solid var(--jy-focus);
+  outline: 2px solid var(--jy-accent);
   outline-offset: 2px;
-}
-
-.issue-widget-folio :is(.issue-widget-capsule, .issue-widget-controls button, .issue-calendar-nav, button.issue-calendar-day[aria-pressed='false']):enabled:hover {
-  background-color: var(--folio-hover);
 }
 
 .issue-widget-folio :is(.issue-widget-capsule, .issue-widget-controls button, .issue-calendar-nav, button.issue-calendar-day[aria-pressed='false']):enabled:active {
@@ -652,16 +648,15 @@
 }
 
 .issue-widget-folio .issue-clock {
-  padding: 10px 24px 8px 9px;
+  padding: 8px 24px 8px 8px;
   border-inline-start: 4px double var(--jy-accent);
-  background-image: linear-gradient(95deg, var(--folio-lining), transparent 76%);
 }
 
 .issue-widget-folio .issue-clock-time {
   display: grid;
   grid-template: auto auto / max-content max-content;
   align-items: end;
-  gap: 0 7px;
+  gap: 0 8px;
   color: var(--jy-heading);
   font-family: var(--folio-numerals);
   font-variant-numeric: lining-nums tabular-nums;
@@ -675,27 +670,23 @@
 .issue-widget-folio .issue-clock-hours {
   grid-area: 1 / 1 / span 2;
   font-size: 40px;
-  font-weight: 600;
-  line-height: 0.96;
+  line-height: 1;
 }
 
 .issue-widget-folio :is(.issue-clock-seconds, .issue-clock-period) {
   grid-column: 2;
   color: var(--jy-muted);
-  font-weight: 500;
-  font-variant-numeric: lining-nums tabular-nums;
+  line-height: 1;
 }
 
 .issue-widget-folio .issue-clock-seconds {
   grid-row: 2;
-  font-size: 15px;
-  line-height: 1;
+  font-size: 14px;
 }
 
 .issue-widget-folio .issue-clock-period {
   grid-row: 1;
-  font-size: 10px;
-  line-height: 1;
+  font-size: 12px;
 }
 
 .issue-widget-folio .issue-clock-time:not(:has(.issue-clock-seconds)) .issue-clock-period {
@@ -705,28 +696,15 @@
 .issue-widget-folio .issue-clock > .issue-clock-zone {
   margin-block-start: 8px;
   color: var(--jy-muted);
-  font-size: 11px;
+  font-size: 12px;
   overflow-wrap: anywhere;
 }
 
 .issue-widget-folio .issue-widget-rule {
-  position: relative;
-  overflow: visible;
   block-size: 1px;
-  margin: 11px 0 7px;
+  margin: 8px 0;
   border: 0;
   background-color: var(--folio-rule);
-}
-
-.issue-widget-folio .issue-widget-rule::after {
-  position: absolute;
-  inset: 50% auto auto 50%;
-  inline-size: 5px;
-  block-size: 5px;
-  background-color: var(--jy-accent);
-  box-shadow: 0 0 0 2px var(--jy-card);
-  transform: translate(-50%, -50%) rotate(45deg);
-  content: '';
 }
 
 .issue-widget-folio .issue-calendar-header {
@@ -734,111 +712,98 @@
   grid-template-columns: minmax(0, 1fr) auto auto;
   gap: 4px;
   align-items: end;
-  padding-block: 4px 6px;
-}
-
-.issue-widget-folio .issue-widget-panel:not(:has(.issue-clock)) .issue-calendar-header {
-  padding-inline-end: 32px;
+  padding-block: 4px 8px;
+  /* 翻月键与月份同组，留出右上角的收起位置。 */
+  padding-inline-end: 36px;
 }
 
 .issue-widget-folio .issue-calendar-month {
   grid-area: 1 / 1;
-  color: var(--jy-heading);
 }
 
 .issue-widget-folio .issue-calendar-month-imprint {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 6px;
+  display: flex;
+  flex-direction: column;
+  align-items: start;
   white-space: nowrap;
 }
 
 .issue-widget-folio .issue-calendar-month-number {
-  color: var(--jy-link);
-  font: 600 34px / 1 var(--folio-numerals);
+  color: var(--jy-accent);
+  font: 500 34px / 1 var(--folio-numerals);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
 .issue-widget-folio .issue-calendar-month-unit {
-  color: var(--jy-link);
-  font-size: 12px;
+  color: var(--jy-muted);
+  font-size: 14px;
 }
 
 .issue-widget-folio .issue-calendar-year {
   color: var(--jy-muted);
-  font: 500 11px / 1.2 var(--jy-font-body);
+  font: 500 12px / 16px var(--jy-font-body);
 }
 
 .issue-widget-folio .issue-calendar-grid {
   align-items: center;
   column-gap: 2px;
-  row-gap: 3px;
-  border-block-start: 3px double var(--folio-rule);
+  row-gap: 4px;
+  border-block-start: 1px solid var(--folio-rule);
   font-family: var(--folio-numerals);
   font-variant-numeric: lining-nums tabular-nums;
 }
 
 .issue-widget-folio .issue-calendar-weekday {
-  padding-block: 2px;
+  padding-block: 4px;
   border-block-end: 1px solid var(--folio-rule);
   color: var(--jy-muted);
-  font-family: var(--jy-font-body);
+  font: 500 12px / 16px var(--jy-font-body);
 }
 
 .issue-widget-folio .issue-calendar-day {
   position: relative;
-  block-size: 25px;
-  border-block-end: 1px solid var(--jy-ruled);
+  block-size: 24px;
+  border: 1px solid transparent;
+  border-block-end-color: var(--jy-ruled);
   border-radius: 0;
-  color: var(--jy-muted);
-  box-shadow: none;
-  opacity: 1;
+  color: var(--folio-faint-ink);
+  font-size: 14px;
+  line-height: 1;
 }
 
 .issue-widget-folio button.issue-calendar-day {
   background-color: transparent;
   color: var(--jy-heading);
-  font-size: 14px;
-  font-weight: 600;
 }
 
 .issue-widget-folio button.issue-calendar-day[aria-pressed='false']::before {
   position: absolute;
   inset-block-end: 1px;
-  inset-inline: 36%;
+  inset-inline: calc(50% - 4px);
   block-size: 1px;
-  background-color: var(--jy-accent);
+  background-color: var(--folio-mark-ink);
   content: '';
 }
 
 .issue-widget-folio .issue-calendar-day[aria-pressed='true'] {
-  border: 1px solid var(--jy-accent);
-  border-radius: 2px;
-  background-color: var(--jy-accent);
-  color: var(--jy-on-accent);
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--jy-on-accent) 64%, transparent);
-  font-weight: 700;
+  border-color: var(--jy-accent);
+  background-color: var(--folio-lining);
 }
 
 .issue-widget-folio .issue-calendar-day[aria-current='date']::after {
   position: absolute;
-  inset-block-start: 4px;
-  inset-inline-end: 3px;
+  inset-block-start: 2px;
+  inset-inline-end: 2px;
   inline-size: 4px;
   block-size: 4px;
-  background-color: var(--jy-accent);
+  background-color: var(--jy-muted);
   transform: rotate(45deg);
   content: '';
 }
 
-.issue-widget-folio .issue-calendar-day[aria-pressed='true']::after {
-  background-color: var(--jy-on-accent);
-}
-
-/* 悬停时只加深投影，叠纸边缘属于纸面自身。 */
 @media (hover: hover) and (pointer: fine) {
-  .issue-widget-folio .issue-widget-panel:hover {
-    --folio-cast-shadow: 0 7px 17px rgb(0 0 0 / 0.18);
+  .issue-widget-folio :is(.issue-widget-capsule, .issue-widget-controls button, .issue-calendar-nav, button.issue-calendar-day[aria-pressed='false']):enabled:hover:not(:active) {
+    background-color: var(--folio-hover);
   }
 
   .issue-widget-folio .issue-widget-capsule:hover {
@@ -846,20 +811,17 @@
   }
 }
 
-/* 悬停与折页共享投影过渡。键盘开合直接就位。 */
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
-  .issue-widget-folio .issue-widget-panel {
-    transition: box-shadow 150ms var(--ease-out);
+  .issue-widget-folio :is(.issue-widget-controls button, .issue-calendar-nav, button.issue-calendar-day[aria-pressed='false']) {
+    transition: background-color 150ms var(--ease-out);
   }
 
   .issue-widget-folio .issue-widget-capsule {
-    transition: background-color 150ms ease, box-shadow 150ms var(--ease-out);
+    transition: background-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out);
   }
 
   .issue-widget-folio[data-pointer-fold] .issue-widget-panel {
-    transition:
-      box-shadow 150ms var(--ease-out), opacity 150ms var(--ease-out),
-      transform 150ms var(--ease-out), visibility 0s;
+    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 0s;
   }
 
   .issue-widget-folio[data-expanded='false'] .issue-widget-panel {
@@ -867,7 +829,7 @@
   }
 
   .issue-widget-folio[data-expanded='false'][data-pointer-fold] .issue-widget-panel {
-    transition-delay: 0s, 0s, 0s, 150ms;
+    transition-delay: 0s, 0s, 150ms;
   }
 
   .issue-widget-folio :is(.issue-widget-controls button, .issue-calendar-nav, .issue-widget-capsule) svg {
@@ -887,12 +849,11 @@
   }
 
   .issue-widget-folio button.issue-calendar-day[aria-pressed='false']::before {
-    transform: scaleX(0.7);
     transition: transform 120ms var(--ease-out);
   }
 
   .issue-widget-folio button.issue-calendar-day[aria-pressed='false']:hover::before {
-    transform: scaleX(1);
+    transform: scaleX(1.5);
   }
 }
 

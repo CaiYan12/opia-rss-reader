@@ -47,7 +47,8 @@ export function IssueCalendar({ article, settings, active, folio, onOpen }: {
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
-  const navClass = 'issue-calendar-nav grid size-7 place-items-center rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent'
+  const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
+    (folio ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent')
 
   return (
     <div role="group" aria-label={`期号日历 ${month.label}`} className="space-y-1">
@@ -88,14 +89,14 @@ export function IssueCalendar({ article, settings, active, folio, onOpen }: {
           if (!target) return (
             <span key={key} style={style} title={`${label} · 无期号`} aria-label={`${label}，无期号`}
               aria-current={isToday ? 'date' : undefined}
-              className={`${cellClass} text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`}>
+              className={cellClass + (folio ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
               {day}
             </span>
           )
+          const themeClass = current ? 'bg-accent text-on-accent' : 'text-text hover:bg-chip'
+          const todayClass = isToday ? ' ring-1 ring-inset ring-accent font-bold' : ''
           return (
-            <button key={key} type="button" style={style} className={`${cellClass} ${current
-              ? 'bg-accent text-on-accent'
-              : 'text-text hover:bg-chip'} ${isToday ? 'ring-1 ring-inset ring-accent font-bold' : ''}`}
+            <button key={key} type="button" style={style} className={cellClass + (folio ? '' : ' ' + themeClass + todayClass)}
               aria-label={label} aria-current={isToday ? 'date' : undefined}
               aria-pressed={current} onClick={() => { if (!current) onOpen(target) }}>
               {day}

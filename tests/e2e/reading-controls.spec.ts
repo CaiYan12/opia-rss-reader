@@ -151,11 +151,20 @@ test('Folio 书目式读数突出小时分钟，跨秒不位移，纸面随亮�
   expect(await hours.boundingBox()).toEqual(hoursBefore)
   expect(await period.boundingBox()).toEqual(periodBefore)
 
+  const month = panel.locator('.issue-calendar-month-number')
+  const close = panel.getByRole('button', { name: '收起阅读小组件' })
+  const next = panel.getByRole('button', { name: '下个月' })
+  const nextRight = await next.evaluate((element) => element.getBoundingClientRect().right)
+  const closeLeft = await close.evaluate((element) => element.getBoundingClientRect().left)
+  expect(nextRight).toBeLessThan(closeLeft)
+  await expect(month).toHaveCSS('color', 'rgb(179, 69, 46)')
+  await expect(panel.locator('.issue-calendar-weekday').first()).toHaveCSS('font-size', '12px')
   await expect(panel).toHaveCSS('background-color', 'rgb(255, 253, 246)')
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
   })
   await expect(panel).toHaveCSS('background-color', 'rgb(32, 27, 20)')
+  await expect(month).toHaveCSS('color', 'rgb(208, 113, 79)')
   await expect(hours).toBeVisible()
 })
 
@@ -240,6 +249,10 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   await expect(backIssue).toHaveAttribute('aria-pressed', 'false')
   const todaySelected = await current.evaluate(readDatePaint)
   const available = await backIssue.evaluate(readDatePaint)
+  await expect(current).toHaveCSS('border-block-start-color', collapseFocus)
+  await expect(current).toHaveCSS('font-weight', await backIssue.evaluate((day) => getComputedStyle(day).fontWeight))
+  const monthInk = await calendar.locator('.issue-calendar-month-number').evaluate((month) => getComputedStyle(month).color)
+  expect(monthInk).toBe(collapseFocus)
   expect(todaySelected.fill).not.toBe(transparent)
   expect(todaySelected.fill).not.toBe(available.fill)
   expect(todaySelected.mark).toEqual(expect.any(String))
@@ -269,6 +282,8 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
   const todayWithoutIssue = calendar.getByTitle('2026年8月29日 · 无期号')
   await expect(todayWithoutIssue).toHaveAttribute('aria-current', 'date')
+  await expect(todayWithoutIssue).toHaveCSS('opacity', '1')
+  await expect(todayWithoutIssue).toHaveCSS('box-shadow', 'none')
   expect(await todayWithoutIssue.evaluate(readDatePaint)).toEqual(today)
   await expect(calendar.getByRole('button', { name: '2026年8月29日' })).toHaveCount(0)
   await collapse.press('Escape')
@@ -321,7 +336,7 @@ test('Folio 折页随鼠标开合，键盘与减少动效直接切换', async ({
   await page.mouse.up()
 })
 
-test('Folio 悬停与离开时平滑改变纸面阴影，保留叠纸边缘', async ({ page }) => {
+test('Folio 纸面悬停静止，按钮和纸签进出悬停时平滑回应', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 800 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await loadApp(page, 'default')
@@ -342,16 +357,21 @@ test('Folio 悬停与离开时平滑改变纸面阴影，保留叠纸边缘', as
     })
   }
 
-  await panel.evaluate(track)
   const panelShadow = await panel.evaluate(shadow)
   await panel.hover({ position: { x: 4, y: 4 } })
-  await expect(panel).toHaveAttribute('data-hover-box-shadow', '1')
-  await expect.poll(() => panel.evaluate(shadow)).not.toBe(panelShadow)
-  await panel.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
-  expect(paperEdges(await panel.evaluate(shadow))).toEqual(paperEdges(panelShadow))
+  await expect(panel).toHaveCSS('transition-property', 'none')
+  await expect(panel).toHaveCSS('box-shadow', panelShadow)
+
+  const close = panel.getByRole('button', { name: '收起阅读小组件' })
+  await close.evaluate(track)
+  await close.hover()
+  await expect(close).toHaveAttribute('data-hover-background-color', '1')
+  await expect(close).not.toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await close.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
   await page.mouse.move(4, 4)
-  await expect(panel).toHaveAttribute('data-hover-box-shadow', '2')
-  await expect.poll(() => panel.evaluate(shadow)).toBe(panelShadow)
+  await expect(close).toHaveAttribute('data-hover-background-color', '2')
+  await expect(close).toHaveCSS('background-color', 'rgba(0, 0, 0, 0)')
+  await expect(panel).toHaveCSS('box-shadow', panelShadow)
 
   await page.setViewportSize({ width: 720, height: 520 })
   await expect(capsule).toBeVisible()

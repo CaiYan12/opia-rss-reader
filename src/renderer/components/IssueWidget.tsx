@@ -23,6 +23,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const updateSettings = useAppStore((state) => state.updateSettings)
   const [wide, setWide] = useState(false)
   const [temporary, setTemporary] = useState(false)
+  const [pointerFold, setPointerFold] = useState(false)
   const panelId = useId()
   const clockId = useId()
   const root = useRef<HTMLDivElement>(null)
@@ -68,11 +69,15 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   useEffect(() => {
     if (!active || wide || !expanded) return
     const dismiss = (event: PointerEvent): void => {
-      if (event.target instanceof Node && !root.current?.contains(event.target)) setTemporary(false)
+      if (event.target instanceof Node && !root.current?.contains(event.target)) {
+        setPointerFold(false)
+        setTemporary(false)
+      }
     }
     const dismissOnEscape = (event: KeyboardEvent): void => {
       if (event.key !== 'Escape' || event.defaultPrevented) return
       focusTarget.current = 'capsule'
+      setPointerFold(false)
       setTemporary(false)
     }
     document.addEventListener('pointerdown', dismiss)
@@ -83,7 +88,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     }
   }, [active, expanded, wide])
 
-  const setExpanded = (value: boolean): void => {
+  const setExpanded = (value: boolean, pointer = false): void => {
+    setPointerFold(folio && pointer)
     focusTarget.current = value ? 'panel' : 'capsule'
     if (wide) {
       void updateSettings({ issueWidgetExpanded: value }).catch((error: unknown) => {
@@ -101,6 +107,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}`}
       style={{ right: INSET, width: WIDTH }}
       data-expanded={expanded}
+      data-pointer-fold={folio && pointerFold ? true : undefined}
       data-issue-widget-variant={folio ? variantId : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
@@ -119,13 +126,18 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         aria-label="阅读小组件"
         aria-hidden={!expanded}
         inert={!expanded}
+        onTransitionEnd={(event) => {
+          if (pointerFold && event.target === event.currentTarget && event.propertyName === 'opacity') {
+            setPointerFold(false)
+          }
+        }}
         className="issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text shadow-sm hover:shadow-md"
       >
         <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
           {!folio && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
             aria-controls={panelId} aria-expanded={true}
-            className="grid size-7 place-items-center rounded-full hover:bg-chip" onClick={() => setExpanded(false)}>
+            className="grid size-7 place-items-center rounded-full hover:bg-chip" onClick={(event) => setExpanded(false, event.detail > 0)}>
             {folio ? <ChevronUp size={15} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
           </button>
         </div>
@@ -150,7 +162,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           aria-expanded={false}
           title={folio && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'}
           className="issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none"
-          onClick={() => setExpanded(true)}
+          onClick={(event) => setExpanded(true, event.detail > 0)}
         >
           {widgets.clock.enabled && (
             <span id={clockId}><IssueClock settings={widgets.clock} active={active} compact /></span>

@@ -275,6 +275,52 @@ test('Folio 窄窗仅开启期号日历，纸签可展开并区分今天与正�
   await expect(capsule).toBeFocused()
 })
 
+test('Folio 折页随鼠标开合，键盘与减少动效直接切换', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 520 })
+  await page.clock.setFixedTime(new Date(2026, 8, 2, 13, 4))
+  await loadApp(page, 'default')
+  await openFirstArticle(page)
+
+  const reader = activeTab(page)
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
+
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(panel).toHaveCSS('transition-property', 'none')
+  await collapse.press('Escape')
+  await expect(capsule).toBeFocused()
+
+  const panelElement = reader.locator('.issue-widget-panel')
+  await panelElement.evaluate((element) => {
+    element.addEventListener('transitionrun', (event) => {
+      if ((event as TransitionEvent).propertyName === 'transform') {
+        element.setAttribute('data-test-fold-transition', 'running')
+      }
+    })
+  })
+  await capsule.click()
+  await expect(panelElement).toHaveAttribute('data-test-fold-transition', 'running')
+  const previous = panel.getByRole('button', { name: '上个月' })
+  await expect(previous).toBeEnabled()
+  await previous.hover()
+  await page.mouse.down()
+  await expect(previous.locator('svg')).not.toHaveCSS('transform', 'none')
+  await page.mouse.up()
+
+  const august = panel.getByRole('group', { name: '期号日历 2026年8月', exact: true })
+  await expect(august).toBeVisible()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await expect(panel).toHaveCSS('transition-property', 'none')
+  const next = august.getByRole('button', { name: '下个月' })
+  await expect(next).toBeEnabled()
+  await next.hover()
+  await page.mouse.down()
+  await expect(next.locator('svg')).toHaveCSS('transform', 'none')
+  await page.mouse.up()
+})
+
 test('快速更改时钟设置和缩放时，较早的 IPC 响应保留其他控件的新值', async ({ page }) => {
   await loadApp(page, 'default')
   await openSettings(page)

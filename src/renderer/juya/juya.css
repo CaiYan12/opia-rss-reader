@@ -547,6 +547,8 @@
   --folio-lining: color-mix(in srgb, var(--jy-lead-bg) 70%, var(--jy-card));
   --folio-stock: color-mix(in srgb, var(--jy-border) 56%, var(--jy-card));
   --folio-rule: color-mix(in srgb, var(--jy-muted) 32%, var(--jy-card));
+  --folio-fiber: color-mix(in srgb, var(--jy-muted) 8%, transparent);
+  --folio-laid-paper: repeating-linear-gradient(0deg, var(--folio-fiber) 0 1px, transparent 1px 5px);
   --folio-hover: color-mix(in srgb, var(--jy-accent) 13%, var(--folio-lining));
   --folio-pressed: color-mix(in srgb, var(--jy-accent) 23%, var(--folio-lining));
   font-family: var(--jy-font-body);
@@ -564,15 +566,23 @@
   border-radius: 1px 1px 14px 1px;
   background-image:
     var(--folio-paper-grain),
-    linear-gradient(135deg, transparent 50%, var(--folio-stock) 50%),
+    linear-gradient(135deg, transparent 47%, var(--folio-rule) 48% 50%, var(--folio-stock) 51%, var(--folio-lining) 83%),
+    var(--folio-laid-paper),
+    radial-gradient(ellipse at top right, var(--folio-lining), transparent 70%),
     linear-gradient(150deg, var(--folio-lining), transparent 60%);
-  background-position: center, bottom right, center;
-  background-size: auto, 14px 14px, 100% 100%;
-  background-repeat: repeat, no-repeat, no-repeat;
+  background-position: center, bottom right, left top, top right, center;
+  background-size: auto, 14px 14px, 10px 100%, 60% 48%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
+  transform-origin: calc(100% - 16px) 12px;
+  transition: none;
   box-shadow:
     -3px 3px 0 -1px var(--folio-stock),
     -4px 4px 0 -1px var(--folio-rule),
     0 4px 12px rgb(0 0 0 / 0.11);
+}
+
+.issue-widget-folio[data-expanded='false'] .issue-widget-panel {
+  transform: none;
 }
 
 .issue-widget-folio .issue-widget-panel:not(:has(.issue-calendar-header)) {
@@ -587,7 +597,10 @@
   padding: 4px 7px 4px 10px;
   border-inline-start: 4px solid var(--jy-accent);
   border-radius: 1px 9px 1px 1px;
-  background-image: var(--folio-paper-grain), linear-gradient(110deg, var(--folio-lining), transparent);
+  background-image: var(--folio-paper-grain), var(--folio-laid-paper), linear-gradient(110deg, var(--folio-lining), transparent);
+  background-position: center, left top, center;
+  background-size: auto, 6px 100%, 100% 100%;
+  background-repeat: repeat, no-repeat, no-repeat;
   box-shadow:
     0 2px 0 -1px var(--folio-stock),
     0 3px 0 -1px var(--folio-rule);
@@ -816,6 +829,44 @@
 
 .issue-widget-folio .issue-calendar-day[aria-pressed='true']::after {
   background-color: var(--jy-on-accent);
+}
+
+/* 折页与墨线只在细指针上回应操作。键盘开合直接就位。 */
+@media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .issue-widget-folio[data-pointer-fold] .issue-widget-panel {
+    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 0s;
+  }
+
+  .issue-widget-folio[data-expanded='false'] .issue-widget-panel {
+    transform: translateY(-3px) scale(0.98);
+    transition-delay: 0s, 0s, 150ms;
+  }
+
+
+  .issue-widget-folio :is(.issue-widget-controls button, .issue-calendar-nav, .issue-widget-capsule) svg {
+    transition: transform 120ms var(--ease-out);
+  }
+
+  .issue-widget-folio .issue-calendar-nav:first-child:enabled:active:not(:focus-visible) svg {
+    transform: translateX(-2px);
+  }
+
+  .issue-widget-folio .issue-calendar-nav:last-child:enabled:active:not(:focus-visible) svg {
+    transform: translateX(2px);
+  }
+
+  .issue-widget-folio :is(.issue-widget-controls button, .issue-widget-capsule):active:not(:focus-visible) svg {
+    transform: scale(0.94);
+  }
+
+  .issue-widget-folio button.issue-calendar-day[aria-pressed='false']::before {
+    transform: scaleX(0.7);
+    transition: transform 120ms var(--ease-out);
+  }
+
+  .issue-widget-folio button.issue-calendar-day[aria-pressed='false']:hover::before {
+    transform: scaleX(1);
+  }
 }
 
 /* 书目式刊头（下划细线 + 朱色短粗线，无彩色横幅）；日期右对齐；印章水印在内容区右上角。

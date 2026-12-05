@@ -27,22 +27,30 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const panelId = useId()
   const clockId = useId()
   const root = useRef<HTMLDivElement>(null)
+  const panel = useRef<HTMLDivElement>(null)
   const capsule = useRef<HTMLButtonElement>(null)
   const collapse = useRef<HTMLButtonElement>(null)
   const focusTarget = useRef<'panel' | 'capsule' | null>(null)
   const expanded = wide ? preferred : temporary
   const folio = variantId === 'folio-light' || variantId === 'folio-dark'
   const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
+  let capsuleTitle = (folio || y2k) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
+  if (y2k && widgets.clock.enabled) {
+    capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
+  }
 
   useLayoutEffect(() => {
     const view = scroller.current
-    if (!active || !view) return
+    const surface = panel.current
+    if (!active || !view || !surface) return
     const column = view.querySelector('.juya-issue, .reader-body')
     if (!column) return
     const measure = (): void => {
       if (!column.isConnected) return
       const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
-      const fits = room >= WIDTH + INSET + GUTTER
+      // The collapsed panel still has a layout box. Its transition scales only the painted box.
+      const panelWidth = y2k ? surface.offsetWidth : WIDTH
+      const fits = room >= panelWidth + INSET + GUTTER
       if (root.current?.contains(document.activeElement)) {
         if (!fits && !temporary) focusTarget.current = 'capsule'
         if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
@@ -55,17 +63,19 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     const resize = new ResizeObserver(measure)
     resize.observe(view)
     resize.observe(column)
+    if (y2k) resize.observe(surface, { box: 'border-box' })
     return () => resize.disconnect()
-  }, [active, article.guid, preferred, scroller, temporary, variantId, zoom])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, zoom])
 
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return
     const target = expanded ? collapse : capsule
     if ((expanded ? 'panel' : 'capsule') === focusTarget.current) {
+      if (y2k && expanded && panel.current) panel.current.scrollTop = 0
       target.current?.focus({ preventScroll: true })
       focusTarget.current = null
     }
-  }, [active, expanded])
+  }, [active, expanded, y2k])
 
   useEffect(() => {
     if (!active || wide || !expanded) return
@@ -123,6 +133,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       }}
     >
       <div
+        ref={panel}
         id={panelId}
         role="group"
         aria-label="阅读小组件"
@@ -165,7 +176,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           aria-controls={panelId}
           aria-describedby={widgets.clock.enabled ? clockId : undefined}
           aria-expanded={false}
-          title={(folio || y2k) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'}
+          title={capsuleTitle}
           className={
             'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
             (folio || y2k ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')

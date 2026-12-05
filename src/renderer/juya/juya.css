@@ -1327,7 +1327,7 @@
   --y2k-widget-bar-ink: #f3f8ff;
   --y2k-widget-key-top: #35547e;
   --y2k-widget-key-face: #284267;
-  --y2k-widget-key-hover: #436899;
+  --y2k-widget-key-hover: #3e6090;
   --y2k-widget-key-ink: #c4e0ff;
   --y2k-widget-focus: #d1e9ff;
   --y2k-widget-meter-rim: #668cbf;
@@ -1444,6 +1444,20 @@
 
 .issue-widget-y2k .issue-clock-instrument {
   padding: 8px 6px 5px;
+}
+
+.issue-widget-y2k .issue-clock-instrument:has(+ .issue-widget-rule) {
+  padding-block-end: 3px;
+}
+
+.issue-widget-y2k .issue-widget-rule {
+  margin: 0 6px;
+  border-top: 1px solid var(--y2k-widget-shade);
+  border-bottom: 1px solid var(--y2k-widget-highlight);
+}
+
+.issue-widget-y2k .issue-widget-rule + .issue-calendar-y2k {
+  padding-block-start: 4px;
 }
 
 .issue-widget-y2k .issue-clock-lcd-frame {

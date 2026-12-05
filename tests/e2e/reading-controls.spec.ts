@@ -329,6 +329,221 @@ test('Y2K 方键日历也可从当前期号月份开始，以周一为每周首�
   await expect(calendar.getByRole('button', { name: '下个月' })).toBeEnabled()
 })
 
+test('Y2K 根据时钟单开和双开的实际宽度决定是否常驻', async ({ page }) => {
+  await page.setViewportSize({ width: 1180, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      juyaLightStyleId: 'y2k',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const settings = page.getByRole('switch', { name: '期号日历' })
+  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const column = reader.locator('.juya-issue')
+
+  await expect(panel).toBeVisible()
+  const clockOnly = (await panel.boundingBox())!
+  const columnBox = (await column.boundingBox())!
+  expect(clockOnly.x).toBeGreaterThan(columnBox.x + columnBox.width)
+  await collapse.press('Enter')
+  await expect(capsule).toBeFocused()
+  await expect(capsule).toHaveAttribute('title', '展开本地时钟')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+
+  await openSettings(page)
+  await settings.check()
+  await readerTab.click()
+  await expect(capsule).toBeVisible()
+  await expect(capsule).toHaveAttribute('title', '展开本地时钟和期号日历')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  const combined = (await panel.boundingBox())!
+  expect(combined.width).toBeGreaterThan(clockOnly.width)
+  expect(combined.x + combined.width).toBeCloseTo(clockOnly.x + clockOnly.width)
+  const clock = (await panel.getByRole('group', { name: '本地时钟' }).boundingBox())!
+  const calendar = (await panel.getByRole('group', { name: /期号日历/ }).boundingBox())!
+  expect(clock.y + clock.height).toBeLessThanOrEqual(calendar.y)
+
+  await collapse.press('Escape')
+  await expect(capsule).toBeFocused()
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await expect(collapse).toBeFocused()
+  await page.setViewportSize({ width: 1180, height: 800 })
+  await expect(capsule).toBeFocused()
+
+  await page.setViewportSize({ width: 1300, height: 800 })
+  await expect(collapse).toBeFocused()
+  const zoomIn = page.getByTitle('放大')
+  await zoomIn.click()
+  await zoomIn.click()
+  await expect(capsule).toBeVisible()
+  await page.getByTitle('重置为 100%').click()
+  await expect(panel).toBeVisible()
+})
+
+test('Y2K 短窄窗可操作第六周，换期及再次展开后焦点可见', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 480 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 31, 13, 4, 5))
+  const augustEnd = juyaArticle({
+    guid: 'https://daily.juya.uk/issues/2026-08-31/',
+    link: 'https://daily.juya.uk/issues/2026-08-31/',
+    title: '2026-08-31',
+    pubDate: '2026-08-31T08:00:00Z'
+  })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    articles: [juyaArticle(), augustEnd],
+    settings: {
+      juyaLightStyleId: 'y2k',
+      readingWidgets: {
+        ...widgets,
+        calendar: { ...widgets.calendar, weekStartsOn: 'monday' }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const endOfMonth = panel.getByRole('button', { name: '2026年8月31日' })
+  const zoomIn = page.getByTitle('放大')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  await expect(panel).toHaveCSS('transition-duration', '0s')
+
+  const width = (await panel.boundingBox())!.width
+  await zoomIn.click()
+  await expect(capsule).toBeVisible()
+  await expect(zoomIn).toBeFocused()
+  await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('105%')
+  await capsule.press('Enter')
+  expect((await panel.boundingBox())!.width).toBeCloseTo(width)
+  await expect(endOfMonth).toHaveAttribute('aria-current', 'date')
+  await endOfMonth.scrollIntoViewIfNeeded()
+  await expect(endOfMonth).toBeInViewport({ ratio: 1 })
+  await endOfMonth.click()
+  await expect(capsule).toBeFocused()
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(collapse).toBeInViewport({ ratio: 1 })
+  await expect(endOfMonth).toHaveAttribute('aria-pressed', 'true')
+  await collapse.press('Escape')
+  await expect(capsule).toBeFocused()
+
+  const bodyLink = reader.locator('.juya-links').getByRole('link').first()
+  const href = await bodyLink.getAttribute('href')
+  await bodyLink.click()
+  await reader.getByTitle('在浏览器打开原文').click()
+  expect(await page.evaluate(() => window.__stubCalls.filter(([kind]) => kind === 'openExternal'))).toEqual([
+    ['openExternal', href],
+    ['openExternal', augustEnd.link]
+  ])
+})
+
+test('Y2K 总开关及两个分项独立控制浮窗，并保留常驻开合偏好', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await loadApp(page, 'default', {
+    settings: { juyaLightStyleId: 'y2k', issueWidgetExpanded: false }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const master = page.getByRole('switch', { name: '启用阅读小组件' })
+  const clock = page.getByRole('switch', { name: '本地时钟' })
+  const calendar = page.getByRole('switch', { name: '期号日历' })
+  const seconds = page.getByRole('switch', { name: '显示秒数' })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+
+  await expect(capsule).toBeVisible()
+  await expect(panel).toHaveCount(1)
+  await openSettings(page)
+  await seconds.uncheck()
+  await master.uncheck()
+  await readerTab.click()
+  await expect(panel).toHaveCount(0)
+  await expect(capsule).toHaveCount(0)
+
+  await openSettings(page)
+  await master.check()
+  await expect(seconds).not.toBeChecked()
+  await clock.uncheck()
+  await readerTab.click()
+  await expect(capsule).toHaveAttribute('title', '展开期号日历')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(panel.getByRole('group', { name: /期号日历/ })).toBeVisible()
+  await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(0)
+  await collapse.press('Enter')
+
+  await openSettings(page)
+  await calendar.uncheck()
+  await readerTab.click()
+  await expect(panel).toHaveCount(0)
+  await expect(capsule).toHaveCount(0)
+  await openSettings(page)
+  await clock.check()
+  await calendar.check()
+  await expect(seconds).not.toBeChecked()
+  await readerTab.click()
+  await expect(capsule).toHaveAttribute('title', '展开本地时钟和期号日历')
+})
+
+test('Y2K 浮窗随实际阅读风格切换，并在切回时恢复硬壳', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await loadApp(page, 'default', { settings: { juyaLightStyleId: 'y2k' } })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const styleTrigger = page.getByText('亮色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+  const menu = page.locator('.menu-pop')
+  const selectStyle = async (name: string): Promise<void> => {
+    await openSettings(page)
+    await styleTrigger.click()
+    await menu.getByText(name, { exact: true }).click()
+    await expect(menu).toBeHidden()
+    await readerTab.click()
+  }
+
+  await expect(panel).toHaveCSS('border-radius', '0px')
+  const y2kSurface = await panel.evaluate((element) => getComputedStyle(element).backgroundImage)
+  expect(y2kSurface).toContain('linear-gradient')
+  await selectStyle('纸感精读式')
+  await expect(reader.locator('[data-juya-variant="folio-light"]')).toBeVisible()
+  await expect(panel).toHaveCSS('border-bottom-right-radius', '12px')
+
+  await selectStyle('波普艺术式')
+  await expect(reader.locator('[data-juya-variant="pop-light"]')).toBeVisible()
+  await expect(panel).toHaveCSS('background-image', 'none')
+  await selectStyle('关闭（使用通用样式）')
+  await expect(reader.locator('.reader-body')).toBeVisible()
+  await expect(panel).toHaveCSS('background-image', 'none')
+
+  await selectStyle('千禧网页式')
+  await expect(reader.locator('[data-juya-variant="y2k-light"]')).toBeVisible()
+  await expect(panel).toHaveCSS('background-image', y2kSurface)
+})
+
 test('回顶作用于当前阅读区，退场时移出键盘路径', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

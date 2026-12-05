@@ -131,7 +131,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             setPointerFold(false)
           }
         }}
-        className="issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text shadow-sm hover:shadow-md"
+        className={
+          'issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text' +
+          (folio ? '' : ' shadow-sm hover:shadow-md')
+        }
       >
         <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
           {!folio && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
@@ -161,7 +164,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           aria-describedby={widgets.clock.enabled ? clockId : undefined}
           aria-expanded={false}
           title={folio && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'}
-          className="issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none"
+          className={
+            'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
+            (folio ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+          }
           onClick={(event) => setExpanded(true, event.detail > 0)}
         >
           {widgets.clock.enabled && (

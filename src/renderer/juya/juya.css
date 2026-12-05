@@ -575,10 +575,11 @@
   background-repeat: repeat, no-repeat, no-repeat, no-repeat, no-repeat;
   transform-origin: calc(100% - 16px) 12px;
   transition: none;
+  --folio-cast-shadow: 0 4px 12px rgb(0 0 0 / 0.11);
   box-shadow:
     -3px 3px 0 -1px var(--folio-stock),
     -4px 4px 0 -1px var(--folio-rule),
-    0 4px 12px rgb(0 0 0 / 0.11);
+    var(--folio-cast-shadow);
 }
 
 .issue-widget-folio[data-expanded='false'] .issue-widget-panel {
@@ -601,9 +602,12 @@
   background-position: center, left top, center;
   background-size: auto, 6px 100%, 100% 100%;
   background-repeat: repeat, no-repeat, no-repeat;
+  transition: none;
+  --folio-cast-shadow: 0 1px 3px rgb(0 0 0 / 0.08);
   box-shadow:
     0 2px 0 -1px var(--folio-stock),
-    0 3px 0 -1px var(--folio-rule);
+    0 3px 0 -1px var(--folio-rule),
+    var(--folio-cast-shadow);
 }
 
 .issue-widget-folio .issue-widget-capsule time {
@@ -831,17 +835,40 @@
   background-color: var(--jy-on-accent);
 }
 
-/* 折页与墨线只在细指针上回应操作。键盘开合直接就位。 */
+/* 悬停时只加深投影，叠纸边缘属于纸面自身。 */
+@media (hover: hover) and (pointer: fine) {
+  .issue-widget-folio .issue-widget-panel:hover {
+    --folio-cast-shadow: 0 7px 17px rgb(0 0 0 / 0.18);
+  }
+
+  .issue-widget-folio .issue-widget-capsule:hover {
+    --folio-cast-shadow: 0 3px 8px rgb(0 0 0 / 0.15);
+  }
+}
+
+/* 悬停与折页共享投影过渡。键盘开合直接就位。 */
 @media (prefers-reduced-motion: no-preference) and (hover: hover) and (pointer: fine) {
+  .issue-widget-folio .issue-widget-panel {
+    transition: box-shadow 150ms var(--ease-out);
+  }
+
+  .issue-widget-folio .issue-widget-capsule {
+    transition: background-color 150ms ease, box-shadow 150ms var(--ease-out);
+  }
+
   .issue-widget-folio[data-pointer-fold] .issue-widget-panel {
-    transition: opacity 150ms var(--ease-out), transform 150ms var(--ease-out), visibility 0s;
+    transition:
+      box-shadow 150ms var(--ease-out), opacity 150ms var(--ease-out),
+      transform 150ms var(--ease-out), visibility 0s;
   }
 
   .issue-widget-folio[data-expanded='false'] .issue-widget-panel {
     transform: translateY(-3px) scale(0.98);
-    transition-delay: 0s, 0s, 150ms;
   }
 
+  .issue-widget-folio[data-expanded='false'][data-pointer-fold] .issue-widget-panel {
+    transition-delay: 0s, 0s, 0s, 150ms;
+  }
 
   .issue-widget-folio :is(.issue-widget-controls button, .issue-calendar-nav, .issue-widget-capsule) svg {
     transition: transform 120ms var(--ease-out);

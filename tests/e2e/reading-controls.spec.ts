@@ -288,7 +288,7 @@ test('Folio 折页随鼠标开合，键盘与减少动效直接切换', async ({
 
   await capsule.press('Enter')
   await expect(collapse).toBeFocused()
-  await expect(panel).toHaveCSS('transition-property', 'none')
+  await expect(panel).not.toHaveCSS('transition-property', /(?:opacity|transform)/)
   await collapse.press('Escape')
   await expect(capsule).toBeFocused()
 
@@ -319,6 +319,53 @@ test('Folio 折页随鼠标开合，键盘与减少动效直接切换', async ({
   await page.mouse.down()
   await expect(next.locator('svg')).toHaveCSS('transform', 'none')
   await page.mouse.up()
+})
+
+test('Folio 悬停与离开时平滑改变纸面阴影，保留叠纸边缘', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await loadApp(page, 'default')
+  await openFirstArticle(page)
+  await page.mouse.move(4, 4)
+
+  const reader = activeTab(page)
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const shadow = (element: Element): string => getComputedStyle(element).boxShadow
+  const paperEdges = (value: string): string[] => value.split(/,\s*(?=(?:rgba?|color)\()/).slice(0, 2)
+  const track = (element: Element): void => {
+    element.addEventListener('transitionrun', (event) => {
+      if (event.target !== element) return
+      const property = (event as TransitionEvent).propertyName
+      const count = Number(element.getAttribute('data-hover-' + property) ?? '0')
+      element.setAttribute('data-hover-' + property, String(count + 1))
+    })
+  }
+
+  await panel.evaluate(track)
+  const panelShadow = await panel.evaluate(shadow)
+  await panel.hover({ position: { x: 4, y: 4 } })
+  await expect(panel).toHaveAttribute('data-hover-box-shadow', '1')
+  await expect.poll(() => panel.evaluate(shadow)).not.toBe(panelShadow)
+  await panel.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+  expect(paperEdges(await panel.evaluate(shadow))).toEqual(paperEdges(panelShadow))
+  await page.mouse.move(4, 4)
+  await expect(panel).toHaveAttribute('data-hover-box-shadow', '2')
+  await expect.poll(() => panel.evaluate(shadow)).toBe(panelShadow)
+
+  await page.setViewportSize({ width: 720, height: 520 })
+  await expect(capsule).toBeVisible()
+  await capsule.evaluate(track)
+  const capsuleShadow = await capsule.evaluate(shadow)
+  await capsule.hover()
+  await expect(capsule).toHaveAttribute('data-hover-box-shadow', '1')
+  await expect(capsule).toHaveAttribute('data-hover-background-color', '1')
+  await capsule.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+  expect(paperEdges(await capsule.evaluate(shadow))).toEqual(paperEdges(capsuleShadow))
+  await page.mouse.move(4, 4)
+  await expect(capsule).toHaveAttribute('data-hover-box-shadow', '2')
+  await expect(capsule).toHaveAttribute('data-hover-background-color', '2')
+  await expect.poll(() => capsule.evaluate(shadow)).toBe(capsuleShadow)
 })
 
 test('快速更改时钟设置和缩放时，较早的 IPC 响应保留其他控件的新值', async ({ page }) => {

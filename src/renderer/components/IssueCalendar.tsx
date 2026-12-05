@@ -4,11 +4,12 @@ import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-export function IssueCalendar({ article, settings, active, folio, onOpen }: {
+export function IssueCalendar({ article, settings, active, folio, y2k, onOpen }: {
   article: Article
   settings: ReadingWidgetSettings['calendar']
   active: boolean
   folio: boolean
+  y2k: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
@@ -47,18 +48,19 @@ export function IssueCalendar({ article, settings, active, folio, onOpen }: {
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
+  const custom = folio || y2k
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
-    (folio ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent')
+    (custom ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent')
 
   return (
-    <div role="group" aria-label={`期号日历 ${month.label}`} className="space-y-1">
+    <div role="group" aria-label={`期号日历 ${month.label}`} className={y2k ? 'issue-calendar-y2k' : 'space-y-1'}>
       <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
           onClick={() => setBrowsedMonth(month.month - 1)}>
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <span className="issue-calendar-month text-sm font-medium" aria-live="polite">
-          {folio ? (
+          {custom ? (
             <>
               <span className="sr-only">{month.label}</span>
               <span className="issue-calendar-month-imprint" aria-hidden="true">
@@ -85,18 +87,24 @@ export function IssueCalendar({ article, settings, active, folio, onOpen }: {
           const isToday = key === today
           const current = key === currentDate
           const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
-          const cellClass = 'issue-calendar-day grid h-6 place-items-center rounded'
+          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k ? '' : ' h-6 rounded')
           if (!target) return (
-            <span key={key} style={style} title={`${label} · 无期号`} aria-label={`${label}，无期号`}
+            <span key={key} style={style} title={`${label} · 无期号`}
+              aria-label={y2k ? undefined : `${label}，无期号`}
               aria-current={isToday ? 'date' : undefined}
-              className={cellClass + (folio ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
-              {day}
+              className={cellClass + (custom ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
+              {y2k ? (
+                <>
+                  <span aria-hidden="true">{day}</span>
+                  <span className="sr-only">{label}{isToday ? '，今天' : ''}，无期号</span>
+                </>
+              ) : day}
             </span>
           )
           const themeClass = current ? 'bg-accent text-on-accent' : 'text-text hover:bg-chip'
           const todayClass = isToday ? ' ring-1 ring-inset ring-accent font-bold' : ''
           return (
-            <button key={key} type="button" style={style} className={cellClass + (folio ? '' : ' ' + themeClass + todayClass)}
+            <button key={key} type="button" style={style} className={cellClass + (custom ? '' : ' ' + themeClass + todayClass)}
               aria-label={label} aria-current={isToday ? 'date' : undefined}
               aria-pressed={current} onClick={() => { if (!current) onOpen(target) }}>
               {day}

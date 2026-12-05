@@ -539,7 +539,7 @@
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='240' height='240'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2'/%3E%3CfeColorMatrix values='0 0 0 0 0.75 0 0 0 0 0.71 0 0 0 0 0.62 0 0 0 0.04 0'/%3E%3C/filter%3E%3Crect width='240' height='240' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
-/* 小笺在阅读模板之外，复用同一套墨色、纸色和朱砂。纸纹只铺在阅读页。 */
+/* 小笺在模板之外，复用同一套墨色、纸色和朱砂。纸纹留在模板纸面上。 */
 .issue-widget-folio {
   --folio-widget-numerals: Cambria, Georgia, serif;
   --folio-widget-hover: color-mix(in srgb, var(--jy-accent) 9%, var(--jy-card));
@@ -562,6 +562,12 @@
   background-repeat: no-repeat;
   background-position: 12px 0;
   background-size: 24px 2px;
+}
+
+.issue-widget-folio .issue-widget-panel:not(:has(.issue-calendar-header)) {
+  inline-size: fit-content;
+  max-inline-size: 100%;
+  margin-inline-start: auto;
 }
 
 .issue-widget-folio .issue-widget-capsule {

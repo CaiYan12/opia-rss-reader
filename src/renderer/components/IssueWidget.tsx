@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
 import { CalendarDays, ChevronDown, Ellipsis, Minus } from 'lucide-react'
 import type { Article, ReadingWidgetSettings } from '../../shared/types'
+import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
 import { IssueClock } from './IssueClock'
@@ -15,7 +16,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   scroller: RefObject<HTMLDivElement | null>
   active: boolean
   zoom: number
-  variantId: string | undefined
+  variantId: JuyaStyleVariantId | undefined
   onOpen: (article: Article) => boolean
 }): JSX.Element {
   const preferred = useAppStore((state) => state.settings?.issueWidgetExpanded ?? true)

@@ -7287,6 +7287,58 @@ describe('pop 阅读小组件守卫（2026-12-06，SPEC-2026-12-06-pop-reading-w
       ).toBe(false)
     }
   })
+
+  it('⑪ 非 pop 变体的时钟可访问文本保持 01:04 形态：拆段结构必须在 pop 条件分支内', () => {
+    // S2 + P1（2026-12-06 双轴评审，同源）。时分拆成「时 / 冒号 / 分」三段时，冒号段带
+    // aria-hidden —— 这是 pop 用两枚方形实块替换冒号字形的手段。若拆段对所有风格生效，
+    // 辅助技术读到的可访问文本会从 `01:04` 退化成 `0104`。票 04 的实测快照即为该形态：
+    //   folio-expanded.aria.yml   → `- time: 0104 :05 PM`
+    //   generic-expanded.aria.yml → `- time: 0104:05 PM`
+    // 静态守卫锁住的不变量是：拆段只出现在 pop 分支里，非 pop 分支回落成单段 `{text}`。
+    // 这条不渲染，读的是 IssueClock.tsx 源码结构；修复后的实际可访问文本由本轮 AX 快照
+    // 复核（`out/pop-reading-widgets/fix-review/ax/`：folio 与 generic 均恢复 `01:04`）。
+    const clock = readFileSync(
+      join(process.cwd(), 'src/renderer/components/IssueClock.tsx'),
+      'utf-8'
+    )
+
+    // 只扫「时分容器」内部：`<span className="issue-clock-digits">…{seconds && …}`。
+    // 该容器紧接在秒数之前闭合，限定区间可避免别处的三元或同名类干扰判据。
+    const digitsOpen = clock.indexOf('className="issue-clock-digits"')
+    expect(digitsOpen, '`.issue-clock-digits` 时分容器应存在').toBeGreaterThan(0)
+    const secondsIdx = clock.indexOf('{seconds &&', digitsOpen)
+    expect(secondsIdx, '时分容器之后应紧跟秒数段').toBeGreaterThan(digitsOpen)
+    const region = clock.slice(digitsOpen, secondsIdx)
+
+    // (a) 拆段必须由 `pop ?` 条件开启。把三段改回无条件渲染时这一条先红：
+    //     注入后源码里不再有 `{pop ? (`，popIdx = -1。
+    const popIdx = region.indexOf('{pop ? (')
+    expect(popIdx, '拆段必须由 pop 条件开启（missing `{pop ? (`）').toBeGreaterThan(0)
+
+    // (b) 冒号分隔段必须落在 pop 分支内、且带有 aria-hidden（这正是它会从可访问文本里
+    //     消失的原因）。把拆段挪到三元之外时这一条红：sepIdx < popIdx。
+    const sepIdx = region.indexOf('issue-clock-separator')
+    expect(sepIdx, '拆段结构（含冒号分隔段）应存在').toBeGreaterThan(popIdx)
+    expect(
+      region.slice(sepIdx, sepIdx + 120),
+      '冒号段必须带 aria-hidden（pop 的方形冒号靠伪元素画，字形本身要静音）'
+    ).toContain('aria-hidden="true"')
+
+    // (c) pop 分支之后必须有回落分支，且回落成单段 `{text}` —— 非 pop 风格的可访问文本
+    //     靠它保持 `01:04`。若回落分支被改成别的写法（或整段被删），这一条红。
+    const elseIdx = region.indexOf(') : (', popIdx)
+    expect(elseIdx, 'pop 分支之后应跟非 pop 的回落分支').toBeGreaterThan(sepIdx)
+    const fallback = region.slice(elseIdx)
+    expect(
+      fallback,
+      '非 pop 分支必须回落成单段 `{text}`（否则 folio / 通用阅读读屏读不到冒号）'
+    ).toContain('<span className="issue-clock-hours">{text}</span>')
+    // (d) 拆段的零件不得泄漏到回落分支：时/分两段若也在非 pop 路径上渲染，
+    //     可访问文本同样会退化成 `0104`。
+    for (const part of ['issue-clock-hour-part', 'issue-clock-minute-part', 'issue-clock-separator']) {
+      expect(fallback, `非 pop 分支不得渲染拆段零件：${part}`).not.toContain(part)
+    }
+  })
 })
 
 describe('pop 阅读小组件单开收拢守卫（2026-12-06，SPEC-2026-12-06-pop-reading-widgets / 票 03）', () => {

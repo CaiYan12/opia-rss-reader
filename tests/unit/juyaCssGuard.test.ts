@@ -7111,6 +7111,123 @@ describe('pop 阅读小组件守卫（2026-12-06，SPEC-2026-12-06-pop-reading-w
     }
   })
 
+  it('⑦ 月份横带与翻月键：横带品红、翻月键严格方形、两端贴齐七列网格', () => {
+    const section = widgetSection()
+    const header = section.match(/(?:^|\n)\.issue-widget-pop \.issue-calendar-header \{[^}]*\}/)?.[0] ?? ''
+    expect(header, '月份横带规则应存在').not.toBe('')
+    expect(header, '横带是品红实底').toContain('background-color: var(--jypop-w-magenta)')
+    expect(header, '横带高度定死，翻月键据此做方形').toContain('block-size: 26px')
+    // 横带不得用负外边距外扩：会与七列网格错开左右边界
+    expect(header, '横带不得外扩出日历区内衬').not.toMatch(/margin:\s*0\s+-\d/)
+
+    const nav = section.match(/(?:^|\n)\.issue-widget-pop \.issue-calendar-nav \{[^}]*\}/)?.[0] ?? ''
+    expect(nav, '翻月键规则应存在').not.toBe('')
+    expect(nav, '翻月键宽高同为 26px（严格方形）').toMatch(/inline-size:\s*26px/)
+    expect(nav).toMatch(/block-size:\s*26px/)
+    expect(nav, '零圆角').toContain('border-radius: 0')
+    // 禁用态看得出来是到头，不是隐形
+    const disabled =
+      section.match(/(?:^|\n)\.issue-widget-pop \.issue-calendar-nav:disabled \{[^}]*\}/)?.[0] ?? ''
+    expect(disabled, '禁用态规则应存在').not.toBe('')
+    expect(disabled, '禁用态用 0.38 不透明度').toContain('opacity: 0.38')
+    expect(disabled, '禁用态不得把字做成全透明').not.toMatch(/opacity:\s*0(\.0+)?;/)
+  })
+
+  it('⑧ 四种日期状态可辨：可切换有细边+硬影，无期号无键形且是定位上下文，当前期号用 clock-ink', () => {
+    const section = widgetSection()
+    const key =
+      section.match(/(?:^|\n)\.issue-widget-pop \.issue-calendar-pop button\.issue-calendar-day \{[^}]*\}/)?.[0] ?? ''
+    expect(key, '可切换日期键规则应存在').not.toBe('')
+    expect(key, '带 2px 细边').toMatch(/border:\s*2px solid var\(--jypop-w-key-line\)/)
+    expect(key, '零圆角').toContain('border-radius: 0')
+    expect(key, '有硬影（悬停缩短的参照）').toMatch(/box-shadow:\s*2px 2px 0 0 var\(--jypop-w-clock-ink\)/)
+
+    const blank =
+      section.match(/(?:^|\n)\.issue-widget-pop \.issue-calendar-pop span\.issue-calendar-day \{[^}]*\}/)?.[0] ?? ''
+    expect(blank, '无期号日期规则应存在').not.toBe('')
+    expect(blank, '无期号无键形：透明边框').toContain('border: 2px solid transparent')
+    expect(blank, '无期号无底色').toContain('background: transparent')
+    // 无期号日期是 <span>，今天角旗是它的 ::before —— 必须是定位上下文，否则角旗逃到面板上
+    expect(blank, '无期号日期必须是 position: relative（今天角旗锚点）').toContain('position: relative')
+
+    const current =
+      section.match(
+        /(?:^|\n)\.issue-widget-pop \.issue-calendar-pop button\.issue-calendar-day\[aria-pressed='true'\] \{[^}]*\}/
+      )?.[0] ?? ''
+    expect(current, '当前期号规则应存在').not.toBe('')
+    expect(current, '反相格是品红实底').toContain('background-color: var(--jypop-w-magenta)')
+    expect(current, '反白字').toContain('color: #ffffff')
+    expect(current, '字号提到 14px 以跨过反白字下限').toMatch(/font-size:\s*14px/)
+    expect(current, '格位加高').toMatch(/height:\s*26px/)
+    // 关键：边框与硬影用 clock-ink，不能用 --jypop-w-ink（暗侧它是荧光黄）
+    expect(current, '边框用 clock-ink').toContain('border-color: var(--jypop-w-clock-ink)')
+    expect(current, '硬影用 clock-ink').toContain('box-shadow: 2px 2px 0 0 var(--jypop-w-clock-ink)')
+    expect(current, '不得用 --jypop-w-ink 作边框/硬影').not.toContain('var(--jypop-w-ink)')
+
+    // 今天：::before 方角旗，带 clip-path，且不与当前期号同色叠同色
+    const flag =
+      section.match(
+        /(?:^|\n)\.issue-widget-pop \.issue-calendar-pop \.issue-calendar-day\[aria-current='date'\]::before \{[^}]*\}/
+      )?.[0] ?? ''
+    expect(flag, '今天角旗规则应存在').not.toBe('')
+    expect(flag).toContain('position: absolute')
+    expect(flag, '角旗是切角方旗').toContain('clip-path: polygon(')
+    expect(flag, '角旗用变体 token（暗侧换浅色）').toContain('background-color: var(--jypop-w-flag)')
+    const overlap =
+      section.match(
+        /(?:^|\n)\.issue-widget-pop \.issue-calendar button\.issue-calendar-day\[aria-pressed='true'\]\[aria-current='date'\]::before \{[^}]*\}/
+      )?.[0] ?? ''
+    expect(overlap, '重合态规则应存在').not.toBe('')
+    expect(overlap, '重合时角旗不与反相格同色').toContain('background-color: #ffffff')
+  })
+
+  it('⑨ 焦点环自足：小组件读不到 --jy-focus，必须自带变体焦点 token', () => {
+    // 小组件渲染在 .juya-root 之外，[data-juya-variant] 上的 --jy-focus 解析为空，
+    // 直接用 var(--jy-focus) 会让整条 outline 声明失效（实测 outline-style 回落 none）。
+    const focusRule = css.match(/(?:^|\n)\.issue-widget-pop button:enabled:focus-visible \{[^}]*\}/)?.[0] ?? ''
+    expect(focusRule, '焦点环规则应存在').not.toBe('')
+    expect(focusRule, '必须用小组件自带的焦点 token').toContain('var(--jypop-w-focus)')
+    expect(focusRule, '不得直接用正文根的 --jy-focus').not.toContain('var(--jy-focus)')
+    expect(focusRule, '2px 实线').toMatch(/outline:\s*2px solid/)
+    const offset = Number(focusRule.match(/outline-offset:\s*(\d+)px/)?.[1] ?? '0')
+    expect(offset, '偏移要大于日期键 2px 硬影').toBeGreaterThan(2)
+    // 两个变体各带一份
+    for (const variant of ['pop-light', 'pop-dark']) {
+      const tokens =
+        css.match(new RegExp(`\\.issue-widget-pop\\[data-issue-widget-variant='${variant}'\\] \\{[^}]*\\}`))?.[0] ?? ''
+      expect(tokens, `${variant} token 块应存在`).not.toBe('')
+      expect(tokens, `${variant} 应自带焦点色`).toMatch(/--jypop-w-focus:\s*#[0-9a-f]{6}/)
+      expect(tokens, `${variant} 应自带角旗色`).toMatch(/--jypop-w-flag:\s*#[0-9a-f]{6}/)
+    }
+  })
+
+  it('⑩ 悬停/按压只用 transform 与 box-shadow，且各自都在正确的作用域', () => {
+    const section = widgetSection()
+    const noPref = extractBlocks(section, /@media \(prefers-reduced-motion: no-preference\) \{/).join('\n')
+    expect(noPref, '悬停规则必须在 no-preference 内').toContain(
+      '.issue-widget-pop .issue-calendar button.issue-calendar-day:enabled:not([aria-pressed=\'true\']):hover'
+    )
+    expect(noPref, '悬停把影收到 1px').toContain('box-shadow: 1px 1px 0 0 var(--jypop-w-clock-ink)')
+    expect(noPref, '悬停向影子方向压 1px').toContain('transform: translate(1px, 1px)')
+
+    const active =
+      section.match(
+        /(?:^|\n)\.issue-widget-pop \.issue-calendar button\.issue-calendar-day:enabled:not\(\[aria-pressed='true'\]\):active \{[^}]*\}/
+      )?.[0] ?? ''
+    expect(active, '按压规则应存在').not.toBe('')
+    expect(active, '按压影收尽').toContain('box-shadow: 0 0 0 0 var(--jypop-w-clock-ink)')
+    expect(active, '按压沉底 2px').toContain('transform: translate(2px, 2px)')
+    // 悬停/按压都不得改布局属性
+    for (const rule of [noPref, active]) {
+      expect(rule).not.toMatch(/(?:^|[;{\s])(?:width|height|margin|padding|font-size)\s*:/m)
+    }
+    // 当前期号不参与悬停/按压，避免把「已选中」误读成「即将按下」
+    expect(noPref).toContain(':not([aria-pressed=\'true\']):hover')
+    expect(active).toContain(':not([aria-pressed=\'true\']):active')
+    // 段内不得新增动画（过渡允许）
+    expect(section).not.toMatch(/(?:^|[;{\s])animation\s*:/m)
+  })
+
   it('⑥ 时钟块墨色与描边色分离：暗侧描边为荧光黄时不把字也染成荧光黄', () => {
     // 小组件的变体 token 挂在根节点的 data-issue-widget-variant 上（渲染在正文根之外，
     // 读不到 data-juya-variant），故不能用 variantBlock()。

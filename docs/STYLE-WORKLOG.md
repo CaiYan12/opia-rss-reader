@@ -143,6 +143,72 @@
 
 验证 tsc 0 / vitest 314 / Playwright 86；窄窗 12px 列沟槽已修（`gap: 12px 0`），最终提交 `0e1c04a`。
 
+### 阅读小组件（2026-12-06，SPEC-2026-12-06-pop-reading-widgets，票 01–04）
+
+集成分支 `feat/pop-reading-widgets`，票 04 分支 `feat/pop-04-acceptance` @ `43bece9` → `505de3f`。
+只动小组件作用域（`juya.css` 的 `.issue-widget-pop` 段）、`IssueClock` / `IssueWidget` / `IssueCalendar`
+与 `reading-controls.spec.ts`；共享几何常量、其余七风格、通用阅读、IPC 契约均未动。
+
+**票 04 唯一的产品代码改动（`505de3f`）。** 波普艺术式展开态的时钟根节点此前不带
+`role="group"` / `aria-label="本地时钟"`，读屏只能逐段读时分、秒、时制与时区（规格用户故事 27）。
+修法是给 `IssueClock` 加可选 `pop?: boolean`，只在 `pop && !y2k && !compact` 的展开分支下发该
+语义，由 `IssueWidget` 已有的 `pop` 判定传入。**不自行从 store 反推变体**：`parseJuyaIssue`
+失败时 `variantId` 为 undefined、小组件按通用外观渲染，而 store 仍会解析出 pop，那会给通用外观
+凭空加语义。千禧网页式的独立分支本就带同名分组，纸感精读式与通用阅读保持原可访问树，收起态
+（`compact` 提前返回）不受影响。
+
+**可访问树改动前后对照（Playwright `ariaSnapshot`，六份）。**
+
+| 侧 | 展开态 | 收起态 |
+|---|---|---|
+| pop | 新增 `group "本地时钟"` 包住 `time` 与 `paragraph` | 逐字不变 |
+| folio | 逐字不变 | 逐字不变 |
+| 通用阅读 | 逐字不变 | 逐字不变 |
+
+```
+pop 展开  - time: 01 04 :05 PM              pop 展开  - group "本地时钟":
+          - paragraph: Asia/Shanghai · UTC+8         - time: 01 04 :05 PM
+                                                     - paragraph: Asia/Shanghai · UTC+8
+```
+
+**验收证据（本机 `out/pop-reading-widgets/ticket04/`，gitignored）。**
+
+- **整页与局部。** 隐藏 Electron（真实 main/preload/IPC、独立 userData/sessionData/crashDumps、
+  窗口 `isVisible=false`/`isFocused=false` 回读断言），10 个样本：亮/暗 × 双开/单开时钟/单开日历/
+  收起，加窄窗 720×560 与暗侧 120% 缩放。双开面板 224×341.07 CSS px 占视口 6.19%，正文列宽
+  760 CSS px 占 47.5%，面板与正文列不重叠（余量 424 CSS px）。实际字形由 CDP
+  `CSS.getPlatformFontsForNode` 读得 Impact（不是正文的 Segoe UI）。
+- **实物并排。** 八份印刷实物逐项复看，量化口径在 `physical/`、`dots/`。
+  套版错位 6/12 CSS px = 1.59/3.18 mm，落在 DESIGN.md 写的「一至三毫米」区间，读作故意错版。
+  齿孔 15 个、间距 14.29 CSS px、缺口宽 7.43 / 深 4.0；内容最后一行到带顶净空 **29.07 CSS px**、
+  焦点环外缘到带顶 **124.17 CSS px**，都不侵入。
+- **短录屏。** 亮/暗/减少动效各一段（7.40 / 7.80 / 7.50 s），帧间隔取自采集时刻真实时间差。
+  悬停 `matrix(1,0,0,1,1,1)` + 硬影 1px；按压 `matrix(1,0,0,1,2,2)` + 硬影 0；释放后
+  `aria-pressed` 落到 12 月 4 日且标题变为 `AI 早报 2026-12-04`；键盘焦点 `:focus-visible` 命中、
+  外扩 6.86 CSS px。减少动效下过渡为 0s，但按压终态位移仍在。
+- **回归边界。** 17 条定向复核逐条实跑，17/17 exit 0（窄窗 / 内容缩放 / 六周月份 / 四种日期状态 /
+  风格切换 / 共享路径）。
+- **全量验证。** `npm run verify` **exit 0**：tsc 0；Vitest **25 文件 664 项**；Playwright **321 项**；
+  nocturne 对比度 text 70 + ui 14 全 PASS；10 张归档逐字节一致。
+
+**本轮发现的缺陷（未修，均在 `juya.css`，不在票 04 白名单）。**
+
+1. **票根头网点从标题文字里穿出。** `.issue-widget-controls` 同时铺网点背景与「阅读小组件」标题，
+   实测网点周期 **8.99 CSS px < 字符框高 13.71 CSS px**（比值 0.656），亮侧 20 个网点中心落在字符
+   框内、12 个被笔画三面以上夹住；暗侧 5 / 3。DESIGN.md 那条规则的自述依据（「网点周期大于小号
+   中文字身」）在产品里不成立。静态守卫 ③ 只校验「铺网点的选择器是 `.issue-widget-controls`」，
+   把它当无文字面放行，覆盖不到这条。
+2. **暗侧票根头网点对比 1.06:1**（亮侧 2.89:1），低于非文本 3:1，网点在票根头上等于失活；
+   标题本身达标（暗 13.27 / 亮 18.04）。
+3. **收口带齿孔开口方向与注释相反。** 注释写「挖在收口带的下缘（向外开口）」，实际
+   `radial-gradient(circle 4px at 50% 0, …)` 让缺口落在带的**上缘**、向上切进面板下方 4 CSS px。
+   SPEC 的两条硬约束（只在底边收口带上、不侵入内容与焦点环）都成立，视觉也可接受，属注释缺陷。
+4. **实物图缺一张。** 票据要求八份并排，`out/pop-reading-widgets/refs/` 实际 8 个文件里没有
+   `poster-1967-untouchable.jpg`；且该目录无来源 / 许可记录。
+
+**边界。** 隐藏窗口的 DOM 焦点不等于 OS 前台焦点；本轮未显示或聚焦窗口。截图与录屏是证据，
+不写成断言。暗侧票根头网点失活是已知取舍的副作用，未改。
+
 ## newsprint90s（90 年代报刊式）
 
 2026-10-21 ~ 22 完成（体检 → grilling → SPEC #25 → 票据 #26–#31 → 收口 #32）。集成分支 `feat/newsprint90s-round3`；本轮未 push。

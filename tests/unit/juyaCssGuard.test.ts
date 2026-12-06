@@ -7250,3 +7250,72 @@ describe('pop 阅读小组件守卫（2026-12-06，SPEC-2026-12-06-pop-reading-w
     }
   })
 })
+
+describe('pop 阅读小组件单开收拢守卫（2026-12-06，SPEC-2026-12-06-pop-reading-widgets / 票 03）', () => {
+  /** 波普小组件段：从段头注释到订阅页头版段起点之前（与票 01 组同口径）。 */
+  const widgetSection = (): string => {
+    const from = css.indexOf('阅读小组件（波普艺术式，2026-12-06')
+    const to = css.indexOf('.jypop .jypop-feed-masthead {')
+    expect(from, '波普小组件段起点应存在').toBeGreaterThan(0)
+    expect(to, '订阅页头版段起点应存在').toBeGreaterThan(from)
+    return css.slice(from, to)
+  }
+
+  /** 单开形态的收拢规则（`[data-clock-only]` / `[data-calendar-only]` 复合形态）。 */
+  const fitRule = (only: 'clock-only' | 'calendar-only'): string =>
+    widgetSection().match(new RegExp(`\\.issue-widget-pop\\[data-${only}\\] \\.issue-widget-panel \\{[^}]*\\}`))?.[0] ??
+    ''
+
+  it('① 单开时钟与单开日历都让外壳随内容收拢，且不写死宽度', () => {
+    for (const only of ['clock-only', 'calendar-only'] as const) {
+      const rule = fitRule(only)
+      expect(rule, `[data-${only}] 收拢规则应存在`).not.toBe('')
+      expect(rule, '用 fit-content 收拢').toContain('width: fit-content')
+      expect(rule, '不得越出根宽度').toContain('max-width: 100%')
+      expect(rule, '靠右贴住阅读列').toContain('margin-inline-start: auto')
+      expect(rule, '不得写死像素宽度').not.toMatch(/[^-]width:\s*\d+px/)
+    }
+  })
+
+  it('② 收拢规则只改宽度与对齐，不隐藏票根头与收口带', () => {
+    for (const only of ['clock-only', 'calendar-only'] as const) {
+      const rule = fitRule(only)
+      expect(rule, '不得隐藏任何子块').not.toContain('display: none')
+      expect(rule, '不得改可见性').not.toContain('visibility')
+      expect(rule, '不得改高度').not.toMatch(/(?:^|[;{\s])height\s*:/m)
+      expect(rule, '不得动收口带').not.toContain('::after')
+      // 收拢只允许宽度与对齐输入
+      const props = [...rule.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:/g)].map((m) => m[1])
+      for (const prop of props) {
+        expect(
+          ['width', 'max-width', 'margin-inline-start'].includes(prop),
+          `收拢规则只改宽度与对齐，发现：${prop}`
+        ).toBe(true)
+      }
+    }
+    // 票根头与收口带的主规则仍无条件存在（单开时读作同一张票被撕短）
+    const section = widgetSection()
+    expect(section).toMatch(/(?:^|\n)\.issue-widget-pop \.issue-widget-controls \{/)
+    expect(section).toMatch(/(?:^|\n)\.issue-widget-pop \.issue-widget-panel::after \{/)
+  })
+
+  it('③ 时钟主读数与收起票根取小组件自带字体 token，不依赖正文根上的 --jy-font-heading', () => {
+    const section = widgetSection()
+    const clockTime = section.match(/(?:^|\n)\.issue-widget-pop \.issue-clock-time \{([^}]*)\}/)?.[1] ?? ''
+    expect(clockTime, '时钟主读数规则应存在').not.toBe('')
+    expect(clockTime, '时钟主读数用小组件字体').toContain('var(--jypop-w-font-heading)')
+    expect(clockTime, '不得依赖读不到的 --jy-font-heading').not.toContain('var(--jy-font-heading)')
+    const capsuleTime =
+      section.match(/(?:^|\n)\.issue-widget-pop \.issue-widget-capsule time \{([^}]*)\}/)?.[1] ?? ''
+    expect(capsuleTime, '票根胶囊时间规则应存在').not.toBe('')
+    expect(capsuleTime, '票根时分用小组件字体').toContain('var(--jypop-w-font-heading)')
+    expect(capsuleTime, '不得依赖读不到的 --jy-font-heading').not.toContain('var(--jy-font-heading)')
+    // 两变体各带一份标题字体 token（亮暗都要用同一族超粗无衬线）
+    for (const variant of ['pop-light', 'pop-dark']) {
+      const tokens =
+        css.match(new RegExp(`\\.issue-widget-pop\\[data-issue-widget-variant='${variant}'\\] \\{[^}]*\\}`))?.[0] ??
+        ''
+      expect(tokens, `${variant} 应自带标题字体 token`).toMatch(/--jypop-w-font-heading:\s*Impact/)
+    }
+  })
+})

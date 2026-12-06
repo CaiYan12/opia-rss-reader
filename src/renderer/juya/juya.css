@@ -2733,7 +2733,9 @@
   align-items: baseline;
   gap: 6px;
   color: var(--jypop-w-clock-ink);
-  font-family: var(--jy-font-heading);
+  /* 小组件自带字体 token：--jy-font-heading 定义在 [data-juya-variant] 上，小组件渲染在
+     正文根之外读不到（实测回落成正文的 Segoe UI，与刊头不同族）。 */
+  font-family: var(--jypop-w-font-heading);
   font-variant-numeric: tabular-nums;
   font-size: 40px;
   font-weight: 900;
@@ -2842,7 +2844,9 @@
 
 .issue-widget-pop .issue-widget-capsule time {
   color: var(--jypop-w-ink);
-  font-family: var(--jy-font-heading);
+  /* 与展开态时钟同族的超粗无衬线：票根上的时分是同一块标贴的读数，
+     同样不能读正文根上的 --jy-font-heading（小组件渲染在 .juya-root 之外）。 */
+  font-family: var(--jypop-w-font-heading);
   font-variant-numeric: tabular-nums;
   font-size: 15px;
   font-weight: 900;
@@ -2884,6 +2888,27 @@
 .issue-widget-pop .issue-widget-capsule:enabled:active {
   transform: translate(3px, 3px);
   box-shadow: 0 0 0 0 var(--jypop-w-cast);
+}
+
+/* 单开收拢：只开时钟时，外壳随内容收拢到读数宽度，右缘不动（根节点右缘固定，
+   margin-inline-start: auto 把盒子推到那一侧），因此读作同一张票被撕短，而不是换了位置。
+   只改宽度与对齐：票根头、描边、错位底版与底缘收口带都原样留着。 */
+.issue-widget-pop[data-clock-only] .issue-widget-panel {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* 单开收拢：只开日历时的同一条规则。七列日期格会跟着容器一起收缩，故用下面这条
+   网格下限兜住可点面积——7×24 + 6×2 的格距 = 180，正好让每格「目标宽 + 格距」跨过 24px。 */
+.issue-widget-pop[data-calendar-only] .issue-widget-panel {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+.issue-widget-pop[data-calendar-only] .issue-calendar-grid {
+  min-inline-size: 180px;
 }
 
 /* 暗侧：沿用 pop 既有的「减黄」取舍——荧光黄只留时钟块本体，其余压回深底；

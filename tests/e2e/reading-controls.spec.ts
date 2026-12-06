@@ -1351,6 +1351,509 @@ test('波普艺术式六周月份不裁切，今天与当前期号重合时角�
   await page.mouse.up()
 })
 
+test('波普艺术式单开时外壳随内容收拢，且两种单开与双开都留着票根头', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date(2026, 7, 28, 13) })
+  await page.clock.pauseAt(new Date(2026, 7, 28, 13, 4, 5))
+  const earlier = juyaArticle({
+    guid: 'https://daily.juya.uk/issues/2026-08-27/',
+    link: 'https://daily.juya.uk/issues/2026-08-27/',
+    title: '2026-08-27',
+    pubDate: '2026-08-27T08:00:00Z'
+  })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    articles: [juyaArticle(), earlier],
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'pop',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: true },
+        calendar: { ...widgets.calendar, initialMonth: 'issue' }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-pop')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const clock = panel.locator('.issue-clock')
+  const controls = panel.locator('.issue-widget-controls')
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+  const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+
+  // ---- 双开：面板用满根宽度，票根头在顶、时钟在上、日历在下
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expect(root).not.toHaveAttribute('data-clock-only')
+  await expect(root).not.toHaveAttribute('data-calendar-only')
+  const combined = (await panel.boundingBox())!
+  const bandColor = await panel.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)
+  expect(bandColor).toBe('rgb(224, 36, 94)')
+  const combinedControls = (await controls.boundingBox())!
+  const combinedClock = (await clock.boundingBox())!
+  const combinedCalendar = (await panel.getByRole('group', { name: /期号日历/ }).boundingBox())!
+  expect(combinedControls.y + combinedControls.height).toBeLessThanOrEqual(combinedClock.y + 1)
+  expect(combinedClock.y + combinedClock.height).toBeLessThanOrEqual(combinedCalendar.y + 1)
+
+  // ---- 单开时钟：收拢到读数宽度，右缘不动，票根头与收口带都在
+  await openSettings(page)
+  await calendarSwitch.uncheck()
+  await settingsTab.click()
+  await expect(root).toHaveAttribute('data-clock-only', 'true')
+  await expect(root).not.toHaveAttribute('data-calendar-only')
+  await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
+  const clockOnly = (await panel.boundingBox())!
+  expect(clockOnly.width).toBeLessThan(combined.width - 20)
+  expect(clockOnly.x + clockOnly.width).toBeCloseTo(combined.x + combined.width, 0)
+  await expect(controls).toBeVisible()
+  await expect(clock).toBeVisible()
+  expect(await panel.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)).toBe(bandColor)
+  // 票根头：黑底 + 网点，单开时仍在
+  expect(await controls.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+  // 内容没有被裁：时钟块整块在面板内
+  const clockOnlyClock = (await clock.boundingBox())!
+  expect(clockOnlyClock.x).toBeGreaterThanOrEqual(clockOnly.x)
+  expect(clockOnlyClock.x + clockOnlyClock.width).toBeLessThanOrEqual(clockOnly.x + clockOnly.width + 1)
+
+  // ---- 单开日历：同样收拢，票根头留着，时钟块消失，七列仍是七列
+  await openSettings(page)
+  await clockSwitch.uncheck()
+  await calendarSwitch.check()
+  await settingsTab.click()
+  await expect(root).toHaveAttribute('data-calendar-only', 'true')
+  await expect(root).not.toHaveAttribute('data-clock-only')
+  await expect(clock).toHaveCount(0)
+  const calendarOnly = (await panel.boundingBox())!
+  expect(calendarOnly.width).toBeLessThan(combined.width - 10)
+  expect(calendarOnly.x + calendarOnly.width).toBeCloseTo(combined.x + combined.width, 0)
+  await expect(controls).toBeVisible()
+  const grid = panel.locator('.issue-calendar-grid')
+  expect(await grid.evaluate((el) => el.getBoundingClientRect().width)).toBeGreaterThanOrEqual(180)
+  // 每列仍有可点面积：相邻两个日期键的 x 差 ≥ 24
+  const pitch = await grid.evaluate((el) => {
+    const days = [...el.querySelectorAll('button.issue-calendar-day')].slice(0, 2)
+    return days[1].getBoundingClientRect().x - days[0].getBoundingClientRect().x
+  })
+  expect(pitch).toBeGreaterThanOrEqual(24)
+  expect(await panel.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)).toBe(bandColor)
+
+  // ---- 收起：只开日历时是日历符号，不读出时分
+  await collapse.click()
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeVisible()
+  await expect(capsule).toHaveAttribute('title', '展开期号日历')
+  await expect(capsule.locator('svg')).toHaveCount(1)
+  await expect(capsule.getByRole('time')).toHaveCount(0)
+
+  // ---- 双开收起后仍读出加粗时分，胶囊以时钟为描述目标
+  await capsule.click()
+  await expect(collapse).toBeFocused()
+  await openSettings(page)
+  await clockSwitch.check()
+  await settingsTab.click()
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expect(root).not.toHaveAttribute('data-calendar-only')
+  await collapse.click()
+  await expect(capsule.getByRole('time')).toHaveText(/13:04/)
+  await expect(capsule).toHaveAccessibleDescription('13:04')
+})
+
+test('波普艺术式宽窗按实测面板宽度与正文留白常驻，缩放与窗口改变后重新判断', async ({ page }) => {
+  await page.setViewportSize({ width: 1400, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'pop',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: true },
+        calendar: { ...widgets.calendar, initialMonth: 'issue' }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-pop')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+
+  /** 阅读页自己的滚动口右缘到正文列右缘的余量，以及面板的左缘与实测宽度。 */
+  const geometry = (): Promise<{ room: number; panelLeft: number; colRight: number; panelWidth: number }> =>
+    page.evaluate(() => {
+      const readerEl = [...document.querySelectorAll('div.min-h-0.w-full')].find((el) => el.querySelector('.juya-masthead'))!
+      const view = readerEl.querySelector('.view-scroll')!.getBoundingClientRect()
+      const col = readerEl.querySelector('.juya-issue')!.getBoundingClientRect()
+      const pane = readerEl.querySelector('.issue-widget-panel')!.getBoundingClientRect()
+      return { room: view.right - col.right, panelLeft: pane.left, colRight: col.right, panelWidth: pane.width }
+    })
+
+  // 宽窗常驻：面板整个落在正文列右缘之外，留白足够放下面板 + 内缩 + 沟槽
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  const wide = await geometry()
+  expect(wide.panelLeft).toBeGreaterThanOrEqual(wide.colRight)
+  expect(wide.room).toBeGreaterThanOrEqual(wide.panelWidth + 12 + 16)
+
+  // 放大到 125%：正文列变宽挤占右侧留白，常驻展开让位给票根胶囊
+  const zoomIn = page.getByTitle('放大')
+  for (let step = 0; step < 5; step += 1) await zoomIn.click()
+  await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('125%')
+  await expect(capsule).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+
+  // 复位缩放：回到宽窗，已保存的常驻偏好仍是展开
+  await page.getByTitle('重置为 100%').click()
+  await expect(panel).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+
+  // 窗口收窄到 1200：双开面板放不下 → 胶囊；常驻偏好没被改写。
+  // 焦点在面板里时收窄，焦点随形态转到胶囊（不变量 3）。
+  await panel.getByRole('button', { name: '收起阅读小组件' }).focus()
+  await page.setViewportSize({ width: 1200, height: 900 })
+  await expect(capsule).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeFocused()
+
+  // 同一窗口下只开时钟：实测面板窄得多，同样的留白就够常驻了
+  await openSettings(page)
+  await page.getByRole('switch', { name: '期号日历' }).uncheck()
+  await settingsTab.click()
+  await expect(root).toHaveAttribute('data-clock-only', 'true')
+  await expect(panel).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  const clockOnly = await geometry()
+  expect(clockOnly.panelWidth).toBeLessThan(wide.panelWidth)
+  expect(clockOnly.room).toBeGreaterThanOrEqual(clockOnly.panelWidth + 12 + 16)
+
+  // 重新打开日历：面板变宽，同一窗口下又放不下 → 胶囊
+  await openSettings(page)
+  await page.getByRole('switch', { name: '期号日历' }).check()
+  await settingsTab.click()
+  await expect(root).not.toHaveAttribute('data-clock-only')
+  await expect(capsule).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+
+  // 回到宽窗：常驻展开恢复。焦点在胶囊上时，变宽 + 偏好展开 → 焦点进面板的收起键（不变量 3）
+  await capsule.focus()
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await expect(panel).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expect(panel.getByRole('button', { name: '收起阅读小组件' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: '收起阅读小组件' })).toBeInViewport({ ratio: 1 })
+})
+
+test('波普艺术式窄窗临时展开后，换期、点击外部与 Esc 都收回到票根', async ({ page }) => {
+  await page.setViewportSize({ width: 720, height: 560 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date(2026, 7, 28, 13) })
+  await page.clock.pauseAt(new Date(2026, 7, 28, 13, 4, 5))
+  const earlier = juyaArticle({
+    guid: 'https://daily.juya.uk/issues/2026-08-27/',
+    link: 'https://daily.juya.uk/issues/2026-08-27/',
+    title: '2026-08-27',
+    pubDate: '2026-08-27T08:00:00Z'
+  })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    articles: [juyaArticle(), earlier],
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'pop',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: true },
+        calendar: { ...widgets.calendar, initialMonth: 'issue' }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-pop')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+  // 窄窗默认是票根胶囊：读出时分，不常驻
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeVisible()
+  await expect(capsule.getByRole('time')).toHaveText(/13:04/)
+
+  // 入口临时展开：焦点进面板，面板整个在视口内
+  await capsule.press('Enter')
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expect(collapse).toBeFocused()
+  await expect(panel).toBeInViewport({ ratio: 1 })
+
+  // Esc 收起：焦点回胶囊
+  await collapse.press('Escape')
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeFocused()
+
+  // 再次展开后点击外部：收起，不回抢焦点
+  await capsule.press('Enter')
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await reader.locator('.juya-masthead h1').click()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeVisible()
+
+  // 再次展开后换期：换期成功即收起，焦点回胶囊
+  await capsule.press('Enter')
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await panel.getByRole('button', { name: '2026年8月27日' }).click()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeFocused()
+  // 换期真的换了：该阅读标签的标题变成 8/27，8/28 不再是当前标签
+  await expect(page.getByRole('button', { name: '2026-08-27（当前标签）' })).toBeVisible()
+  await expect(page.getByRole('button', { name: '2026-08-28', exact: true })).toHaveCount(0)
+
+  // 缩放到 105% 后临时展开：面板仍整个在视口内，正文链接与阅读工具都还能用
+  await page.getByTitle('放大').click()
+  await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('105%')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  await collapse.press('Escape')
+  await expect(capsule).toBeFocused()
+  const bodyLink = reader.locator('.juya-links').getByRole('link').first()
+  const href = await bodyLink.getAttribute('href')
+  await page.evaluate(() => { window.__stubCalls.length = 0 })
+  await bodyLink.click()
+  await reader.getByTitle('在浏览器打开原文').click()
+  // 正文链接与工具栏「原文」各自走 openExternal：前者是条目外链，后者是换期后的当前期
+  expect(await page.evaluate(() => window.__stubCalls.filter(([kind]) => kind === 'openExternal'))).toEqual([
+    ['openExternal', href],
+    ['openExternal', earlier.link]
+  ])
+})
+
+test('波普艺术式在亮暗两侧都保留标贴与单开收拢，切到其他风格再切回时外观恢复', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'system',
+      juyaLightStyleId: 'pop',
+      juyaDarkStyleId: 'pop',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: true },
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-pop')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const menu = page.locator('.menu-pop')
+  const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const styleTrigger = (label: '亮色风格' | '暗色风格') =>
+    page.getByText(label, { exact: true }).locator('xpath=..').getByRole('button').first()
+  const selectStyle = async (label: '亮色风格' | '暗色风格', name: string): Promise<void> => {
+    await openSettings(page)
+    await styleTrigger(label).click()
+    await menu.getByText(name, { exact: true }).click()
+    await expect(menu).toBeHidden()
+    await settingsTab.click()
+  }
+  const fontOf = (selector: string): Promise<string> =>
+    panel.locator(selector).evaluate((el) => getComputedStyle(el).fontFamily)
+
+  // ---- 亮侧：单开时钟收拢，读数用小组件自带的超粗无衬线（不是正文的 Segoe UI）
+  await expect(root).toHaveAttribute('data-issue-widget-variant', 'pop-light')
+  await expect(root).toHaveAttribute('data-clock-only', 'true')
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  const lightWidth = (await panel.boundingBox())!.width
+  expect(lightWidth).toBeLessThan(224 - 20)
+  expect(await fontOf('.issue-clock-time')).toContain('Impact')
+  expect(await panel.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('6px 6px 0px 0px')
+
+  // ---- 暗侧：同一副外壳与同一收拢宽度，时钟块仍是荧光黄
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+  })
+  await expect(reader.locator('[data-juya-variant="pop-dark"]')).toBeVisible()
+  await expect(root).toHaveAttribute('data-issue-widget-variant', 'pop-dark')
+  await expect(root).toHaveAttribute('data-clock-only', 'true')
+  expect((await panel.boundingBox())!.width).toBeCloseTo(lightWidth, 0)
+  await expect(panel.locator('.issue-clock')).toHaveCSS('background-color', 'rgb(255, 233, 87)')
+  await expect(panel).toHaveCSS('border-top-color', 'rgb(255, 233, 87)')
+
+  // 回到亮侧再切风格：亮色风格下拉只对亮侧生效
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: false }))
+  })
+  await expect(reader.locator('[data-juya-variant="pop-light"]')).toBeVisible()
+
+  // ---- 纸感精读式：pop 的专属类与单开属性一起摘掉，外观交给 folio
+  await selectStyle('亮色风格', '纸感精读式')
+  await expect(reader.locator('[data-juya-variant="folio-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)
+  const folioPanel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  await expect(folioPanel).toHaveCSS('border-bottom-right-radius', '12px')
+
+  // ---- 切回波普式：标贴、单开收拢与字体都恢复
+  await selectStyle('亮色风格', '波普艺术式')
+  await expect(reader.locator('[data-juya-variant="pop-light"]')).toBeVisible()
+  await expect(root).toHaveAttribute('data-clock-only', 'true')
+  expect((await panel.boundingBox())!.width).toBeCloseTo(lightWidth, 0)
+  expect(await panel.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('6px 6px 0px 0px')
+  expect(await fontOf('.issue-clock-time')).toContain('Impact')
+
+  // ---- 千禧网页式与通用阅读各自显示对应外观，pop 的形状不外溢
+  await selectStyle('亮色风格', '千禧网页式')
+  await expect(reader.locator('[data-juya-variant="y2k-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)
+  const y2kPanel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  expect(await y2kPanel.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
+  // 其余风格之一（90 年代报刊式）：同样没有 pop 的专属类与标贴硬影
+  await selectStyle('亮色风格', '90 年代报刊式')
+  await expect(reader.locator('[data-juya-variant="newsprint90s-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)
+  expect(await reader.getByRole('group', { name: '阅读小组件', exact: true })
+    .evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('6px 6px 0px 0px')
+
+  await selectStyle('亮色风格', '关闭（使用通用样式）')
+  await expect(reader.locator('.reader-body')).toBeVisible()
+  await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)
+  await expect(reader.getByRole('group', { name: '阅读小组件', exact: true })).toHaveCSS('background-image', 'none')
+})
+
+test('波普艺术式总开关与两个分项独立控制浮窗，重新启用后单开形态仍在', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  await loadApp(page, 'default', {
+    settings: { themeMode: 'light', juyaLightStyleId: 'pop', issueWidgetExpanded: false }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-pop')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const master = page.getByRole('switch', { name: '启用阅读小组件' })
+  const clock = page.getByRole('switch', { name: '本地时钟' })
+  const calendar = page.getByRole('switch', { name: '期号日历' })
+
+  // 偏好是收起：宽窗下也先给票根
+  await expect(capsule).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+
+  // 总开关关：浮窗与入口一起消失
+  await openSettings(page)
+  await master.uncheck()
+  await settingsTab.click()
+  await expect(reader.locator('.issue-widget')).toHaveCount(0)
+
+  // 重新启用：偏好仍是收起，分项设置没被改动
+  await openSettings(page)
+  await master.check()
+  await settingsTab.click()
+  await expect(capsule).toBeVisible()
+  await expect(root).toHaveAttribute('data-expanded', 'false')
+
+  // 只开时钟：单开形态带 data-clock-only
+  await openSettings(page)
+  await calendar.uncheck()
+  await settingsTab.click()
+  await expect(root).toHaveAttribute('data-clock-only', 'true')
+  await expect(root).not.toHaveAttribute('data-calendar-only')
+  await capsule.click()
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('.issue-clock')).toBeVisible()
+
+  // 只开日历：属性换成 data-calendar-only；收起后胶囊换成日历符号
+  await openSettings(page)
+  await clock.uncheck()
+  await calendar.check()
+  await settingsTab.click()
+  await expect(root).toHaveAttribute('data-calendar-only', 'true')
+  await expect(root).not.toHaveAttribute('data-clock-only')
+  await expect(panel).toBeVisible()
+  await panel.getByRole('button', { name: '收起阅读小组件' }).click()
+  await expect(capsule).toHaveAttribute('title', '展开期号日历')
+  await expect(capsule.getByRole('time')).toHaveCount(0)
+
+  // 两项都关：浮窗与入口隐藏
+  await openSettings(page)
+  await calendar.uncheck()
+  await settingsTab.click()
+  await expect(reader.locator('.issue-widget')).toHaveCount(0)
+
+  // 重新打开两项：单开形态回到双开
+  await openSettings(page)
+  await clock.check()
+  await calendar.check()
+  await settingsTab.click()
+  await expect(root).not.toHaveAttribute('data-clock-only')
+  await expect(root).not.toHaveAttribute('data-calendar-only')
+})
+
+test('波普艺术式减少动效时开合与焦点仍可辨，终态位移保留', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const earlier = juyaArticle({
+    guid: 'https://daily.juya.uk/issues/2026-08-27/',
+    link: 'https://daily.juya.uk/issues/2026-08-27/',
+    title: '2026-08-27',
+    pubDate: '2026-08-27T08:00:00Z'
+  })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    articles: [juyaArticle(), earlier],
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'pop',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: true },
+        calendar: { ...widgets.calendar, initialMonth: 'issue' }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const key = panel.getByRole('button', { name: '2026年8月27日' })
+
+  // 减少动效：没有过渡，但按压的终态位移还在
+  await expect(key).toHaveCSS('transition-duration', '0s')
+  await key.hover()
+  expect(await key.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+  const box = (await key.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  expect(await key.evaluate((el) => el.matches(':active'))).toBe(true)
+  expect(await key.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 2, 2)')
+  await page.mouse.up()
+
+  // 收起：焦点到胶囊，胶囊外观仍可辨（品红竖条 + 黑描边）
+  await collapse.press('Enter')
+  await expect(capsule).toBeFocused()
+  await expect(capsule).toHaveCSS('border-left-width', '8px')
+  await expect(capsule).toHaveCSS('border-top-color', 'rgb(20, 20, 20)')
+
+  // 展开：焦点回面板的收起键，焦点环可见
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(collapse).toHaveCSS('outline-style', 'solid')
+  await expect(reader.locator('.issue-widget-pop')).toHaveAttribute('data-expanded', 'true')
+})
+
 test('波普艺术式日历按设置翻月换期并恢复阅读位置，当前期号移出缓存后仍保持当前态', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

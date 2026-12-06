@@ -2427,6 +2427,8 @@
   /* 文字区正文色：亮侧近黑、暗侧米白。不能用 --jypop-w-ink——它在暗侧是荧光黄（描边色），
      用于正文会在深底上刺眼且失去层次。 */
   --jypop-w-text: #1f1f1f;
+  /* 日期键的细边：亮侧用墨色，暗侧用浅灰（墨色在暗侧是荧光黄，作细边过艳）。 */
+  --jypop-w-key-line: #1f1f1f;
   /* 时钟块永远是荧光黄实底，压在其上的墨色两侧都用近黑。 */
   --jypop-w-clock-ink: #141414;
 }
@@ -2441,6 +2443,7 @@
   --jypop-w-cast: #4a2d7a;
   --jypop-w-dot: rgba(255, 255, 255, 0.32);
   --jypop-w-text: #f2f2ea;
+  --jypop-w-key-line: #6a6a78;
   --jypop-w-clock-ink: #141414;
 }
 
@@ -2539,6 +2542,133 @@
 .issue-widget-pop .issue-calendar-weekday {
   color: var(--jypop-w-muted);
   font-weight: 600;
+}
+
+/* 月份横带：品红实底、黑底字（反白），读作印上去的标签；两端各一枚方形翻月键贴齐带尽头。
+   这里是「月份」的视觉主体，网格的两端对齐由 header 的 justify-content 保证。 */
+.issue-widget-pop .issue-calendar-header {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  margin: 0 -10px 6px;
+  padding: 0;
+  background-color: var(--jypop-w-magenta);
+  color: #ffffff;
+}
+
+.issue-widget-pop .issue-calendar-month {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 2px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1.2;
+  text-align: center;
+}
+
+/* 翻月键：方形，与横带同高，贴齐横带两端；禁用态靠不透明度区分而非隐形 */
+.issue-widget-pop .issue-calendar-nav {
+  flex: none;
+  width: 22px;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffffff;
+}
+
+.issue-widget-pop .issue-calendar-nav:disabled {
+  color: #ffffff;
+  opacity: 0.38;
+}
+
+/* 日期格：0 圆角方键。可切换日期是带细边的奶油白方键。
+   注意 Tailwind 的 `h-6` / `grid` 仍在元素上（custom 分支只剥离了 rounded 与配色），
+   故这里用 `.issue-calendar-pop` 前缀抬特异性，确保高度与边框落地。 */
+.issue-widget-pop .issue-calendar-pop .issue-calendar-grid {
+  gap: 3px 2px;
+}
+
+.issue-widget-pop .issue-calendar-pop button.issue-calendar-day {
+  position: relative;
+  height: 25px;
+  border: 2px solid var(--jypop-w-key-line);
+  border-radius: 0;
+  background-color: var(--jypop-w-paper);
+  color: var(--jypop-w-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  transition: none;
+}
+
+/* 无期号日期：只剩浅灰字，没有键的形 */
+.issue-widget-pop .issue-calendar-pop span.issue-calendar-day {
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--jypop-w-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* 当前期号：品红实底反相格 + 硬影。格位加高、字号提一档以跨过反白字的下限
+   （12px ≈ 9pt 低于新闻纸惯例的 10pt 反白门槛；提至 14px 后为 10.5pt）。
+   边框与硬影都用 clock-ink（近黑）：不能用 --jypop-w-ink，暗侧它是荧光黄，
+   会让反相格在深底上变成黄框。 */
+.issue-widget-pop .issue-calendar-pop button.issue-calendar-day[aria-pressed='true'] {
+  height: 26px;
+  padding: 0;
+  border-color: var(--jypop-w-clock-ink);
+  background-color: var(--jypop-w-magenta);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 0 var(--jypop-w-clock-ink);
+}
+
+/* 今天：方角旗贴在格右上角。与当前期号重合时两块各自可见（角旗压在上层）。 */
+.issue-widget-pop .issue-calendar-pop .issue-calendar-day[aria-current='date']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: -2px;
+  inset-inline-end: -2px;
+  width: 8px;
+  height: 8px;
+  background-color: var(--jypop-w-clock-ink);
+  /* 方角旗：左下角切掉一块，读作旗子而非方块 */
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+/* 今天的格若同时是当前期号，角旗改用深色以在品红底上仍可辨 */
+.issue-widget-pop .issue-calendar button.issue-calendar-day[aria-pressed='true'][aria-current='date']::before {
+  background-color: var(--jypop-w-cast);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-pop .issue-calendar button.issue-calendar-day:enabled {
+    transition:
+      transform 100ms ease-out,
+      box-shadow 100ms ease-out,
+      background-color 100ms ease-out;
+  }
+
+  /* 悬停：影变短、键向影子方向压下 */
+  .issue-widget-pop .issue-calendar button.issue-calendar-day:enabled:hover {
+    transform: translate(1px, 1px);
+    background-color: color-mix(in srgb, var(--jypop-w-paper) 88%, var(--jypop-w-magenta));
+  }
+}
+
+/* 按压：影收尽、键沉下去 */
+.issue-widget-pop .issue-calendar button.issue-calendar-day:enabled:active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 0 transparent;
 }
 
 /* 时钟块：荧光黄实底 + 近黑字，全块贴满宽度 */

@@ -34,6 +34,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const expanded = wide ? preferred : temporary
   const folio = variantId === 'folio-light' || variantId === 'folio-dark'
   const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
+  const pop = variantId === 'pop-light' || variantId === 'pop-dark'
   let capsuleTitle = (folio || y2k) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
   if (y2k && widgets.clock.enabled) {
     capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
@@ -115,11 +116,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   return (
     <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}`}
+      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}`}
       style={{ right: INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
-      data-issue-widget-variant={folio || y2k ? variantId : undefined}
+      data-issue-widget-variant={folio || y2k || pop ? variantId : undefined}
       data-clock-only={y2k && widgets.clock.enabled && !widgets.calendar.enabled ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {

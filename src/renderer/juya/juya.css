@@ -2401,6 +2401,315 @@
     center / 100% 100% no-repeat;
 }
 
+/* ---- 阅读小组件（波普艺术式，2026-12-06，SPEC-2026-12-06-pop-reading-widgets / 票 01）----
+   构成：两张错开的色版叠成的印刷标贴。底版实色朝右下探出 --jypop-w-* 记的量，正面奶油白面板
+   压 3px 黑描边盖住；错位层与页面既有 `6px 6px 0` 硬影同向同量，只靠颜色分开（底版实色 / 硬影
+   墨色），读作「套版没对准」而不是阴影。顶缘窄黑带印白网点 = 从刊头撕下的票根头，底缘窄品红带
+   收口，撕口只落在这条带（底边单边，不侵入内容、滚动区与焦点环）。
+   时钟：荧光黄实底 + 黑字，与刊头同族超粗无衬线单行；冒号两枚方形实块；秒数降一号。
+   暗侧沿用 pop 已有「减黄」取舍：荧光黄只留时钟块 + 一道同色细边，其余压回深底。
+   落位：本段必须在 `.jypop .jypop-feed-masthead {`（订阅页头版段起点）之前——头版段有
+   「零 animation/transition」与「构成色白名单」两条守卫扫描。
+   动效：只用 transform 与 box-shadow（改布局属性会让日历格互相推挤）；hover 规则全部落在
+   prefers-reduced-motion: no-preference 内，减少动效时取消过渡但保留终态位移。
+   文字区一律纯色垫底，网点只出现在票根头与错位底版这类无文字装饰面（实测该尺度下网点周期
+   大于小号中文字身，压字会从字怀与字距穿出）。 */
+
+.issue-widget-pop[data-issue-widget-variant='pop-light'] {
+  --jypop-w-ink: #141414;
+  --jypop-w-paper: #fffdf0;
+  --jypop-w-magenta: #e0245e;
+  --jypop-w-blue: #1f4fd8;
+  --jypop-w-yellow: #ffe957;
+  --jypop-w-muted: #5a5a5a;
+  --jypop-w-cast: #141414;
+  --jypop-w-dot: rgba(255, 255, 255, 0.32);
+  /* 文字区正文色：亮侧近黑、暗侧米白。不能用 --jypop-w-ink——它在暗侧是荧光黄（描边色），
+     用于正文会在深底上刺眼且失去层次。 */
+  --jypop-w-text: #1f1f1f;
+  /* 时钟块永远是荧光黄实底，压在其上的墨色两侧都用近黑。 */
+  --jypop-w-clock-ink: #141414;
+}
+
+.issue-widget-pop[data-issue-widget-variant='pop-dark'] {
+  --jypop-w-ink: #ffe957;
+  --jypop-w-paper: #1f1f28;
+  --jypop-w-magenta: #ff2e74;
+  --jypop-w-blue: #1f4fd8;
+  --jypop-w-yellow: #ffe957;
+  --jypop-w-muted: #9a9aa4;
+  --jypop-w-cast: #4a2d7a;
+  --jypop-w-dot: rgba(255, 255, 255, 0.32);
+  --jypop-w-text: #f2f2ea;
+  --jypop-w-clock-ink: #141414;
+}
+
+/* 标贴本体：错位底版用 box-shadow 的第一层实色模拟（与硬影同向同量），
+   第二层才是真正的硬影。两层同向同量、靠颜色区分。 */
+.issue-widget-pop .issue-widget-panel {
+  position: relative;
+  border: 3px solid var(--jypop-w-ink);
+  border-radius: 0;
+  padding: 0 0 20px;
+  background-color: var(--jypop-w-paper);
+  color: var(--jypop-w-ink);
+  box-shadow:
+    6px 6px 0 0 var(--jypop-w-magenta),
+    12px 12px 0 0 var(--jypop-w-cast);
+}
+
+/* 底缘品红收口带：始终存在（单开时钟时也在），撕口只落在这条带上。
+   收口带占面板底部的独立空间（由 content 的 padding-bottom 让出），不压内容。 */
+.issue-widget-pop .issue-widget-panel::after {
+  content: '';
+  position: absolute;
+  inset-inline: 0;
+  inset-block-end: 0;
+  block-size: 14px;
+  background-color: var(--jypop-w-magenta);
+  /* 齿孔：一排等距半圆缺口挖在收口带的**下缘**（单边，向外开口），
+     不侵入内容、滚动区与焦点环。 */
+  -webkit-mask-image: radial-gradient(circle 4px at 50% 0, transparent 99%, #000 100%);
+  mask-image: radial-gradient(circle 4px at 50% 0, transparent 99%, #000 100%);
+  -webkit-mask-size: 14px 100%;
+  mask-size: 14px 100%;
+  -webkit-mask-repeat: repeat-x;
+  mask-repeat: repeat-x;
+  pointer-events: none;
+}
+
+/* 票根头：顶缘窄黑带 + 白网点（纯装饰，无文字） */
+.issue-widget-pop .issue-widget-controls {
+  position: relative;
+  margin: 0;
+  padding: 5px 6px 5px 8px;
+  background-color: var(--jypop-w-ink);
+  background-image: radial-gradient(var(--jypop-w-dot) 1.4px, transparent 1.5px);
+  background-size: 9px 9px;
+  color: var(--jypop-w-paper);
+}
+
+/* 票根头上的标题文字与收起键：0 圆角方键，反白 */
+.issue-widget-pop .issue-widget-controls > span {
+  color: var(--jypop-w-paper);
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.issue-widget-pop .issue-widget-controls button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 18px;
+  border: 2px solid currentColor;
+  border-radius: 0;
+  background: transparent;
+  color: inherit;
+}
+
+/* 日历区：奶油白/深底平涂（文字区绝不铺网点），左右内衬与七列网格对齐。
+   底缘留出收口带的高度，避免最后一行日期被压住。 */
+.issue-widget-pop .issue-widget-panel > .issue-calendar {
+  padding: 8px 10px 22px;
+  background-color: var(--jypop-w-paper);
+  color: var(--jypop-w-text);
+}
+
+.issue-widget-pop .issue-calendar-header {
+  margin-block-end: 4px;
+}
+
+.issue-widget-pop .issue-calendar-month {
+  color: var(--jypop-w-text);
+  font-weight: 700;
+}
+
+.issue-widget-pop .issue-calendar-nav {
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--jypop-w-text);
+}
+
+.issue-widget-pop .issue-calendar-nav:disabled {
+  color: var(--jypop-w-muted);
+  opacity: 0.5;
+}
+
+.issue-widget-pop .issue-calendar-weekday {
+  color: var(--jypop-w-muted);
+  font-weight: 600;
+}
+
+/* 时钟块：荧光黄实底 + 近黑字，全块贴满宽度 */
+.issue-widget-pop .issue-clock {
+  padding: 8px 10px 7px;
+  background-color: var(--jypop-w-yellow);
+  color: var(--jypop-w-clock-ink);
+}
+
+.issue-widget-pop .issue-clock-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--jypop-w-clock-ink);
+  font-family: var(--jy-font-heading);
+  font-variant-numeric: tabular-nums;
+  font-size: 40px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+}
+
+.issue-widget-pop .issue-clock-digits {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0;
+}
+
+.issue-widget-pop .issue-clock-hours {
+  display: inline-flex;
+  align-items: baseline;
+  font-size: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 冒号换成两枚方形实块（不用字形冒号）：字符本身透明、伪元素画方块。
+   注意 em 依赖 font-size，此处必须保持继承字号——置 0 会让 em 全部塌成 0 宽。 */
+.issue-widget-pop .issue-clock-separator {
+  display: inline-block;
+  position: relative;
+  inline-size: 0.34em;
+  block-size: 0.86em;
+  margin-inline: 0.07em;
+  color: transparent;
+  line-height: 1;
+}
+
+.issue-widget-pop .issue-clock-separator::before,
+.issue-widget-pop .issue-clock-separator::after {
+  content: '';
+  position: absolute;
+  inset-inline-start: 50%;
+  inline-size: 0.2em;
+  block-size: 0.2em;
+  margin-inline-start: -0.1em;
+  background-color: var(--jypop-w-clock-ink);
+}
+
+.issue-widget-pop .issue-clock-separator::before {
+  inset-block-start: 12%;
+}
+
+.issue-widget-pop .issue-clock-separator::after {
+  inset-block-end: 12%;
+}
+
+.issue-widget-pop .issue-clock-seconds {
+  margin-inline-start: 2px;
+  color: var(--jypop-w-clock-ink);
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.issue-widget-pop .issue-clock-period {
+  align-self: flex-start;
+  margin-block-start: 4px;
+  color: var(--jypop-w-clock-ink);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+}
+
+/* 时区与偏移：印在时钟块下缘的一行小字。**注意它在黄色块内**，不能用 --jypop-w-muted
+   （该值按纸面/深底调过，压在荧光黄上对比不足）；这里用时钟墨色降一档不透明度，
+   在黄底上仍清楚，且不抢主读数。 */
+.issue-widget-pop .issue-clock > .issue-clock-zone {
+  margin: 5px 0 0;
+  color: color-mix(in srgb, var(--jypop-w-clock-ink) 74%, var(--jypop-w-yellow));
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  line-height: 1.3;
+}
+
+/* 时钟与日历之间的分隔：细黑线，不用色带（色带已归底缘收口带专用） */
+.issue-widget-pop .issue-widget-rule {
+  height: 0;
+  margin: 0 10px;
+  border: 0;
+  border-block-start: 3px solid var(--jypop-w-ink);
+  border-radius: 0;
+}
+
+/* 收起态：票根胶囊——奶油白底、黑描边、一侧品红竖条 */
+.issue-widget-pop .issue-widget-capsule {
+  height: auto;
+  min-height: 26px;
+  gap: 6px;
+  padding: 3px 10px 3px 8px;
+  border: 3px solid var(--jypop-w-ink);
+  border-inline-start-width: 8px;
+  border-inline-start-color: var(--jypop-w-magenta);
+  border-radius: 0;
+  background-color: var(--jypop-w-paper);
+  color: var(--jypop-w-ink);
+  box-shadow: 3px 3px 0 0 var(--jypop-w-cast);
+}
+
+.issue-widget-pop .issue-widget-capsule time {
+  color: var(--jypop-w-ink);
+  font-family: var(--jy-font-heading);
+  font-variant-numeric: tabular-nums;
+  font-size: 15px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: -0.01em;
+}
+
+.issue-widget-pop .issue-widget-capsule svg {
+  flex: none;
+  stroke-width: 2.5;
+}
+
+/* 焦点环：独立外扩的实线，偏移大于硬影，不被误读成装饰边 */
+.issue-widget-pop button:enabled:focus-visible {
+  outline: 2px solid var(--jy-focus);
+  outline-offset: 7px;
+}
+
+/* 悬停与按压：只用 transform 与 box-shadow。
+   悬停 = 硬影变短、元素向影子方向压下；按压 = 影收尽、整体下移。 */
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-pop :is(.issue-widget-capsule, .issue-widget-controls button, .issue-calendar-nav):enabled {
+    transition:
+      transform 120ms ease-out,
+      box-shadow 120ms ease-out;
+  }
+
+  .issue-widget-pop .issue-widget-capsule:enabled:hover {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--jypop-w-cast);
+  }
+
+  .issue-widget-pop :is(.issue-widget-controls button, .issue-calendar-nav):enabled:hover {
+    transform: translate(1px, 1px);
+  }
+}
+
+.issue-widget-pop .issue-widget-capsule:enabled:active {
+  transform: translate(3px, 3px);
+  box-shadow: 0 0 0 0 var(--jypop-w-cast);
+}
+
+/* 暗侧：沿用 pop 既有的「减黄」取舍——荧光黄只留时钟块本体，其余压回深底；
+   整块标贴由一道荧光黄细边勾出，夜里读作「一件」，而不是黄块贴在深色盒子上。
+   暗侧描边本身就是荧光黄（--jypop-w-ink = #ffe957），细边由描边承担。
+   时钟块上的字色两侧同源（--jypop-w-clock-ink），故此处无需覆盖。 */
+
 /* 订阅页头版（2026-10-24，#71）：波普印刷拼贴 nameplate——柔蓝沟槽底板（--jy-lead-bg，呼应阅读页
    蓝色沟槽）+ 品红标题面板（kicker 反白贴纸 + 斜置大字源名）+ 奶油 host 面板 + 底缘 Ben-Day
    反转色带。只承载源身份（语义顺序 kicker → 源名 → host），期号日期留在卡片（阅读页期号面板

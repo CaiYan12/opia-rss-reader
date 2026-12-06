@@ -120,14 +120,20 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
     <div className="issue-clock space-y-1" role={pop ? 'group' : undefined} aria-label={pop ? '本地时钟' : undefined}>
       <time dateTime={now.toISOString()} className="issue-clock-time flex items-baseline gap-2 text-xl font-medium tabular-nums">
         <span className="issue-clock-digits">
-          {/* 时分拆成三段：时、冒号、分。冒号单独成段，使波普艺术式能用两枚方形实块替换
-              普通冒号字形（DESIGN.md「波普艺术式 · pop」的本地时钟一节）。其余风格把三段
-              连排，外观与拆段前一致——`.issue-clock-hours` 仍包住整段，既有风格的钩子不变。 */}
-          <span className="issue-clock-hours">
-            <span className="issue-clock-hour-part">{String(parts[0]).padStart(2, '0')}</span>
-            <span className="issue-clock-separator" aria-hidden="true">:</span>
-            <span className="issue-clock-minute-part">{String(parts[1]).padStart(2, '0')}</span>
-          </span>
+          {pop ? (
+            // 波普艺术式：时分拆成三段（时 / 冒号 / 分），冒号单独成段，好让 pop 用两枚方形
+            // 实块替换普通冒号字形（DESIGN.md「波普艺术式 · pop」的本地时钟一节）。
+            // **只在 pop 下拆**：冒号段带 aria-hidden，若对全部风格生效，可访问文本会从
+            // 「01:04」退化成「0104」（票 04 的 folio / 通用阅读快照即为此形态）。
+            <span className="issue-clock-hours">
+              <span className="issue-clock-hour-part">{String(parts[0]).padStart(2, '0')}</span>
+              <span className="issue-clock-separator" aria-hidden="true">:</span>
+              <span className="issue-clock-minute-part">{String(parts[1]).padStart(2, '0')}</span>
+            </span>
+          ) : (
+            // 纸感精读式与通用阅读：单段渲染，保持拆段之前的可访问文本「01:04」。
+            <span className="issue-clock-hours">{text}</span>
+          )}
           {seconds && <span className="issue-clock-seconds">:{seconds}</span>}
         </span>
         {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}

@@ -2420,7 +2420,6 @@
   --jypop-w-ink: #141414;
   --jypop-w-paper: #fffdf0;
   --jypop-w-magenta: #e0245e;
-  --jypop-w-blue: #1f4fd8;
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #5a5a5a;
   --jypop-w-cast: #141414;
@@ -2451,7 +2450,6 @@
   --jypop-w-ink: #ffe957;
   --jypop-w-paper: #1f1f28;
   --jypop-w-magenta: #ff2e74;
-  --jypop-w-blue: #1f4fd8;
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #9a9aa4;
   --jypop-w-cast: #4a2d7a;
@@ -2469,8 +2467,9 @@
   --jypop-w-font-heading: Impact, 'Arial Black', 'Noto Sans SC', sans-serif;
 }
 
-/* 标贴本体：错位底版用 box-shadow 的第一层实色模拟（与硬影同向同量），
-   第二层才是真正的硬影。两层同向同量、靠颜色区分。 */
+/* 标贴本体：错位底版用 box-shadow 的第一层实色模拟（6px，与页面既有硬影同向同量），
+   第二层再叠一层 12px 的墨影。两层**不同量**：同量的话后一层会把前一层完全盖住、错位带
+   看不见；错开两档才露出一条 6px 宽的品红底版边。两层靠颜色区分（底版品红 / 硬影墨色）。 */
 .issue-widget-pop .issue-widget-panel {
   position: relative;
   border: 3px solid var(--jypop-w-ink);
@@ -2921,23 +2920,19 @@
   box-shadow: 0 0 0 0 var(--jypop-w-cast);
 }
 
-/* 单开收拢：只开时钟时，外壳随内容收拢到读数宽度，右缘不动（根节点右缘固定，
+/* 单开收拢：只开时钟或只开日历时，外壳随内容收拢到内容宽度，右缘不动（根节点右缘固定，
    margin-inline-start: auto 把盒子推到那一侧），因此读作同一张票被撕短，而不是换了位置。
-   只改宽度与对齐：票根头、描边、错位底版与底缘收口带都原样留着。 */
-.issue-widget-pop[data-clock-only] .issue-widget-panel {
-  width: fit-content;
-  max-width: 100%;
-  margin-inline-start: auto;
-}
-
-/* 单开收拢：只开日历时的同一条规则。七列日期格会跟着容器一起收缩，故用下面这条
-   网格下限兜住可点面积——7×24 + 6×2 的格距 = 180，正好让每格「目标宽 + 格距」跨过 24px。 */
+   只改宽度与对齐：票根头、描边、错位底版与底缘收口带都原样留着。两种单开形态的规则体
+   逐字相同，合并成一条选择器列表。 */
+.issue-widget-pop[data-clock-only] .issue-widget-panel,
 .issue-widget-pop[data-calendar-only] .issue-widget-panel {
   width: fit-content;
   max-width: 100%;
   margin-inline-start: auto;
 }
 
+/* 单开日历时七列日期格会跟着容器一起收缩，故用网格下限兜住可点面积——
+   7×24 + 6×2 的格距 = 180，正好让每格「目标宽 + 格距」跨过 24px。 */
 .issue-widget-pop[data-calendar-only] .issue-calendar-grid {
   min-inline-size: 180px;
 }

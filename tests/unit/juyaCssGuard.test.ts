@@ -7299,10 +7299,24 @@ describe('pop 阅读小组件单开收拢守卫（2026-12-06，SPEC-2026-12-06-p
     return css.slice(from, to)
   }
 
-  /** 单开形态的收拢规则（`[data-clock-only]` / `[data-calendar-only]` 复合形态）。 */
-  const fitRule = (only: 'clock-only' | 'calendar-only'): string =>
-    widgetSection().match(new RegExp(`\\.issue-widget-pop\\[data-${only}\\] \\.issue-widget-panel \\{[^}]*\\}`))?.[0] ??
-    ''
+  /** 单开形态的收拢规则（`[data-clock-only]` / `[data-calendar-only]` 复合形态）。
+   *
+   *  2026-12-06 双轴评审 S3：两条规则体此前逐字重复，已合并成一条选择器列表。因此不能再按
+   *  「选择器 + 空格 + `{`」整串匹配，改为把规则头按逗号切分后逐项比对——这样无论两种单开
+   *  各占一条规则、还是合在一条选择器列表里，取到的都是**那条规则本身**。
+   *  规则头前紧邻的注释会混进切分结果，故扫描用剥掉注释的副本，取块仍回到原文。 */
+  const fitRule = (only: 'clock-only' | 'calendar-only'): string => {
+    const target = `.issue-widget-pop[data-${only}] .issue-widget-panel`
+    const section = widgetSection()
+    const masked = section.replace(/\/\*[\s\S]*?\*\//g, (comment) => ' '.repeat(comment.length))
+    for (let i = masked.indexOf('{'); i >= 0; i = masked.indexOf('{', i + 1)) {
+      let j = i
+      while (j > 0 && !'{};'.includes(masked[j - 1])) j--
+      const selectors = masked.slice(j, i).split(',').map((selector) => selector.trim())
+      if (selectors.includes(target)) return extractBlock(section.slice(j), /^[^{]*\{/)
+    }
+    return ''
+  }
 
   it('① 单开时钟与单开日历都让外壳随内容收拢，且不写死宽度', () => {
     for (const only of ['clock-only', 'calendar-only'] as const) {
@@ -7313,6 +7327,18 @@ describe('pop 阅读小组件单开收拢守卫（2026-12-06，SPEC-2026-12-06-p
       expect(rule, '靠右贴住阅读列').toContain('margin-inline-start: auto')
       expect(rule, '不得写死像素宽度').not.toMatch(/[^-]width:\s*\d+px/)
     }
+    // S3：两种单开的规则体逐字相同，必须共用同一条规则（合并成选择器列表），
+    // 不得为了通过本条而把单开形态拆回两条各自维护的规则。
+    expect(fitRule('clock-only'), '单开时钟与单开日历共用同一条收拢规则').toBe(
+      fitRule('calendar-only')
+    )
+    // 单开日历另有一条网格下限兜住可点面积，合并时不得连带丢掉
+    expect(
+      widgetSection(),
+      '[data-calendar-only] 的网格下限必须保留（7×24 + 6×2 = 180）'
+    ).toMatch(
+      /\.issue-widget-pop\[data-calendar-only\] \.issue-calendar-grid \{[^}]*min-inline-size: 180px/
+    )
   })
 
   it('② 收拢规则只改宽度与对齐，不隐藏票根头与收口带', () => {

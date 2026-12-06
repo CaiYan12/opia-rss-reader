@@ -1074,6 +1074,73 @@ test('波普艺术式标贴有错位色版与荧光黄时钟，跨秒主读数�
   await expect(capsule.locator('time')).toHaveText(/01:04/)
 })
 
+test('波普艺术式展开态时钟有可访问分组，纸感精读式与通用阅读不因此多出分组', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  await loadApp(page, 'default', {
+    settings: { themeMode: 'light', juyaLightStyleId: 'pop' }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const menu = page.locator('.menu-pop')
+  const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const styleTrigger = page.getByText('亮色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+  const selectStyle = async (name: string): Promise<void> => {
+    await openSettings(page)
+    await styleTrigger.click()
+    await menu.getByText(name, { exact: true }).click()
+    await expect(menu).toBeHidden()
+    await settingsTab.click()
+  }
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const clockGroup = reader.getByRole('group', { name: '本地时钟', exact: true })
+  // 展开态时钟根：pop 是 `.issue-clock`，folio 与通用阅读也是同一个根（三侧共用组件）
+  const clockRoot = panel.locator('.issue-clock')
+
+  // ---- 波普艺术式展开：时钟有可访问分组，分组内仍能读到时分与时区（规格用户故事 27）
+  await expect(clockGroup).toHaveCount(1)
+  await expect(clockGroup).toBeVisible()
+  await expect(clockGroup.getByRole('time')).toBeVisible()
+  // 时区与偏移像印在面板下缘的一行小字，必须与时钟同处一个分组里（同一段「Asia/Shanghai · UTC+8」）
+  await expect(clockGroup.getByText(/UTC[+−-]\d/)).toBeVisible()
+  await expect(clockRoot).toHaveAttribute('role', 'group')
+  await expect(clockRoot).toHaveAttribute('aria-label', '本地时钟')
+
+  // ---- 纸感精读式：外观切换过去，但展开态不多出「本地时钟」分组
+  await selectStyle('纸感精读式')
+  await expect(reader.locator('[data-juya-variant="folio-light"]')).toBeVisible()
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('.issue-clock-time')).toBeVisible()
+  await expect(clockGroup).toHaveCount(0)
+  await expect(clockRoot).not.toHaveAttribute('role', /.*/)
+  await expect(clockRoot).not.toHaveAttribute('aria-label', /.*/)
+
+  // ---- 通用阅读：关掉橘鸦风格，浮窗仍在，同样没有该分组
+  await selectStyle('关闭（使用通用样式）')
+  await expect(reader.locator('.reader-body')).toBeVisible()
+  await expect(panel).toBeVisible()
+  await expect(panel.locator('.issue-clock-time')).toBeVisible()
+  await expect(clockGroup).toHaveCount(0)
+  await expect(clockRoot).not.toHaveAttribute('role', /.*/)
+  await expect(clockRoot).not.toHaveAttribute('aria-label', /.*/)
+
+  // ---- 切回波普艺术式：分组恢复
+  await selectStyle('波普艺术式')
+  await expect(reader.locator('[data-juya-variant="pop-light"]')).toBeVisible()
+  await expect(clockGroup).toHaveCount(1)
+
+  // ---- 收起态：票根胶囊的读屏文本不变——只有时分，没有分组标签叠加
+  await panel.getByRole('button', { name: '收起阅读小组件' }).click()
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  await expect(capsule).toBeVisible()
+  await expect(clockGroup).toHaveCount(0)
+  await expect(capsule.locator('time')).toHaveText(/01:04/)
+  await expect(capsule).toHaveAccessibleName('展开阅读小组件')
+  expect(await reader.locator('.issue-widget').ariaSnapshot()).toBe(
+    `- button "展开阅读小组件":\n  - time: 01:04 PM`
+  )
+})
 
 for (const themeMode of ['light', 'dark'] as const) {
   test(`波普艺术式日历在 ${themeMode} 侧：品红月份横带、方形翻月键与四种日期状态`, async ({ page }) => {

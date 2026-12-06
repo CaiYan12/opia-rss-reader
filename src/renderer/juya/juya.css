@@ -2427,8 +2427,20 @@
   /* 文字区正文色：亮侧近黑、暗侧米白。不能用 --jypop-w-ink——它在暗侧是荧光黄（描边色），
      用于正文会在深底上刺眼且失去层次。 */
   --jypop-w-text: #1f1f1f;
+  /* 日期键的细边：亮侧用墨色，暗侧用浅灰（墨色在暗侧是荧光黄，作细边过艳）。 */
+  --jypop-w-key-line: #1f1f1f;
   /* 时钟块永远是荧光黄实底，压在其上的墨色两侧都用近黑。 */
   --jypop-w-clock-ink: #141414;
+  /* 焦点环：小组件渲染在 .juya-root 之外，读不到 [data-juya-variant] 上的 --jy-focus
+     （实测该 token 在此作用域解析为空，整条 outline 声明失效）。故按 pop 两变体各带一份，
+     取值与 [data-juya-variant='pop-light'] / ['pop-dark'] 的 --jy-focus 逐字节相同。 */
+  --jypop-w-focus: #d81b60;
+  /* 今天的角旗：亮侧黑方旗。暗侧必须用浅色——近黑 #141414 压在 --jypop-w-paper
+     (#1f1f28) 上对比只有 1.13:1，等于隐形；换米白后 14.53:1。 */
+  --jypop-w-flag: #141414;
+  /* 刊头同族超粗无衬线。--jy-font-heading 定义在 [data-juya-variant] 上，
+     小组件渲染在 .juya-root 之外读不到（与 --jy-focus 同因），故自带一份。 */
+  --jypop-w-font-heading: Impact, 'Arial Black', 'Noto Sans SC', sans-serif;
 }
 
 .issue-widget-pop[data-issue-widget-variant='pop-dark'] {
@@ -2441,7 +2453,12 @@
   --jypop-w-cast: #4a2d7a;
   --jypop-w-dot: rgba(255, 255, 255, 0.32);
   --jypop-w-text: #f2f2ea;
+  --jypop-w-key-line: #6a6a78;
   --jypop-w-clock-ink: #141414;
+  --jypop-w-focus: #ff80ab;
+  /* 暗侧角旗换米白：见亮侧同名 token 的注释（近黑在 #1f1f28 上对比 1.13:1 等于隐形）。 */
+  --jypop-w-flag: #f2f2ea;
+  --jypop-w-font-heading: Impact, 'Arial Black', 'Noto Sans SC', sans-serif;
 }
 
 /* 标贴本体：错位底版用 box-shadow 的第一层实色模拟（与硬影同向同量），
@@ -2515,30 +2532,193 @@
   color: var(--jypop-w-text);
 }
 
-.issue-widget-pop .issue-calendar-header {
-  margin-block-end: 4px;
-}
-
-.issue-widget-pop .issue-calendar-month {
-  color: var(--jypop-w-text);
-  font-weight: 700;
-}
-
-.issue-widget-pop .issue-calendar-nav {
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  color: var(--jypop-w-text);
-}
-
-.issue-widget-pop .issue-calendar-nav:disabled {
-  color: var(--jypop-w-muted);
-  opacity: 0.5;
-}
-
 .issue-widget-pop .issue-calendar-weekday {
   color: var(--jypop-w-muted);
   font-weight: 600;
+}
+
+/* 月份横带：品红实底、白字，读作印上去的标签。
+   横带在日历区的 10px 内衬之内，与七列网格共用同一条左右边界（实测
+   band.left = grid.left、band.right = grid.right，无需负外边距外扩）。
+   高度定死 26px：翻月键据此做成严格的 26×26 方形（宽高都绑在同一个数上，
+   不依赖内容撑高，避免中英文混排时高度浮动）。 */
+.issue-widget-pop .issue-calendar-header {
+  display: flex;
+  align-items: stretch;
+  gap: 0;
+  block-size: 26px;
+  margin: 0 0 6px;
+  padding: 0;
+  background-color: var(--jypop-w-magenta);
+  color: #ffffff;
+}
+
+.issue-widget-pop .issue-calendar-month {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  padding: 0 2px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  line-height: 1;
+  text-align: center;
+}
+
+/* 月份印码：与刊头同族的超粗无衬线把「8」放大，「月」「2026 年」降为辅助位，
+   读作印在带上的标签，而不是一句居中说明文字。
+   层级只用字号与字重建立，**不降不透明度**：横带是品红实底，白字对比亮侧 4.58、
+   暗侧 3.56（与既有「刊头白字/品红面板」同一口径）；再叠 0.82 不透明度会掉到
+   3.48 / 2.77，小字直接不达标。 */
+.issue-widget-pop .issue-calendar-month-imprint {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  font-family: var(--jypop-w-font-heading);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.issue-widget-pop .issue-calendar-month-number {
+  color: #ffffff;
+  font-size: 19px;
+  font-weight: 900;
+  line-height: 1;
+  letter-spacing: 0;
+}
+
+.issue-widget-pop .issue-calendar-month-unit {
+  margin-inline-start: 1px;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.06em;
+}
+
+.issue-widget-pop .issue-calendar-year {
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+/* 翻月键：严格方形，与横带同高同宽（26×26），贴齐横带两端与七列网格两端。
+   Tailwind 的 `size-7`(28px) 与 `grid place-items-center` 仍在元素上，故宽高都显式覆盖。
+   禁用态看得出来是到头：不透明度 0.38（不是隐形），并去掉指针光标。 */
+.issue-widget-pop .issue-calendar-nav {
+  flex: none;
+  inline-size: 26px;
+  block-size: 26px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: #ffffff;
+}
+
+.issue-widget-pop .issue-calendar-nav:disabled {
+  color: #ffffff;
+  opacity: 0.38;
+  cursor: default;
+}
+
+/* 日期格：0 圆角方键。可切换日期是带细边的奶油白方键 + 2px 硬影
+   （硬影是悬停「影收短」与按压「影收尽」的参照，没有影就无从收）。
+   注意 Tailwind 的 `h-6` / `grid` 仍在元素上（custom 分支只剥离了 rounded 与配色），
+   故这里用 `.issue-calendar-pop` 前缀抬特异性，确保高度与边框落地。 */
+.issue-widget-pop .issue-calendar-pop .issue-calendar-grid {
+  gap: 3px 2px;
+}
+
+.issue-widget-pop .issue-calendar-pop button.issue-calendar-day {
+  position: relative;
+  height: 25px;
+  border: 2px solid var(--jypop-w-key-line);
+  border-radius: 0;
+  background-color: var(--jypop-w-paper);
+  color: var(--jypop-w-text);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 2px 2px 0 0 var(--jypop-w-clock-ink);
+  transition: none;
+}
+
+/* 无期号日期：只剩浅灰字，没有键的形。
+   这里必须显式 position: relative——无期号日期是 <span>，而今天角旗是它的 ::before；
+   若保持 static，绝对定位会逃到最近定位祖先（面板）上，角旗跑到面板角落里。 */
+.issue-widget-pop .issue-calendar-pop span.issue-calendar-day {
+  position: relative;
+  height: 24px;
+  border: 2px solid transparent;
+  border-radius: 0;
+  background: transparent;
+  color: var(--jypop-w-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1;
+}
+
+/* 当前期号：品红实底反相格 + 硬影。格位加高、字号提一档以跨过反白字的下限
+   （12px ≈ 9pt 低于新闻纸惯例的 10pt 反白门槛；提至 14px 后为 10.5pt）。
+   边框与硬影都用 clock-ink（近黑）：不能用 --jypop-w-ink，暗侧它是荧光黄，
+   会让反相格在深底上变成黄框。 */
+.issue-widget-pop .issue-calendar-pop button.issue-calendar-day[aria-pressed='true'] {
+  height: 26px;
+  padding: 0;
+  border-color: var(--jypop-w-clock-ink);
+  background-color: var(--jypop-w-magenta);
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 800;
+  box-shadow: 2px 2px 0 0 var(--jypop-w-clock-ink);
+}
+
+/* 今天：方角旗贴在格右上角，与格边留 1px 缝，避免和当前期号的 2px 黑描边粘成一块。
+   与当前期号重合时两者都可见：角旗对品红底 4.02:1（亮）/ 3.17:1（暗），均过非文字 3:1。 */
+.issue-widget-pop .issue-calendar-pop .issue-calendar-day[aria-current='date']::before {
+  content: '';
+  position: absolute;
+  inset-block-start: 1px;
+  inset-inline-end: 1px;
+  width: 7px;
+  height: 7px;
+  background-color: var(--jypop-w-flag);
+  /* 方角旗：左下角切掉一块，读作旗子而非方块 */
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+/* 今天的格若同时是当前期号：品红底上黑旗对比 4.02:1（亮侧）尚可，但暗侧近黑对
+   #ff2e74 也够（5.17:1）；为了两侧都不必换色，这里统一用白旗 + 近黑描边一圈，
+   白/品红亮侧 4.07:1、暗侧 3.17:1，描边把角旗从反相格边缘切出来。 */
+.issue-widget-pop .issue-calendar button.issue-calendar-day[aria-pressed='true'][aria-current='date']::before {
+  background-color: #ffffff;
+  box-shadow: 0 0 0 1px var(--jypop-w-clock-ink);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-pop .issue-calendar button.issue-calendar-day:enabled {
+    transition:
+      transform 100ms ease-out,
+      box-shadow 100ms ease-out;
+  }
+
+  /* 悬停：硬影从 2px 收到 1px、键向影子方向压下 1px——先用影子的长短预告「这一格能按」。
+     当前期号已按下（aria-pressed）不参与，免得把「已选中」误读成「即将按下」。 */
+  .issue-widget-pop .issue-calendar button.issue-calendar-day:enabled:not([aria-pressed='true']):hover {
+    transform: translate(1px, 1px);
+    box-shadow: 1px 1px 0 0 var(--jypop-w-clock-ink);
+  }
+}
+
+/* 按压：影收尽、键沉底。与悬停同一套属性，只走得更远；减少动效时去掉过渡，
+   终态位移保留——静态外观仍能看出按下与悬停的差别。 */
+.issue-widget-pop .issue-calendar button.issue-calendar-day:enabled:not([aria-pressed='true']):active {
+  transform: translate(2px, 2px);
+  box-shadow: 0 0 0 0 var(--jypop-w-clock-ink);
 }
 
 /* 时钟块：荧光黄实底 + 近黑字，全块贴满宽度 */
@@ -2675,9 +2855,10 @@
   stroke-width: 2.5;
 }
 
-/* 焦点环：独立外扩的实线，偏移大于硬影，不被误读成装饰边 */
+/* 焦点环：外扩的实线，偏移 7px 大于日期格 2px 硬影、也大于翻月键/收起键的位置，
+   确保不被误读成装饰边；与今天角旗、当前期号同时出现时三者可分。 */
 .issue-widget-pop button:enabled:focus-visible {
-  outline: 2px solid var(--jy-focus);
+  outline: 2px solid var(--jypop-w-focus);
   outline-offset: 7px;
 }
 

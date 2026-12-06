@@ -1607,6 +1607,25 @@ test('波普艺术式窄窗临时展开后，换期、点击外部与 Esc 都收
   // 换期真的换了：该阅读标签的标题变成 8/27，8/28 不再是当前标签
   await expect(page.getByRole('button', { name: '2026-08-27（当前标签）' })).toBeVisible()
   await expect(page.getByRole('button', { name: '2026-08-28', exact: true })).toHaveCount(0)
+
+  // 缩放到 105% 后临时展开：面板仍整个在视口内，正文链接与阅读工具都还能用
+  await page.getByTitle('放大').click()
+  await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('105%')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+  await expect(panel).toBeInViewport({ ratio: 1 })
+  await collapse.press('Escape')
+  await expect(capsule).toBeFocused()
+  const bodyLink = reader.locator('.juya-links').getByRole('link').first()
+  const href = await bodyLink.getAttribute('href')
+  await page.evaluate(() => { window.__stubCalls.length = 0 })
+  await bodyLink.click()
+  await reader.getByTitle('在浏览器打开原文').click()
+  // 正文链接与工具栏「原文」各自走 openExternal：前者是条目外链，后者是换期后的当前期
+  expect(await page.evaluate(() => window.__stubCalls.filter(([kind]) => kind === 'openExternal'))).toEqual([
+    ['openExternal', href],
+    ['openExternal', earlier.link]
+  ])
 })
 
 test('波普艺术式在亮暗两侧都保留标贴与单开收拢，切到其他风格再切回时外观恢复', async ({ page }) => {

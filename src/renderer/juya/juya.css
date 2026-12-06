@@ -1363,6 +1363,10 @@
   color: var(--y2k-widget-bar-ink);
 }
 
+.issue-widget-y2k .issue-widget-panel:has(> .issue-calendar-y2k) {
+  scrollbar-gutter: stable both-edges;
+}
+
 .issue-widget-y2k[data-clock-only] .issue-widget-panel {
   width: fit-content;
   max-width: 100%;

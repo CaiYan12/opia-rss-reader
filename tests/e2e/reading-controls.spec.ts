@@ -218,8 +218,13 @@ for (const themeMode of ['light', 'dark'] as const) {
   })
 }
 
-test('Y2K 方键日历按设置翻月，换期保留阅读位置与移出缓存的当前期号', async ({ page }) => {
-  await page.setViewportSize({ width: 1600, height: 850 })
+// Match the width-consuming scrollbars in Electron while keeping this test headless.
+const testWithScrollbars = test.extend({
+  launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] }
+})
+
+testWithScrollbars('Y2K 方键日历按设置翻月，换期保留阅读位置与移出缓存的当前期号', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 560 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
   const september = juyaArticle({
@@ -249,6 +254,7 @@ test('Y2K 方键日历按设置翻月，换期保留阅读位置与移出缓存�
   const reader = activeTab(page)
   const scroller = reader.locator('.view-scroll')
   const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
   const clock = panel.getByRole('group', { name: '本地时钟' })
   const calendar = panel.getByRole('group', { name: /期号日历/ })
   const prev = calendar.getByRole('button', { name: '上个月' })
@@ -266,7 +272,12 @@ test('Y2K 方键日历按设置翻月，换期保留阅读位置与移出缓存�
   const firstDate = (await calendar.getByTitle('2026年8月1日 · 无期号').boundingBox())!
   expect(firstDate.x).toBeCloseTo(firstRow[6].x)
   const clockBox = (await clock.boundingBox())!
+  const collapseBox = (await collapse.boundingBox())!
+  const prevBox = (await prev.boundingBox())!
+  const nextBox = (await next.boundingBox())!
   const augustGrid = (await grid.boundingBox())!
+  const augustOverflow = await panel.evaluate((element) => element.scrollHeight - element.clientHeight)
+  expect(augustOverflow).toBeGreaterThan(0)
   const raised = await next.evaluate((key) => getComputedStyle(key).backgroundImage)
   await next.hover()
   const hovered = await next.evaluate((key) => getComputedStyle(key).backgroundImage)
@@ -283,9 +294,17 @@ test('Y2K 方键日历按设置翻月，换期保留阅读位置与移出缓存�
   await expect(next).toHaveCSS('background-image', 'none')
   await expect(prev).toBeEnabled()
   await expect(septemberIssue).toHaveAttribute('aria-pressed', 'true')
+  const septemberOverflow = await panel.evaluate((element) => element.scrollHeight - element.clientHeight)
+  expect(septemberOverflow).toBe(0)
   expect(await clock.boundingBox()).toEqual(clockBox)
+  expect(await collapse.boundingBox()).toEqual(collapseBox)
+  expect(await prev.boundingBox()).toEqual(prevBox)
+  expect(await next.boundingBox()).toEqual(nextBox)
   expect(await weekdays.evaluateAll((days) => days.map((day) => day.getBoundingClientRect().toJSON()))).toEqual(firstRow)
-  expect((await grid.boundingBox())!.height).toBeLessThan(augustGrid.height)
+  const septemberGrid = (await grid.boundingBox())!
+  const panelBox = (await panel.boundingBox())!
+  expect(septemberGrid.height).toBeLessThan(augustGrid.height)
+  expect(septemberGrid.x + septemberGrid.width / 2).toBeCloseTo(panelBox.x + panelBox.width / 2)
 
   await scroller.evaluate((element) => { element.scrollTop = 220 })
   await prev.press('Enter')

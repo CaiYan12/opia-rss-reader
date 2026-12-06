@@ -7059,19 +7059,57 @@ describe('pop 阅读小组件守卫（2026-12-06，SPEC-2026-12-06-pop-reading-w
     expect(panel, '零圆角').toContain('border-radius: 0')
   })
 
-  it('③ 网点只落在无文字装饰面：文字区（时钟块与日历区）为纯色垫底', () => {
+  it('③ 网点只落在无文字装饰层：铺点的选择器不得与可见文字同层', () => {
     const section = widgetSection()
-    // 铺网点的规则只允许票根头与控制按钮
+    // 事实来源（IssueWidget.tsx）：`<div class="issue-widget-controls">` 里装着
+    // `<span>阅读小组件</span>` 与收起键 `<button>` —— 它是**有文字**的元素。
+    // 旧守卫只校验「铺点的选择器是 .issue-widget-controls」就放行，等于把它当成无文字面，
+    // 于是「网点与标题同层」这个缺陷从眼皮下过去了（票 04 实测：亮侧 20 个网点中心落进
+    // 字符框、12 个被笔画三面以上夹住；暗侧 5 / 3）。这条改为校验铺点的**必须是装饰层**。
     const dotted = extractBlocks(section, /(?:^|\n)\s*[^\n{]*\{/).filter((b) =>
       /background-image:\s*radial-gradient/.test(b)
     )
+    expect(dotted.length, '网点层应存在（不许靠整体删掉网点来通过）').toBeGreaterThan(0)
+
     for (const block of dotted) {
-      const head = block.slice(0, block.indexOf('{'))
+      const head = block.slice(0, block.indexOf('{')).trim()
+      // (a) 必须落在伪元素装饰层上。实时元素（票根头本体、标题、按钮）都承载可见文字。
       expect(
-        head.includes('.issue-widget-controls'),
-        `铺网点的规则必须是票根头，实际：${head.trim()}`
+        /::(?:before|after)$/.test(head),
+        `铺网点的选择器必须是不含文字的伪元素装饰层，实际：${head}`
       ).toBe(true)
+      // (b) 装饰层不许注入文字（content 必须为空串），也不进指针路径
+      expect(decl(block, 'content'), `${head} 的 content 必须为空串，不许借伪元素塞字`).toMatch(
+        /^''$|^""$/
+      )
+      expect(decl(block, 'pointer-events'), `${head} 必须是 pointer-events: none`).toBe('none')
+      // (c) 装饰层压在文字之下：z-index 显式为 0
+      expect(decl(block, 'z-index'), `${head} 必须显式 z-index: 0`).toBe('0')
     }
+
+    // 票根头本体不得再自己铺点——这正是缺陷 1 的形态（网点与标题同元素）
+    const band = ruleBySelector(section, '.issue-widget-pop .issue-widget-controls')
+    expect(band, '票根头规则应存在').not.toBe('')
+    expect(decl(band, 'background-image'), '票根头本体不得铺网点（会与标题同层）').toBe('')
+
+    // 文字与键必须各自带「与带底同色」的实底，并浮在网点层之上（纯色垫底）
+    for (const textSel of [
+      '.issue-widget-pop .issue-widget-controls > span',
+      '.issue-widget-pop .issue-widget-controls button'
+    ]) {
+      const rule = ruleBySelector(section, textSel)
+      expect(rule, `${textSel} 规则应存在`).not.toBe('')
+      expect(
+        [decl(rule, 'background'), decl(rule, 'background-color')].join(' '),
+        `${textSel} 必须用与带底同色的实底压住网点（纯色垫底）`
+      ).toContain('var(--jypop-w-ink)')
+      expect(decl(rule, 'position'), `${textSel} 必须是定位元素才能压在装饰层之上`).toBe('relative')
+      expect(
+        Number(decl(rule, 'z-index')),
+        `${textSel} 的 z-index 必须高于装饰层的 0`
+      ).toBeGreaterThan(0)
+    }
+
     // 时钟块与日历区必须是纯色底
     expect(section).toMatch(/\.issue-widget-pop \.issue-clock \{[^}]*background-color: var\(--jypop-w-yellow\)/)
     expect(section).toMatch(

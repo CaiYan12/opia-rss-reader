@@ -1542,6 +1542,27 @@ test('千禧网页式：结构类 jyy2k 挂载', async ({ page }) => {
   await expect(root).toHaveClass(/jyy2k/)
 })
 
+test('千禧网页式暗侧：渐变与星纹在长文滚动时留在视口内', async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await loadApp(page, 'y2k', { settings: { themeMode: 'dark', juyaDarkStyleId: 'y2k', uiZoom: 1.2 } })
+  const feed = activeTab(page).locator('.juya-root')
+  await expect(feed).toHaveAttribute('data-juya-variant', 'y2k-dark')
+  const backdrop = await feed.evaluate((el) => getComputedStyle(el).backgroundImage)
+  expect(backdrop).toContain('linear-gradient')
+
+  await openFirstArticle(page)
+  const tab = activeTab(page)
+  const scene = tab.locator('[data-juya-variant="y2k-dark"] .juya-scene')
+  await expect(scene).toHaveCSS('background-image', backdrop)
+  const originalTop = await scene.evaluate((el) => el.getBoundingClientRect().top)
+  const scrollTop = await tab.locator('.view-scroll').evaluate((el) => {
+    el.scrollTop = 240
+    return el.scrollTop
+  })
+  expect(scrollTop).toBeGreaterThan(0)
+  await expect.poll(() => scene.evaluate((el) => el.getBoundingClientRect().top)).toBeCloseTo(originalTop, 0)
+})
+
 test('folio 签名件：栏目题文武线与条目朱菱分隔符', async ({ page }) => {
   await loadApp(page, 'default')
   await openFirstArticle(page)

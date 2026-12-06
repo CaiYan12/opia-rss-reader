@@ -1,0 +1,35 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="720" height="560" viewBox="0 0 720 560">
+  <defs>
+    <path id="star" d="M0 -7 1.7 -1.7 7 0 1.7 1.7 0 7 -1.7 1.7 -7 0 -1.7 -1.7Z"/>
+  </defs>
+  <g fill="#fff">
+    <g opacity=".36">
+      <use href="#star" x="62" y="77"/>
+      <use href="#star" x="349" y="132"/>
+      <use href="#star" x="583" y="224"/>
+      <use href="#star" x="186" y="323"/>
+      <use href="#star" x="444" y="474"/>
+      <use href="#star" x="665" y="442"/>
+    </g>
+    <g opacity=".32">
+      <use href="#star" transform="translate(231 47) scale(.75)"/>
+      <use href="#star" transform="translate(524 61) scale(.75)"/>
+      <use href="#star" transform="translate(143 172) scale(.75)"/>
+      <use href="#star" transform="translate(690 148) scale(.75)"/>
+      <use href="#star" transform="translate(289 244) scale(.75)"/>
+      <use href="#star" transform="translate(401 325) scale(.75)"/>
+      <use href="#star" transform="translate(42 390) scale(.75)"/>
+      <use href="#star" transform="translate(257 516) scale(.75)"/>
+    </g>
+    <g opacity=".27">
+      <use href="#star" transform="translate(97 247) scale(.55)"/>
+      <use href="#star" transform="translate(451 193) scale(.55)"/>
+      <use href="#star" transform="translate(606 327) scale(.55)"/>
+      <use href="#star" transform="translate(325 410) scale(.55)"/>
+      <use href="#star" transform="translate(498 374) scale(.55)"/>
+      <use href="#star" transform="translate(126 470) scale(.55)"/>
+      <use href="#star" transform="translate(567 515) scale(.55)"/>
+      <use href="#star" transform="translate(24 535) scale(.55)"/>
+    </g>
+  </g>
+</svg>

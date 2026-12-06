@@ -255,24 +255,19 @@ describe('y2k 视觉审计守卫（2026-10-11 建议①-⑦）', () => {
     expect(darkRule).toContain('#5c77a8')
   })
 
-  it('⑤ 星光瓷砖降噪：160px 双层错相平铺，透明度亮 0.4 / 暗 0.3', () => {
-    for (const [variant, opacity] of [
-      ['y2k-light', '0.4'],
-      ['y2k-dark', '0.3']
-    ] as const) {
-      const block = variantBlock(variant)
-      expect(block, `${variant} 应保留星光 SVG 材质`).toContain('data:image/svg+xml')
-      expect(
-        [...block.matchAll(/width='160' height='160'/g)].length,
-        `${variant} 星光砖应为 160px 且双层`
-      ).toBe(2)
-      expect(block, `${variant} 不应残留 56px 旧砖`).not.toContain("width='56'")
-      expect(
-        [...block.matchAll(new RegExp(`fill-opacity='${opacity}'`, 'g'))].length,
-        `${variant} 星光透明度应为 ${opacity}（双层各一）`
-      ).toBe(2)
-      expect(block, `${variant} 双层应错相平铺`).toContain('background-position:')
-    }
+  it('⑤ 亮暗两侧使用各自的四芒星纹理，暗侧阅读场景复用订阅页的向下渐变', () => {
+    const light = decl(variantBlock('y2k-light'), 'background-image')
+    expect(light).toContain("url('./y2k-stars-light.svg')")
+    expect(light).not.toContain('data:image/svg+xml')
+
+    const dark = variantBlock('y2k-dark')
+    const sky = decl(dark, '--y2k-night-sky')
+    expect(sky).toContain("url('./y2k-stars-dark.svg')")
+    expect(sky).toContain('linear-gradient(to bottom')
+    expect(dark).not.toContain('data:image/svg+xml')
+    expect(decl(dark, 'background')).toBe('var(--y2k-night-sky)')
+    const scene = css.match(/\[data-juya-variant='y2k-dark'\]\.jyy2k \.juya-scene \{[^}]*\}/)?.[0] ?? ''
+    expect(decl(scene, 'background')).toBe('var(--y2k-night-sky)')
   })
 
   it('⑥ y2k 暗地平网格抬入视口：bottom 136px，网格线透明度 0.28→0.35', () => {

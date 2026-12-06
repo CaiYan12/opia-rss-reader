@@ -1222,17 +1222,14 @@
 }
 
 /* ---- 千禧网页式（Y2K） ----
-   星光瓷砖降噪（2026-10-11 审计⑤）：56px 严格网格过响 → 160px 双层砖、砖内错位 +
-   background-position 错相平铺制造伪随机感，透明度减半（亮 0.8→0.4 / 暗 0.5→0.3）。
+   亮暗两侧以疏密、尺寸错开的四芒星装饰背景。
    中文字体栈落地（审计①）：原 Tahoma/Trebuchet 只盖拉丁，中文全落 Noto Sans SC 与默认界面字零差异；
    正文改宋体系、标题改黑体系、伪标题栏（等宽装饰件）改 Courier New（2001 年中文网页的默认质感）。 */
 [data-juya-variant='y2k-light'] {
   --jy-bg: #d6e4f8;
   background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cpath d='M44 36l2.2 5.8L52 48l-5.8 2.2L44 56l-2.2-5.8L36 48l5.8-2.2z' fill='%23ffffff' fill-opacity='0.4'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cpath d='M120 108l2.2 5.8L128 116l-5.8 2.2L120 124l-2.2-5.8L112 116l5.8-2.2z' fill='%23ffffff' fill-opacity='0.4'/%3E%3C/svg%3E"),
+    url('./y2k-stars-light.svg'),
     linear-gradient(180deg, #eef4fd 0%, #d4e2f6 40%, #c6d8f0 100%);
-  background-position: 0 0, 81px 47px, 0 0;
   --jy-card: #f4f8ff;
   --jy-border: #9db4d6;
   --jy-heading: #0e1e3c;
@@ -1250,12 +1247,11 @@
 
 [data-juya-variant='y2k-dark'] {
   --jy-bg: #080d1f;
-  background-image:
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cpath d='M44 36l2.2 5.8L52 48l-5.8 2.2L44 56l-2.2-5.8L36 48l5.8-2.2z' fill='%23b9d2ff' fill-opacity='0.3'/%3E%3C/svg%3E"),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cpath d='M116 100l2.2 5.8L124 108l-5.8 2.2L116 116l-2.2-5.8L108 108l5.8-2.2z' fill='%23b9d2ff' fill-opacity='0.3'/%3E%3C/svg%3E"),
-    linear-gradient(0deg, rgba(91, 157, 255, 0.1), transparent 40%),
-    linear-gradient(180deg, #0d1735 0%, #080d1f 55%, #101a3d 100%);
-  background-position: 0 0, 64px 97px, 0 0, 0 0;
+  --y2k-night-sky:
+    url('./y2k-stars-dark.svg') repeat,
+    linear-gradient(to bottom, #182b4e, #101d38 40%, var(--jy-bg) 78%) 0 0 / 100% 100vh no-repeat
+    var(--jy-bg);
+  background: var(--y2k-night-sky);
   --jy-card: #101a38;
   --jy-border: #3f5a94;
   --jy-heading: #d7e6ff;
@@ -3751,11 +3747,15 @@
   box-shadow: 0 0 18px 4px var(--jy-scene-horizon);
 }
 
-/* y2k 暗：星野（三层径向点阵，缓慢闪烁）+ 地平网格（静景）。
+/* y2k 暗：渐变和四芒星跟随阅读视口，微星闪烁与地平网格绘于其上。
    审计⑥：网格线透明度 0.28→0.35（抬入视口后同步补偿可视性） */
 [data-juya-variant='y2k-dark'] {
-  --jy-scene-star: #dfe9ff;
+  --jy-scene-star: #a2bcea;
   --jy-scene-grid-line: rgba(91, 157, 255, 0.35);
+}
+
+[data-juya-variant='y2k-dark'].jyy2k .juya-scene {
+  background: var(--y2k-night-sky);
 }
 
 .juya-scene-stars {

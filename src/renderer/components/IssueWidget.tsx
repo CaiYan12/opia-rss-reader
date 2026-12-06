@@ -9,6 +9,19 @@ import { IssueClock } from './IssueClock'
 const WIDTH = 224
 const INSET = 12
 const GUTTER = 16
+/** 波普式的额外汇量：整块标贴再往左让一格硬影的宽度（12px）。
+ *
+ *  **这块数字与 juya.css 耦合，改一处必须同步改另一处。**
+ *   `.issue-widget-pop .issue-widget-panel` 的两层 box-shadow 里，墨色硬影是
+ *  `12px 12px 0 0 var(--jypop-w-cast)`，故面板的绘制范围**向右伸 12px**（blur=0、
+ *  spread=0，右伸量就是 x 偏移 12）。`INSET = 12` 原本只是给柔和阴影留的呼吸位，
+ *  正好被这 12px 吃满：面板右缘 1268 + 12 = 1280，压住 1272–1280 这 8px 的滚动条
+ *  （宽度见 `src/renderer/styles/index.css` 的 `::-webkit-scrollbar { width: 8px }`），
+ *  且右半截被视口裁掉。让出 12px 后硬影最右落在 1268，比滚动条左缘 1272 还留 4px。
+ *
+ *  只影响波普式：y2k（3px 硬影）/ folio（左侧错位）/ 通用阅读（柔和阴影）仍用 INSET。
+ *  WIDTH 不在本项内改动 —— 浮窗宽度不变，只是整体左移。 */
+const POP_INSET = INSET + 12
 
 /** 走「外壳随内容收拢」的两个变体各需要哪些单开属性。
  *
@@ -60,7 +73,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 波普式的面板会随单开收拢（票 03），实测宽度因此必须与 y2k 同口径纳入判断；
       // 其余变体仍按共享常量判宽，保持原有行为。
       const panelWidth = y2k || pop ? surface.offsetWidth : WIDTH
-      const fits = room >= panelWidth + INSET + GUTTER
+      // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
+      // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
+      const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
       if (root.current?.contains(document.activeElement)) {
         if (!fits && !temporary) focusTarget.current = 'capsule'
         if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
@@ -129,7 +144,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     <div
       ref={root}
       className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}`}
-      style={{ right: INSET, width: WIDTH }}
+      style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
       data-issue-widget-variant={folio || y2k || pop ? variantId : undefined}

@@ -1514,10 +1514,13 @@ test('波普艺术式宽窗按实测面板宽度与正文留白常驻，缩放�
   await expect(panel).toBeVisible()
   await expect(root).toHaveAttribute('data-expanded', 'true')
 
-  // 窗口收窄到 1200：双开面板放不下 → 胶囊；常驻偏好没被改写
+  // 窗口收窄到 1200：双开面板放不下 → 胶囊；常驻偏好没被改写。
+  // 焦点在面板里时收窄，焦点随形态转到胶囊（不变量 3）。
+  await panel.getByRole('button', { name: '收起阅读小组件' }).focus()
   await page.setViewportSize({ width: 1200, height: 900 })
   await expect(capsule).toBeVisible()
   await expect(root).toHaveAttribute('data-expanded', 'false')
+  await expect(capsule).toBeFocused()
 
   // 同一窗口下只开时钟：实测面板窄得多，同样的留白就够常驻了
   await openSettings(page)
@@ -1538,10 +1541,13 @@ test('波普艺术式宽窗按实测面板宽度与正文留白常驻，缩放�
   await expect(capsule).toBeVisible()
   await expect(root).toHaveAttribute('data-expanded', 'false')
 
-  // 回到宽窗：常驻展开恢复
+  // 回到宽窗：常驻展开恢复。焦点在胶囊上时，变宽 + 偏好展开 → 焦点进面板的收起键（不变量 3）
+  await capsule.focus()
   await page.setViewportSize({ width: 1600, height: 900 })
   await expect(panel).toBeVisible()
   await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expect(panel.getByRole('button', { name: '收起阅读小组件' })).toBeFocused()
+  await expect(panel.getByRole('button', { name: '收起阅读小组件' })).toBeInViewport({ ratio: 1 })
 })
 
 test('波普艺术式窄窗临时展开后，换期、点击外部与 Esc 都收回到票根', async ({ page }) => {
@@ -1710,6 +1716,13 @@ test('波普艺术式在亮暗两侧都保留标贴与单开收拢，切到其�
   await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)
   const y2kPanel = reader.getByRole('group', { name: '阅读小组件', exact: true })
   expect(await y2kPanel.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('linear-gradient')
+  // 其余风格之一（90 年代报刊式）：同样没有 pop 的专属类与标贴硬影
+  await selectStyle('亮色风格', '90 年代报刊式')
+  await expect(reader.locator('[data-juya-variant="newsprint90s-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)
+  expect(await reader.getByRole('group', { name: '阅读小组件', exact: true })
+    .evaluate((el) => getComputedStyle(el).boxShadow)).not.toContain('6px 6px 0px 0px')
+
   await selectStyle('亮色风格', '关闭（使用通用样式）')
   await expect(reader.locator('.reader-body')).toBeVisible()
   await expect(reader.locator('.issue-widget-pop')).toHaveCount(0)

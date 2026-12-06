@@ -32,11 +32,12 @@ function LcdDigits({ value, size }: { value: string; size: 'main' | 'seconds' | 
   )
 }
 
-export function IssueClock({ active, compact, settings, y2k = false }: {
+export function IssueClock({ active, compact, settings, y2k = false, pop = false }: {
   active: boolean
   compact: boolean
   settings: ReadingWidgetSettings['clock']
   y2k?: boolean
+  pop?: boolean
 }): JSX.Element {
   const [now, setNow] = useState(() => new Date())
   const showSeconds = !compact && settings.showSeconds
@@ -112,10 +113,27 @@ export function IssueClock({ active, compact, settings, y2k = false }: {
   }
 
   return (
-    <div className="issue-clock space-y-1">
+    // 波普艺术式展开态补一个可访问分组，让读屏能把「时分 + 秒 + 时制 + 时区」当成一块
+    // 本地时钟读完（规格用户故事 27）。role/aria-label 只在 pop 时下发：千禧网页式分支
+    // 自带上面的分组，纸感精读式与通用阅读保持原可访问树，收起态（compact 提前返回）
+    // 也不受影响，避免与可见的时分重复朗读。
+    <div className="issue-clock space-y-1" role={pop ? 'group' : undefined} aria-label={pop ? '本地时钟' : undefined}>
       <time dateTime={now.toISOString()} className="issue-clock-time flex items-baseline gap-2 text-xl font-medium tabular-nums">
         <span className="issue-clock-digits">
-          <span className="issue-clock-hours">{text}</span>
+          {pop ? (
+            // 波普艺术式：时分拆成三段（时 / 冒号 / 分），冒号单独成段，好让 pop 用两枚方形
+            // 实块替换普通冒号字形（DESIGN.md「波普艺术式 · pop」的本地时钟一节）。
+            // **只在 pop 下拆**：冒号段带 aria-hidden，若对全部风格生效，可访问文本会从
+            // 「01:04」退化成「0104」（票 04 的 folio / 通用阅读快照即为此形态）。
+            <span className="issue-clock-hours">
+              <span className="issue-clock-hour-part">{String(parts[0]).padStart(2, '0')}</span>
+              <span className="issue-clock-separator" aria-hidden="true">:</span>
+              <span className="issue-clock-minute-part">{String(parts[1]).padStart(2, '0')}</span>
+            </span>
+          ) : (
+            // 纸感精读式与通用阅读：单段渲染，保持拆段之前的可访问文本「01:04」。
+            <span className="issue-clock-hours">{text}</span>
+          )}
           {seconds && <span className="issue-clock-seconds">:{seconds}</span>}
         </span>
         {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}

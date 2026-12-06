@@ -143,6 +143,181 @@
 
 验证 tsc 0 / vitest 314 / Playwright 86；窄窗 12px 列沟槽已修（`gap: 12px 0`），最终提交 `0e1c04a`。
 
+### 阅读小组件（2026-12-06，SPEC-2026-12-06-pop-reading-widgets，票 01–04）
+
+集成分支 `feat/pop-reading-widgets`，票 04 分支 `feat/pop-04-acceptance` @ `43bece9` → `505de3f`。
+只动小组件作用域（`juya.css` 的 `.issue-widget-pop` 段）、`IssueClock` / `IssueWidget` / `IssueCalendar`
+与 `reading-controls.spec.ts`；共享几何常量、其余七风格、通用阅读、IPC 契约均未动。
+
+**票 04 唯一的产品代码改动（`505de3f`）。** 波普艺术式展开态的时钟根节点此前不带
+`role="group"` / `aria-label="本地时钟"`，读屏只能逐段读时分、秒、时制与时区（规格用户故事 27）。
+修法是给 `IssueClock` 加可选 `pop?: boolean`，只在 `pop && !y2k && !compact` 的展开分支下发该
+语义，由 `IssueWidget` 已有的 `pop` 判定传入。**不自行从 store 反推变体**：`parseJuyaIssue`
+失败时 `variantId` 为 undefined、小组件按通用外观渲染，而 store 仍会解析出 pop，那会给通用外观
+凭空加语义。千禧网页式的独立分支本就带同名分组，纸感精读式与通用阅读保持原可访问树，收起态
+（`compact` 提前返回）不受影响。
+
+**可访问树改动前后对照（Playwright `ariaSnapshot`，六份）。**
+
+| 侧 | 展开态 | 收起态 |
+|---|---|---|
+| pop | 新增 `group "本地时钟"` 包住 `time` 与 `paragraph` | 逐字不变 |
+| folio | 逐字不变 | 逐字不变 |
+| 通用阅读 | 逐字不变 | 逐字不变 |
+
+```
+pop 展开  - time: 01 04 :05 PM              pop 展开  - group "本地时钟":
+          - paragraph: Asia/Shanghai · UTC+8         - time: 01 04 :05 PM
+                                                     - paragraph: Asia/Shanghai · UTC+8
+```
+
+**验收证据（本机 `out/pop-reading-widgets/ticket04/`，gitignored）。**
+
+- **整页与局部。** 隐藏 Electron（真实 main/preload/IPC、独立 userData/sessionData/crashDumps、
+  窗口 `isVisible=false`/`isFocused=false` 回读断言），10 个样本：亮/暗 × 双开/单开时钟/单开日历/
+  收起，加窄窗 720×560 与暗侧 120% 缩放。双开面板 224×341.07 CSS px 占视口 6.19%，正文列宽
+  760 CSS px 占 47.5%，面板与正文列不重叠（余量 424 CSS px）。实际字形由 CDP
+  `CSS.getPlatformFontsForNode` 读得 Impact（不是正文的 Segoe UI）。
+- **实物并排。** 八份印刷实物逐项复看，量化口径在 `physical/`、`dots/`。
+  套版错位 6/12 CSS px = 1.59/3.18 mm，落在 DESIGN.md 写的「一至三毫米」区间，读作故意错版。
+  齿孔 15 个、间距 14.29 CSS px、缺口宽 7.43 / 深 4.0；内容最后一行到带顶净空 **29.07 CSS px**、
+  焦点环外缘到带顶 **124.17 CSS px**，都不侵入。
+- **短录屏。** 亮/暗/减少动效各一段（7.40 / 7.80 / 7.50 s），帧间隔取自采集时刻真实时间差。
+  悬停 `matrix(1,0,0,1,1,1)` + 硬影 1px；按压 `matrix(1,0,0,1,2,2)` + 硬影 0；释放后
+  `aria-pressed` 落到 12 月 4 日且标题变为 `AI 早报 2026-12-04`；键盘焦点 `:focus-visible` 命中、
+  外扩 6.86 CSS px。减少动效下过渡为 0s，但按压终态位移仍在。
+- **回归边界。** 17 条定向复核逐条实跑，17/17 exit 0（窄窗 / 内容缩放 / 六周月份 / 四种日期状态 /
+  风格切换 / 共享路径）。
+- **全量验证。** `npm run verify` **exit 0**：tsc 0；Vitest **25 文件 664 项**；Playwright **321 项**；
+  nocturne 对比度 text 70 + ui 14 全 PASS；10 张归档逐字节一致。
+
+**本轮发现的缺陷（未修，均在 `juya.css`，不在票 04 白名单）。**
+
+1. **票根头网点从标题文字里穿出。** `.issue-widget-controls` 同时铺网点背景与「阅读小组件」标题，
+   实测网点周期 **8.99 CSS px < 字符框高 13.71 CSS px**（比值 0.656），亮侧 20 个网点中心落在字符
+   框内、12 个被笔画三面以上夹住；暗侧 5 / 3。DESIGN.md 那条规则的自述依据（「网点周期大于小号
+   中文字身」）在产品里不成立。静态守卫 ③ 只校验「铺网点的选择器是 `.issue-widget-controls`」，
+   把它当无文字面放行，覆盖不到这条。
+2. **暗侧票根头网点对比 1.06:1**（亮侧 2.89:1），低于非文本 3:1，网点在票根头上等于失活；
+   标题本身达标（暗 13.27 / 亮 18.04）。
+3. **收口带齿孔开口方向与注释相反。** 注释写「挖在收口带的下缘（向外开口）」，实际
+   `radial-gradient(circle 4px at 50% 0, …)` 让缺口落在带的**上缘**、向上切进面板下方 4 CSS px。
+   SPEC 的两条硬约束（只在底边收口带上、不侵入内容与焦点环）都成立，视觉也可接受，属注释缺陷。
+4. **实物图缺一张。** 票据要求八份并排，`out/pop-reading-widgets/refs/` 实际 8 个文件里没有
+   `poster-1967-untouchable.jpg`；且该目录无来源 / 许可记录。
+
+**边界。** 隐藏窗口的 DOM 焦点不等于 OS 前台焦点；本轮未显示或聚焦窗口。截图与录屏是证据，
+不写成断言。暗侧票根头网点失活是已知取舍的副作用，未改。
+
+#### 网点与文字分层（2026-12-06，票 05）
+
+票分支 `feat/pop-05-dots-layering`，父 `8db48c7`；产品改动 `1be619e`。
+只动 `juya.css` 的 `.issue-widget-pop` 段、`juyaCssGuard.test.ts`、`reading-controls.spec.ts`，
+以及本轮的两份文档（`DESIGN.md` 一句、本记录）。
+
+**缺陷（票 04 实测，本轮修）**
+
+1. **网点穿字。** `.issue-widget-controls` 同时是网点载体与「阅读小组件」标题的容器，
+   `background-size: 9px 9px`，网点周期 **8.99 CSS px < 字符框高 13.71 CSS px**（比值 0.656）。
+   亮侧 20 个网点中心落进字符框、12 个被笔画三面以上夹住；暗侧 5 / 3。
+2. **暗侧网点失活。** `--jypop-w-dot` 两侧同为 `rgba(255,255,255,0.32)`，而暗侧带底是荧光黄
+   `#ffe957`（暗侧 `--jypop-w-ink` 就是荧光黄），白点压黄底 **1.06:1**，等于隐形。
+3. **两处注释错。** 票根头注释写「纯装饰，无文字」而它承载标题；齿孔注释写「挖在下缘、
+   向外开口」而 `circle 4px at 50% 0` 让缺口落在上缘。
+
+**修复方向：分层（A），不选局部垫底（B）。** B 也能挡住穿字，但「网点与文字同元素」这个
+形态静态守卫看不见——守卫只读文本，读不到层叠结果；A 让「铺点的选择器」与「承载文字的选择器」
+成为两个实体，守卫才能断言。同时 A 保住「黑带印白点」的识别：网点仍铺满整条票根头，只是被
+文字的同色实底挖空（印刷 knockout 语汇，未引入新色相）。
+
+**做法**
+
+- 网点迁到 `.issue-widget-controls::before`：`content: ''`、`inset: 0`、`pointer-events: none`、
+  `z-index: 0`，`radial-gradient(...) 1.4px / 9px 9px` 原样保留。
+- 标题与收起键：`position: relative; z-index: 1`，`background(-color): var(--jypop-w-ink)`
+  （与带底同源），`box-shadow: 0 0 0 3px / 2px var(--jypop-w-ink)` 补衬边——0 模糊外扩只扩
+  涂色面积，不改布局、不改字位。
+- 网点色双门槛：暗侧 `rgba(20,20,20,0.55)` → 合成 `rgb(126,116,50)` 对荧光黄 **3.85:1**；
+  亮侧 `rgba(255,255,255,0.36)` → 合成 `rgb(105,105,105)` 对近黑 **3.36:1**。
+  亮侧同时从 0.32 提到 0.36：原值只有 2.89:1，也在非文本 3:1 之下（票 04 已记录）。
+  暗侧止于 0.55 是有意的上限——0.65 会到 5.27:1，逼近标题黑字（14.95:1）那一层，
+  点阵会与字形抢层级。
+- 注释更正：票根头改述为「网点在 ::before 装饰层、文字用同色实底挖空」；齿孔改为
+  「上缘、圆心在瓦片 y=0、向上切进面板下方 4px、下缘是直面」，并注明票 04 曾误写下缘。
+
+**守卫（`③ 网点只落在无文字装饰层`）**
+
+旧判据只看「铺点的选择器是不是 `.issue-widget-controls`」，把有文字的票根头当无文字面放行，
+正好漏掉这个缺陷。新判据校验不变量本身：
+
+- 铺点的选择器必须是 `::before` / `::after`，`content: ''`，`pointer-events: none`，`z-index: 0`；
+- 票根头本体不得再铺 `background-image`（这正是缺陷 1 的形态）；
+- 标题与收起键必须带 `var(--jypop-w-ink)` 实底、`position: relative`、`z-index > 0`。
+
+**红→绿（实跑）**
+
+注入回原缺陷（把 `background-image` + `background-size` 加回 `.issue-widget-controls`）：
+
+```
+× ③ 网点只落在无文字装饰层：铺点的选择器不得与可见文字同层 19ms
+AssertionError: 铺网点的选择器必须是不含文字的伪元素装饰层，实际：.issue-widget-pop .issue-widget-controls
+ ❯ tests/unit/juyaCssGuard.test.ts:7080:9
+ Tests  1 failed | 285 skipped (286)      ← exit 1
+```
+
+恢复后 `Tests 1 passed | 285 skipped (286)` ← exit 0；整文件 `286 passed`。
+日志：`out/pop-reading-widgets/ticket05/05-guard-red.log` / `05-guard-green.log`。
+
+**视觉复核（隐藏 Electron，1.75 DPR，口径：`::before` 开/关 A/B 差分）**
+
+为什么改口径：亮侧白字的抗锯齿会路过网点合成灰 `rgb(105,105,105)`，暗侧黑字会路过
+`rgb(126,116,50)`，票 04 的按色分类器因此会把字形边缘误判成网点。本轮改抓「同一页面、仅关掉
+`::before` 网点层的对照」，**网点像素 := on 与 off 逐像素不同**，连通成团取质心。
+
+| 侧 | 网点中心总数 | 字符框内 | 收起键内 | 无文字面 | 字符框内差异像素 |
+|---|---|---|---|---|---|
+| 亮 | 51 | **0** | **0** | 51 | **0** |
+| 暗 | 51 | **0** | **0** | 51 | **0** |
+
+边界变体（120% 缩放 / 窄窗 720×560 / 减少动效，各亮暗两侧，四例）同口径复跑：
+**中心数 51、字符框内 0、按钮内 0、无文字面 51、框内差异像素 0**，四例全同。
+
+**knockout 的直接证据（品红探针）。** 只把 `::before` 的网点临时改成不透明 `#ff00ff`
+（注入到页面，不改产品 CSS）再抓同一区域：五个字符框内 normal↔magenta **逐字节差异 0 px**，
+而带内出现 722 个品红像素、**全部在字符框外**。说明文字区确实被实底完全盖住，网点只在无字面绘制。
+
+**文字可读性是否被 knockout 拖累 —— 没有。**
+
+| 侧 | 字形墨像素在文字区内被网点改写 | 标题对垫底对比 | 最近网点中心距字框 | 衬边 3px 的余量 |
+|---|---|---|---|---|
+| 亮 | 0 / 686（0.0%） | `#fffdf0` 对 `#141414` = **18.04:1** | 3.07 CSS px | +0.07 |
+| 暗 | 0 / 565（0.0%） | `#1f1f28` 对 `#ffe957` = **13.27:1** | 3.05 CSS px | +0.05 |
+
+标题 12× 特写在「有网点 / 无网点」两张图上 **MD5 相同**（两侧），即字形一个像素都没被改。
+衬边代价是 51 个点里有 **10 个被切掉一角**（完整点均 33.6/35.0 物理 px，切过点均 15.5/17.4），
+占 19.6%。这是 knockout 的正常形态（网点在字边被切），在 8× 图上看读作「字把点挖开」，
+不读作碎渣；余量只有 0.05–0.07 px 说明衬边刚好压住点在字框外的第一圈，再窄就会露出点边。
+
+**验证（本机）**
+
+- `npm run build:dir` **exit 0**
+- `npx vitest run tests/unit/juyaCssGuard.test.ts` **exit 0**（286 passed）
+- `npx playwright test tests/e2e/reading-controls.spec.ts --workers=1 -g "波普"` **exit 0**（12 passed）
+- `npx playwright test tests/e2e/reading-controls.spec.ts --workers=1` **exit 0**（33 passed）
+- `npm run typecheck` **exit 0**
+
+两条 e2e 断言同步改了语义（1032 / 1483 行）：从「票根头本体 `backgroundImage` 含
+`radial-gradient`」改为「`::before` 含、本体为 `none`」，仍是「票根头有网点」。
+
+**设计标准更正。** `DESIGN.md`「实物对照」段那句「实测该尺度下网点周期大于小号中文字身」
+是用阅读页底纹的数据外推的，在小组件尺度不成立（实测 9 px vs 13.71 px）。本轮改为
+「阅读页底纹的网点周期大于小号中文字身，但小组件票根头若铺点则周期小于字符框，故小组件把
+网点限制在无文字面」。只改这一句，其余未动。
+
+**边界。** 隐藏窗口的 DOM 焦点不等于 OS 前台焦点；本轮未显示或聚焦窗口。截图、差分与对比度
+是证据，不写成断言。证据根 `out/pop-reading-widgets/ticket05/`（gitignored）。
+
+
 ## newsprint90s（90 年代报刊式）
 
 2026-10-21 ~ 22 完成（体检 → grilling → SPEC #25 → 票据 #26–#31 → 收口 #32）。集成分支 `feat/newsprint90s-round3`；本轮未 push。

@@ -9,7 +9,31 @@ import { IssueClock } from './IssueClock'
 const WIDTH = 224
 const INSET = 12
 const GUTTER = 16
+/** 波普式的额外汇量：整块标贴再往左让一格硬影的宽度再加 2px 净空（12 + 10 = 22）。
+ *
+ *  **这块数字与 juya.css 耦合，改一处必须同步改另一处。**
+ *   `.issue-widget-pop .issue-widget-panel` 的两层 box-shadow 里，墨色硬影是
+ *  `12px 12px 0 0 var(--jypop-w-cast)`，故面板的绘制范围**向右伸 12px**（blur=0、
+ *  spread=0，右伸量就是 x 偏移 12）。`INSET = 12` 原本只是给柔和阴影留的呼吸位，
+ *  正好被这 12px 吃满：面板右缘 1268 + 12 = 1280，压住 1272–1280 这 8px 的滚动条
+ *  （宽度见 `src/renderer/styles/index.css` 的 `::-webkit-scrollbar { width: 8px }`），
+ *  且右半截被视口裁掉。让出 10px 后硬影最右落在 1270，比滚动条左缘 1272 还留 2px。
+ *
+ *  为什么是 10 而不是 12 或 8：让开量 k 的可行区间只有 `8 < k < 12`。k ≤ 8 时硬影压住
+ *  这 8px 滚动条（k = 8 净空正好 0，贴着走）；k ≥ 12 时判定阈值升到 `224 + 24 + 16 = 264`，
+ *  而 1280 视口下 `room` 实测 263.99994（正文列右缘落在子像素上），差 0.00006px 就退回
+ *  票根胶囊 —— 1280 是最常见的窗口宽度，这个退化不能接受。把「净空至少 2px」定成验收线
+ *  后，10 是同时满足「1280 常驻」（阈值 262，余量约 2px）与「净空 ≥ 2px」（硬影最右 1270
+ *  对滚动条左缘 1272）的最小取值。
+ *
+ *  只影响波普式：y2k（3px 硬影）/ folio（左侧错位）/ 通用阅读（柔和阴影）仍用 INSET。
+ *  WIDTH 不在本项内改动 —— 浮窗宽度不变，只是整体左移。 */
+const POP_INSET = INSET + 10
 
+/** 走「外壳随内容收拢」的两个变体各需要哪些单开属性。
+ *
+ *  千禧网页式只有单开时钟的收拢规则（`[data-clock-only]`），波普式两种单开都收拢
+ *  （票 03）。属性按变体分别赋值，避免某个风格拿到本不属于它的形态标识。 */
 export function IssueWidget({ article, widgets, scroller, active, zoom, variantId, onOpen }: {
   article: Article
   widgets: ReadingWidgetSettings
@@ -34,7 +58,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const expanded = wide ? preferred : temporary
   const folio = variantId === 'folio-light' || variantId === 'folio-dark'
   const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
-  let capsuleTitle = (folio || y2k) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
+  const pop = variantId === 'pop-light' || variantId === 'pop-dark'
+  // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
+  const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
+  const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
+  let capsuleTitle = (folio || y2k || pop) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
   if (y2k && widgets.clock.enabled) {
     capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
   }
@@ -49,8 +77,12 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       if (!column.isConnected) return
       const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
       // The collapsed panel still has a layout box. Its transition scales only the painted box.
-      const panelWidth = y2k ? surface.offsetWidth : WIDTH
-      const fits = room >= panelWidth + INSET + GUTTER
+      // 波普式的面板会随单开收拢（票 03），实测宽度因此必须与 y2k 同口径纳入判断；
+      // 其余变体仍按共享常量判宽，保持原有行为。
+      const panelWidth = y2k || pop ? surface.offsetWidth : WIDTH
+      // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
+      // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
+      const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
       if (root.current?.contains(document.activeElement)) {
         if (!fits && !temporary) focusTarget.current = 'capsule'
         if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
@@ -63,19 +95,22 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     const resize = new ResizeObserver(measure)
     resize.observe(view)
     resize.observe(column)
-    if (y2k) resize.observe(surface, { box: 'border-box' })
+    if (y2k || pop) resize.observe(surface, { box: 'border-box' })
     return () => resize.disconnect()
-  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, zoom])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, zoom])
 
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return
     const target = expanded ? collapse : capsule
-    if ((expanded ? 'panel' : 'capsule') === focusTarget.current) {
-      if (y2k && expanded && panel.current) panel.current.scrollTop = 0
+    const expected = expanded ? 'panel' : 'capsule'
+    if (expected === focusTarget.current) {
+      // 展开后回到面板顶部：波普式的单开收拢会改变面板高度，收起时的滚动位置在
+      // 再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
+      if (expanded && (y2k || pop) && panel.current) panel.current.scrollTop = 0
       target.current?.focus({ preventScroll: true })
       focusTarget.current = null
     }
-  }, [active, expanded, y2k])
+  }, [active, expanded, y2k, pop])
 
   useEffect(() => {
     if (!active || wide || !expanded) return
@@ -115,12 +150,13 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   return (
     <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}`}
-      style={{ right: INSET, width: WIDTH }}
+      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}`}
+      style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
-      data-issue-widget-variant={folio || y2k ? variantId : undefined}
-      data-clock-only={y2k && widgets.clock.enabled && !widgets.calendar.enabled ? true : undefined}
+      data-issue-widget-variant={folio || y2k || pop ? variantId : undefined}
+      data-clock-only={(y2k || pop) && clockOnly ? true : undefined}
+      data-calendar-only={pop && calendarOnly ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           focusTarget.current = null
@@ -158,11 +194,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </button>
         </div>
         {widgets.clock.enabled && (
-          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} />
+          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} />
         )}
         {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
         {widgets.calendar.enabled && (
-          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k}
+          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop}
             onOpen={(next) => {
               if (onOpen(next) && !wide) setExpanded(false)
             }} />
@@ -191,7 +227,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
               <ChevronDown size={16} aria-hidden="true" />
             </>
-          ) : y2k ? (
+          ) : y2k || pop ? (
+            // 波普式的票根在只开日历时换成日历符号（DESIGN.md「波普艺术式 · pop」的
+            // 「收起与单开」）；千禧网页式本就是这个行为，两者共用同一条分支。
             !widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />
           ) : <Ellipsis size={16} aria-hidden="true" />}
         </button>

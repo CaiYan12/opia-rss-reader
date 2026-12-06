@@ -2453,11 +2453,18 @@
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #9a9aa4;
   --jypop-w-cast: #4a2d7a;
-  /* 票根头网点：暗侧带底是荧光黄（--jypop-w-ink = #ffe957），白点压黄底只有 1.06:1，
-     等于隐形（票 04 实测）。改为近黑半透明点：alpha 0.55 合成 rgb(126,116,50) = 3.85:1，
-     过非文本 3:1 门槛；再深会逼近标题黑字的亮度带（#141414 对带底 14.95:1），
-     点阵会与字形抢同一层，故止于 0.55。 */
-  --jypop-w-dot: rgba(20, 20, 20, 0.55);
+  /* 票根头带底：暗侧的 `--jypop-w-ink` 是荧光黄（描边色），带底直接继承它会得到「黄带黑点」，
+     与 DESIGN.md 第 39 行的「黑带白点」相反。故暗侧单独给出一个蓝紫系近黑
+     #08080f（rgb(8, 8, 15)，CIELAB L* 2.35）：对日历区纸面 `--jypop-w-paper` #1f1f28
+     （L* 12.12）实算 1.22:1、明度差 9.77，票根头读作压在深面板上的一条黑带，不会与日历区
+     糊在一起；对既有近黑 #141414（L* 6.32）还深 3.97，不是把该值原样搬进来。
+     亮侧的带底就是它自己的 `--jypop-w-ink`（#141414），故亮侧不另设 token。 */
+  --jypop-w-band: #08080f;
+  /* 票根头网点：白点半透明，与亮侧同族（两侧同为 alpha 0.36；白 #ffffff source-over 叠在
+     `--jypop-w-band` 上合成 rgb(97, 97, 101)，对带底 #08080f 实算 3.24:1，过非文本 3:1 门槛。
+     带底不能再调深：白点合成色会随之贴近带底，对比度反而下降——同样 0.36 的白点压 #141414
+     是 3.36:1，压本轮的 #08080f 是 3.24:1，这条就是取更深带底的代价。 */
+  --jypop-w-dot: rgba(255, 255, 255, 0.36);
   --jypop-w-text: #f2f2ea;
   --jypop-w-key-line: #6a6a78;
   --jypop-w-clock-ink: #141414;
@@ -2552,6 +2559,34 @@
   background: var(--jypop-w-ink);
   box-shadow: 0 0 0 2px var(--jypop-w-ink);
   color: inherit;
+}
+
+/* 暗侧票根头：带底改用近黑，与亮侧统一成「黑带白点」——DESIGN.md「波普艺术式 · pop」的语汇。
+   暗侧的 `--jypop-w-ink` 是荧光黄（描边色），带底直接继承它就是「黄带黑点」，与设计标准相反。
+   带底取 --jypop-w-band（#08080f，取色来源与对比度见暗侧 token 块）。
+   选择器用 `.issue-widget-pop[data-issue-widget-variant='pop-dark']` 复合形态：小组件渲染在
+   .juya-root 之外，读不到 [data-juya-variant]，只能认自己根节点上的变体标识。 */
+.issue-widget-pop[data-issue-widget-variant='pop-dark'] .issue-widget-controls {
+  background-color: var(--jypop-w-band);
+  /* 带上的字色：沿用亮侧带上的那一个值 #fffdf0（亮侧 #141414 带底上是 18.04:1），
+     对 #08080f 实算 19.54:1。不能留共用的 `var(--jypop-w-paper)`——暗侧纸面是 #1f1f28，
+     压在 #08080f 带上只有 1.22:1，等于看不见。 */
+  color: #fffdf0;
+}
+
+/* 标题与收起键的 knockout 实底同样落到带底色上。票 05 给它们加的 `var(--jypop-w-ink)`
+   实底在暗侧会变成两块荧光黄压在近黑带上：既盖掉那一片网点，又把「黑带白点」破成黄块，
+   与亮侧语汇不统一。垫底色必须与带底同源（和亮侧同一条纪律），否则网点从字边露出来。
+   收起键的边框与字形走 `color: inherit`，由上面那条规则统一成带上的字色。 */
+.issue-widget-pop[data-issue-widget-variant='pop-dark'] .issue-widget-controls > span {
+  background-color: var(--jypop-w-band);
+  box-shadow: 0 0 0 3px var(--jypop-w-band);
+  color: #fffdf0;
+}
+
+.issue-widget-pop[data-issue-widget-variant='pop-dark'] .issue-widget-controls button {
+  background: var(--jypop-w-band);
+  box-shadow: 0 0 0 2px var(--jypop-w-band);
 }
 
 /* 日历区：奶油白/深底平涂（文字区绝不铺网点），左右内衬与七列网格对齐。

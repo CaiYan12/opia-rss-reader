@@ -115,7 +115,14 @@ export function IssueClock({ active, compact, settings, y2k = false }: {
     <div className="issue-clock space-y-1">
       <time dateTime={now.toISOString()} className="issue-clock-time flex items-baseline gap-2 text-xl font-medium tabular-nums">
         <span className="issue-clock-digits">
-          <span className="issue-clock-hours">{text}</span>
+          {/* 时分拆成三段：时、冒号、分。冒号单独成段，使波普艺术式能用两枚方形实块替换
+              普通冒号字形（DESIGN.md「波普艺术式 · pop」的本地时钟一节）。其余风格把三段
+              连排，外观与拆段前一致——`.issue-clock-hours` 仍包住整段，既有风格的钩子不变。 */}
+          <span className="issue-clock-hours">
+            <span className="issue-clock-hour-part">{String(parts[0]).padStart(2, '0')}</span>
+            <span className="issue-clock-separator" aria-hidden="true">:</span>
+            <span className="issue-clock-minute-part">{String(parts[1]).padStart(2, '0')}</span>
+          </span>
           {seconds && <span className="issue-clock-seconds">:{seconds}</span>}
         </span>
         {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}

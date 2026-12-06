@@ -7033,3 +7033,103 @@ describe('nocturne-light 破晓守卫（2026-10-31，设计稿 nocturne-light.md
     expect(unannotated, '亮侧新增色必须带取色来源与对比度（设计稿 §3.2）').toEqual([])
   })
 })
+
+describe('pop 阅读小组件守卫（2026-12-06，SPEC-2026-12-06-pop-reading-widgets / 票 01）', () => {
+  /** 波普小组件段：从段头注释到订阅页头版段起点之前。 */
+  const widgetSection = (): string => {
+    const from = css.indexOf('阅读小组件（波普艺术式，2026-12-06')
+    const to = css.indexOf('.jypop .jypop-feed-masthead {')
+    expect(from, '波普小组件段起点应存在').toBeGreaterThan(0)
+    expect(to, '订阅页头版段起点应存在').toBeGreaterThan(from)
+    return css.slice(from, to)
+  }
+
+  it('① 规则只落在波普小组件段内，且该段排在订阅页头版段之前（不被头版守卫扫到）', () => {
+    const section = widgetSection()
+    expect(section).toContain('.issue-widget-pop')
+    // 段内不得出现订阅页头版选择器（否则 feedSection 的 indexOf 会提前命中）
+    expect(section, '小组件段内不得出现订阅页头版选择器的完整字面').not.toContain('.jypop .jypop-feed-masthead {')
+  })
+
+  it('② 错位色版与硬影并存：两层实色 box-shadow，不靠几何区分', () => {
+    const panel = css.match(/(?:^|\n)\.issue-widget-pop \.issue-widget-panel \{[^}]*\}/)?.[0] ?? ''
+    expect(panel, '标贴面板规则应存在').not.toBe('')
+    expect(panel, '错位底版 6px').toContain('6px 6px 0 0 var(--jypop-w-magenta)')
+    expect(panel, '硬影 12px').toContain('12px 12px 0 0 var(--jypop-w-cast)')
+    expect(panel, '零圆角').toContain('border-radius: 0')
+  })
+
+  it('③ 网点只落在无文字装饰面：文字区（时钟块与日历区）为纯色垫底', () => {
+    const section = widgetSection()
+    // 铺网点的规则只允许票根头与控制按钮
+    const dotted = extractBlocks(section, /(?:^|\n)\s*[^\n{]*\{/).filter((b) =>
+      /background-image:\s*radial-gradient/.test(b)
+    )
+    for (const block of dotted) {
+      const head = block.slice(0, block.indexOf('{'))
+      expect(
+        head.includes('.issue-widget-controls'),
+        `铺网点的规则必须是票根头，实际：${head.trim()}`
+      ).toBe(true)
+    }
+    // 时钟块与日历区必须是纯色底
+    expect(section).toMatch(/\.issue-widget-pop \.issue-clock \{[^}]*background-color: var\(--jypop-w-yellow\)/)
+    expect(section).toMatch(
+      /\.issue-widget-pop \.issue-widget-panel > \.issue-calendar \{[^}]*background-color: var\(--jypop-w-paper\)/
+    )
+  })
+
+  it('④ 撕口只在底缘收口带，且收口带为指针穿透的装饰层', () => {
+    const band = css.match(/(?:^|\n)\.issue-widget-pop \.issue-widget-panel::after \{[^}]*\}/)?.[0] ?? ''
+    expect(band, '收口带规则应存在').not.toBe('')
+    expect(band, '收口带在底缘').toContain('inset-block-end: 0')
+    expect(band, '收口带品红').toContain('background-color: var(--jypop-w-magenta)')
+    expect(band, '撕口用 mask 挖在收口带上').toContain('mask-image: radial-gradient')
+    expect(band, '装饰层不进指针路径').toContain('pointer-events: none')
+  })
+
+  it('⑤ 悬停只改 transform 与 box-shadow，且全部落在 no-preference 内', () => {
+    const section = widgetSection()
+    const noPref = extractBlocks(section, /@media \(prefers-reduced-motion: no-preference\) \{/)
+    expect(noPref.length, 'no-preference 块应存在').toBeGreaterThan(0)
+    const noPrefAll = noPref.join('\n')
+    expect(noPrefAll, '票根胶囊悬停应在媒体块内').toContain('.issue-widget-pop .issue-widget-capsule:enabled:hover')
+    // 媒体块外不得出现 hover 变体
+    let outside = section
+    for (const block of noPref) outside = outside.split(block).join('')
+    expect(outside.includes(':hover'), '媒体块外不得出现 hover 规则').toBe(false)
+    // 悬停只用 transform / box-shadow / transition
+    const hoverRules = extractBlocks(noPrefAll, /[^\n{]*:hover[^\n{]*\{/)
+    for (const rule of hoverRules) {
+      const props = [...rule.matchAll(/(?:^|[;{\s])([a-z-]+)\s*:/g)].map((m) => m[1])
+      for (const prop of props) {
+        expect(
+          ['transform', 'box-shadow', 'transition', 'background-color', 'color'].includes(prop),
+          `悬停规则不得改布局属性，发现：${prop}`
+        ).toBe(true)
+      }
+    }
+  })
+
+  it('⑥ 时钟块墨色与描边色分离：暗侧描边为荧光黄时不把字也染成荧光黄', () => {
+    // 小组件的变体 token 挂在根节点的 data-issue-widget-variant 上（渲染在正文根之外，
+    // 读不到 data-juya-variant），故不能用 variantBlock()。
+    const darkTokens =
+      css.match(/\.issue-widget-pop\[data-issue-widget-variant='pop-dark'\] \{[^}]*\}/)?.[0] ?? ''
+    expect(darkTokens, '暗侧 token 块应存在').not.toBe('')
+    expect(darkTokens, '暗侧描边为荧光黄').toContain('--jypop-w-ink: #ffe957')
+    expect(darkTokens, '暗侧时钟块墨色为近黑').toContain('--jypop-w-clock-ink: #141414')
+    const lightTokens =
+      css.match(/\.issue-widget-pop\[data-issue-widget-variant='pop-light'\] \{[^}]*\}/)?.[0] ?? ''
+    expect(lightTokens, '亮侧时钟块墨色为近黑').toContain('--jypop-w-clock-ink: #141414')
+    const section = widgetSection()
+    // 时钟块内的文字规则只能取 clock-ink，不能取 ink
+    const clockRules = extractBlocks(section, /(?:^|\n)\.issue-widget-pop \.issue-clock[^\n{]*\{/)
+    for (const rule of clockRules) {
+      expect(
+        /color:\s*var\(--jypop-w-ink\)/.test(rule),
+        '时钟块内不得用 --jypop-w-ink 作字色（暗侧它是荧光黄）'
+      ).toBe(false)
+    }
+  })
+})

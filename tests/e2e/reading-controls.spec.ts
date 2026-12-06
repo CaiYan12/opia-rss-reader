@@ -1,7 +1,31 @@
-import { expect, test } from '@playwright/test'
+import { expect, test, type Locator } from '@playwright/test'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
+
+/** 读取 transform 的平移量（`matrix(a, b, c, d, tx, ty)` 的 tx/ty；`none` 视作 0）。
+ *
+ *  为什么拆开读而不再整串比对：过渡结束的边界上 `getComputedStyle` 会采样到矩阵的
+ *  亚像素值（实测 80 次里 5–8 次读到 `0.999998` 这类已到位却非整数的终值），整串相等
+ *  会把「已经到了」判成失败。这里只取平移量，判定交给 `expect.poll` + 两位小数取整：
+ *  容差 ±0.005px，比 1px 的位移语义小两个数量级，既等得到终态落定，也不会放过错位。 */
+const readTranslation = (locator: Locator): Promise<{ x: number; y: number }> =>
+  locator.evaluate((el) => {
+    const transform = getComputedStyle(el).transform
+    if (transform === 'none') return { x: 0, y: 0 }
+    const parts = transform.slice(transform.indexOf('(') + 1, -1).split(',').map(Number)
+    return { x: parts[4] ?? 0, y: parts[5] ?? 0 }
+  })
+
+/** 断言元素稳定停在给定位移上（悬停向影子压 1px、按压再沉 2px）。 */
+const expectTranslation = async (locator: Locator, x: number, y: number): Promise<void> => {
+  await expect
+    .poll(async () => {
+      const translation = await readTranslation(locator)
+      return `${translation.x.toFixed(2)},${translation.y.toFixed(2)}`
+    })
+    .toBe(`${x.toFixed(2)},${y.toFixed(2)}`)
+}
 
 test.describe('Y2K 仅时钟', () => {
   test.use({ timezoneId: 'Asia/Kolkata' })
@@ -1311,14 +1335,16 @@ for (const themeMode of ['light', 'dark'] as const) {
     expect(rest.transform).toBe('none')
     expect(rest.shadow).toBe('rgb(20, 20, 20) 2px 2px 0px 0px')
     // 悬停：影从 2px 收到 1px，键向影子方向压 1px。过渡 100ms，故等到终态再读。
+    // 影与位移同属一条过渡；影的轮询到位不等于位移的采样点也在终态（边界上实测读到过
+    // 0.999998 这类亚像素值），所以位移单独走一次轮询 + 容差。
     await earlier.hover()
     await expect.poll(async () => (await readKey()).shadow).toBe('rgb(20, 20, 20) 1px 1px 0px 0px')
-    expect((await readKey()).transform).toBe('matrix(1, 0, 0, 1, 1, 1)')
+    await expectTranslation(earlier, 1, 1)
     // 按压：影收尽、整体再沉 2px
     await page.mouse.down()
     expect(await earlier.evaluate((el) => el.matches(':active'))).toBe(true)
     await expect.poll(async () => (await readKey()).shadow).toBe('rgb(20, 20, 20) 0px 0px 0px 0px')
-    expect((await readKey()).transform).toBe('matrix(1, 0, 0, 1, 2, 2)')
+    await expectTranslation(earlier, 2, 2)
     // 释放：回到静止态（既回到原位，也把影长回来）
     await page.mouse.up()
     await expect.poll(async () => (await readKey()).transform).toBe('none')
@@ -1411,14 +1437,15 @@ test('波普艺术式六周月份不裁切，今天与当前期号重合时角�
   // 角旗白 + 近黑描边：在品红反相格上仍与格面分开（不是同色叠同色）
   expect(overlap.background).toBe('rgb(255, 255, 255)')
 
-  // 减少动效：悬停不产生过渡，按压的终态位移仍保留
+  // 减少动效：悬停不产生过渡，按压的终态位移仍保留。
+  // transform 一律经 expectTranslation 读（轮询 + 两位小数），与带动效的用例同一口径。
   const earlier = calendar.getByRole('button', { name: '2026年8月27日' })
   await expect(earlier).toHaveCSS('transition-duration', '0s')
   await earlier.hover()
-  expect(await earlier.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+  await expectTranslation(earlier, 0, 0)
   await page.mouse.down()
   expect(await earlier.evaluate((el) => el.matches(':active'))).toBe(true)
-  expect(await earlier.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 2, 2)')
+  await expectTranslation(earlier, 2, 2)
   await page.mouse.up()
 })
 
@@ -1903,15 +1930,15 @@ test('波普艺术式减少动效时开合与焦点仍可辨，终态位移保�
   const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
   const key = panel.getByRole('button', { name: '2026年8月27日' })
 
-  // 减少动效：没有过渡，但按压的终态位移还在
+  // 减少动效：没有过渡，但按压的终态位移还在（同一 readTranslation/容差口径）
   await expect(key).toHaveCSS('transition-duration', '0s')
   await key.hover()
-  expect(await key.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+  await expectTranslation(key, 0, 0)
   const box = (await key.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   expect(await key.evaluate((el) => el.matches(':active'))).toBe(true)
-  expect(await key.evaluate((el) => getComputedStyle(el).transform)).toBe('matrix(1, 0, 0, 1, 2, 2)')
+  await expectTranslation(key, 2, 2)
   await page.mouse.up()
 
   // 收起：焦点到胶囊，胶囊外观仍可辨（品红竖条 + 黑描边）

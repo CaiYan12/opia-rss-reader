@@ -553,7 +553,13 @@ test('Y2K 浮窗随实际阅读风格切换，并在切回时恢复硬壳', asyn
 
   await selectStyle('波普艺术式')
   await expect(reader.locator('[data-juya-variant="pop-light"]')).toBeVisible()
-  await expect(panel).toHaveCSS('background-image', 'none')
+  // 波普艺术式有自己的表面（2026-12-06，SPEC-2026-12-06-pop-reading-widgets / 票 01）：
+  // 此前这里断言 background-image: none，语义是「波普式没有自己的小组件表面」。
+  // 改为断言它确实有自己的表面，并带上专属类与变体标识。
+  const popPanel = reader.locator('.issue-widget-pop .issue-widget-panel')
+  await expect(popPanel).toBeVisible()
+  expect(await popPanel.evaluate((el) => getComputedStyle(el).backgroundColor)).not.toBe('rgba(0, 0, 0, 0)')
+  await expect(reader.locator('.issue-widget[data-issue-widget-variant="pop-light"]')).toBeVisible()
   await selectStyle('关闭（使用通用样式）')
   await expect(reader.locator('.reader-body')).toBeVisible()
   await expect(panel).toHaveCSS('background-image', 'none')
@@ -987,4 +993,83 @@ test('快速更改时钟设置和缩放时，较早的 IPC 响应保留其他控
   const persisted = await page.evaluate(() => window.opia.settingsGet())
   expect(persisted.readingWidgets.clock).toMatchObject({ showSeconds: true, showZone: false })
   expect(persisted.uiZoom).toBe(1.05)
+})
+
+test('波普艺术式标贴有错位色版与荧光黄时钟，跨秒主读数不位移，收起后仍是票根', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.install({ time: new Date(2026, 7, 28, 13) })
+  await page.clock.pauseAt(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'system',
+      juyaLightStyleId: 'pop',
+      juyaDarkStyleId: 'pop',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-pop')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+
+  // 专属钩子：pop 拿到自己的类与变体标识（此前两者都没有，只会退到通用外观）
+  await expect(root).toBeVisible()
+  await expect(root).toHaveAttribute('data-issue-widget-variant', 'pop-light')
+
+  // 错位色版：第一层实色 + 第二层硬影，两层都在；与描边同向
+  const shadow = (element: Element): string => getComputedStyle(element).boxShadow
+  const shadowValue = await panel.evaluate(shadow)
+  expect(shadowValue).toContain('6px 6px 0px 0px')
+  expect(shadowValue).toContain('12px 12px 0px 0px')
+
+  // 票根头：黑底 + 网点背景
+  const controls = panel.locator('.issue-widget-controls')
+  expect(await controls.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+
+  // 时钟块：荧光黄实底
+  const clock = panel.locator('.issue-clock')
+  await expect(clock).toHaveCSS('background-color', 'rgb(255, 233, 87)')
+
+  // 方形冒号：分隔段可见，且两块方块是伪元素画的（文字本身透明）
+  const separator = panel.locator('.issue-clock-separator')
+  await expect(separator).toBeVisible()
+  expect(await separator.evaluate((el) => getComputedStyle(el).color)).toBe('rgba(0, 0, 0, 0)')
+  const blockWidth = await separator.evaluate((el) => {
+    const after = getComputedStyle(el, '::after')
+    return parseFloat(after.width)
+  })
+  expect(blockWidth).toBeGreaterThan(0)
+
+  // 主读数优先：时分字号大于秒数与十
+  const hours = panel.locator('.issue-clock-hours')
+  const hoursBefore = await hours.boundingBox()
+  await page.clock.runFor(1000)
+  await expect(panel.getByText(':06', { exact: true })).toBeVisible()
+  expect(await hours.boundingBox()).toEqual(hoursBefore)
+
+  // 底缘收口带：伪元素存在且为品红
+  const bandColor = await panel.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)
+  expect(bandColor).toBe('rgb(224, 36, 94)')
+
+  // 暗侧：日历区换成深底浅字，时钟块仍是荧光黄
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+  })
+  await expect(reader.locator('[data-juya-variant="pop-dark"]')).toBeVisible()
+  await expect(root).toHaveAttribute('data-issue-widget-variant', 'pop-dark')
+  await expect(clock).toHaveCSS('background-color', 'rgb(255, 233, 87)')
+  const calendar = panel.locator('.issue-calendar')
+  await expect(calendar).toHaveCSS('background-color', 'rgb(31, 31, 40)')
+
+  // 收起态：票根胶囊，仍可读出时分
+  await panel.getByRole('button', { name: '收起阅读小组件' }).click()
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  await expect(capsule).toBeVisible()
+  await expect(capsule).toHaveCSS('border-left-width', '8px')
+  await expect(capsule.locator('time')).toHaveText(/01:04/)
 })

@@ -2412,8 +2412,9 @@
    且扫描起点按字面选择器定位，因此注释里不得出现该选择器的完整字面。
    动效：只用 transform 与 box-shadow（改布局属性会让日历格互相推挤）；悬停规则全部落在
    prefers-reduced-motion: no-preference 内，减少动效时取消过渡但保留终态位移。
-   文字区一律纯色垫底，网点只出现在票根头与错位底版这类无文字装饰面（实测该尺度下网点周期
-   大于小号中文字身，压字会从字怀与字距穿出）。 */
+   文字区一律纯色垫底，网点只铺在不含文字的装饰层：票根头的网点走 ::before 装饰层，标题与
+   收起键各自带同色实底压在它上面；错位底版本身无文字。依据是实测——小组件这一尺度下网点周期
+   9px 小于小号中文的字符框高约 13.7px，与文字同层必从字怀与字距穿出。 */
 
 .issue-widget-pop[data-issue-widget-variant='pop-light'] {
   --jypop-w-ink: #141414;
@@ -2423,7 +2424,10 @@
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #5a5a5a;
   --jypop-w-cast: #141414;
-  --jypop-w-dot: rgba(255, 255, 255, 0.32);
+  /* 票根头网点：亮侧黑带上的白点。与带底 #141414 合成 rgb(105,105,105) = 3.36:1
+     （票 04 记录 0.32 时只有 2.89:1，落在非文本 3:1 门槛之下；本轮提到 0.36 让两侧用同一
+     条门槛，视觉上仍是黑带压白点）。 */
+  --jypop-w-dot: rgba(255, 255, 255, 0.36);
   /* 文字区正文色：亮侧近黑、暗侧米白。不能用 --jypop-w-ink——它在暗侧是荧光黄（描边色），
      用于正文会在深底上刺眼且失去层次。 */
   --jypop-w-text: #1f1f1f;
@@ -2451,7 +2455,11 @@
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #9a9aa4;
   --jypop-w-cast: #4a2d7a;
-  --jypop-w-dot: rgba(255, 255, 255, 0.32);
+  /* 票根头网点：暗侧带底是荧光黄（--jypop-w-ink = #ffe957），白点压黄底只有 1.06:1，
+     等于隐形（票 04 实测）。改为近黑半透明点：alpha 0.55 合成 rgb(126,116,50) = 3.85:1，
+     过非文本 3:1 门槛；再深会逼近标题黑字的亮度带（#141414 对带底 14.95:1），
+     点阵会与字形抢同一层，故止于 0.55。 */
+  --jypop-w-dot: rgba(20, 20, 20, 0.55);
   --jypop-w-text: #f2f2ea;
   --jypop-w-key-line: #6a6a78;
   --jypop-w-clock-ink: #141414;
@@ -2484,8 +2492,9 @@
   inset-block-end: 0;
   block-size: 14px;
   background-color: var(--jypop-w-magenta);
-  /* 齿孔：一排等距半圆缺口挖在收口带的**下缘**（单边，向外开口），
-     不侵入内容、滚动区与焦点环。 */
+  /* 齿孔：一排等距半圆缺口挖在收口带的**上缘**（圆心在瓦片 y=0 即带的顶边，
+     缺口向上切进面板下方 4px；带的下缘是一条直面）。单边，不侵入内容、滚动区与焦点环。
+     票 04 实物对照记录了此处注释曾误写成「下缘、向外开口」。 */
   -webkit-mask-image: radial-gradient(circle 4px at 50% 0, transparent 99%, #000 100%);
   mask-image: radial-gradient(circle 4px at 50% 0, transparent 99%, #000 100%);
   -webkit-mask-size: 14px 100%;
@@ -2495,32 +2504,54 @@
   pointer-events: none;
 }
 
-/* 票根头：顶缘窄黑带 + 白网点（纯装饰，无文字） */
+/* 票根头：顶缘窄黑带。网点**不铺在这条规则上**——它落在下方的 ::before 装饰层里，
+   这条规则只负责黑底、内衬与文字色。见下面「网点装饰层」与「文字垫底」两段。 */
 .issue-widget-pop .issue-widget-controls {
   position: relative;
   margin: 0;
   padding: 5px 6px 5px 8px;
   background-color: var(--jypop-w-ink);
-  background-image: radial-gradient(var(--jypop-w-dot) 1.4px, transparent 1.5px);
-  background-size: 9px 9px;
   color: var(--jypop-w-paper);
 }
 
-/* 票根头上的标题文字与收起键：0 圆角方键，反白 */
+/* 网点装饰层：绝对定位铺满票根头，只画点、不含任何文字（content 为空串），
+   也不进指针路径。z-index: 0 把它压在文字的纯色垫底之下。 */
+.issue-widget-pop .issue-widget-controls::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(var(--jypop-w-dot) 1.4px, transparent 1.5px);
+  background-size: 9px 9px;
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* 票根头上的标题文字：反白，并用与黑带同色的实底把网点挖空（印刷的 knockout）。
+   box-shadow 的 0 模糊扩张补出 3px 衬边：只扩涂色面积，不占布局、不改字位。
+   垫底色与 `background-color` 必须同源（都取 --jypop-w-ink），否则亮暗任一侧会露出网点。 */
 .issue-widget-pop .issue-widget-controls > span {
+  position: relative;
+  z-index: 1;
+  background-color: var(--jypop-w-ink);
+  box-shadow: 0 0 0 3px var(--jypop-w-ink);
   color: var(--jypop-w-paper);
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
+/* 收起键：0 圆角方键，反白；键面同样用黑带同色实底压住网点。
+   `background` 的涂色范围含边框盒，边框与字形因此都落在实底上。 */
 .issue-widget-pop .issue-widget-controls button {
+  position: relative;
+  z-index: 1;
   display: grid;
   place-items: center;
   width: 20px;
   height: 18px;
   border: 2px solid currentColor;
   border-radius: 0;
-  background: transparent;
+  background: var(--jypop-w-ink);
+  box-shadow: 0 0 0 2px var(--jypop-w-ink);
   color: inherit;
 }
 

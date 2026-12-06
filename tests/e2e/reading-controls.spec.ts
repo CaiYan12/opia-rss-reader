@@ -1027,9 +1027,13 @@ test('波普艺术式标贴有错位色版与荧光黄时钟，跨秒主读数�
   expect(shadowValue).toContain('6px 6px 0px 0px')
   expect(shadowValue).toContain('12px 12px 0px 0px')
 
-  // 票根头：黑底 + 网点背景
+  // 票根头：黑底 + 网点。网点在 ::before 装饰层上，不与标题/收起键同层
+  // （2026-12-06，票 05：网点周期 9px < 小号中文字符框高约 13.7px，同层必穿字）
   const controls = panel.locator('.issue-widget-controls')
-  expect(await controls.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+  expect(
+    await controls.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
+  ).toContain('radial-gradient')
+  expect(await controls.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none')
 
   // 时钟块：荧光黄实底
   const clock = panel.locator('.issue-clock')
@@ -1479,8 +1483,10 @@ test('波普艺术式单开时外壳随内容收拢，且两种单开与双开�
   await expect(controls).toBeVisible()
   await expect(clock).toBeVisible()
   expect(await panel.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)).toBe(bandColor)
-  // 票根头：黑底 + 网点，单开时仍在
-  expect(await controls.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain('radial-gradient')
+  // 票根头：黑底 + 网点（网点在 ::before 装饰层，单开时仍在）
+  expect(
+    await controls.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)
+  ).toContain('radial-gradient')
   // 内容没有被裁：时钟块整块在面板内
   const clockOnlyClock = (await clock.boundingBox())!
   expect(clockOnlyClock.x).toBeGreaterThanOrEqual(clockOnly.x)

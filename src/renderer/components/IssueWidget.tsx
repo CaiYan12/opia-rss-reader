@@ -107,13 +107,13 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     const target = expanded ? collapse : capsule
     const expected = expanded ? 'panel' : 'capsule'
     if (expected === focusTarget.current) {
-      // 展开后回到面板顶部：波普式的单开收拢会改变面板高度，收起时的滚动位置在
+      // 展开后回到面板顶部：波普式与报刊式的单开收拢会改变面板高度，收起时的滚动位置在
       // 再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
-      if (expanded && (y2k || pop) && panel.current) panel.current.scrollTop = 0
+      if (expanded && (y2k || pop || newsprint) && panel.current) panel.current.scrollTop = 0
       target.current?.focus({ preventScroll: true })
       focusTarget.current = null
     }
-  }, [active, expanded, y2k, pop])
+  }, [active, expanded, y2k, pop, newsprint])
 
   useEffect(() => {
     if (!active || wide || !expanded) return
@@ -158,8 +158,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
       data-issue-widget-variant={folio || y2k || pop || newsprint ? variantId : undefined}
-      data-clock-only={(y2k || pop) && clockOnly ? true : undefined}
-      data-calendar-only={pop && calendarOnly ? true : undefined}
+      data-clock-only={(y2k || pop || newsprint) && clockOnly ? true : undefined}
+      data-calendar-only={(pop || newsprint) && calendarOnly ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           focusTarget.current = null
@@ -230,6 +230,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
               <ChevronDown size={16} aria-hidden="true" />
             </>
+          ) : newsprint ? (
+            // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
+            // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。
+            widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />
           ) : y2k || pop ? (
             // 波普式的票根在只开日历时换成日历符号（DESIGN.md「波普艺术式 · pop」的
             // 「收起与单开」）；千禧网页式本就是这个行为，两者共用同一条分支。

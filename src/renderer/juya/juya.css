@@ -3540,13 +3540,48 @@
   scrollbar-gutter: stable both-edges;
 }
 
-/* 收起短签：同一副直角栏框与纸面（它的内容与单开收拢归票 07）。 */
+/* 收起短签：同一副直角栏框与纸面；内容随已开启的组件变化（票 07：双开＝时分 +
+   小月历符号，单开＝对应读数或符号），形状沿用票 02 的直角栏框，不加圆角与阴影。 */
 .issue-widget-newsprint .issue-widget-capsule {
   border: 2px solid var(--jynews-w-ink);
   border-radius: 0;
   background-color: var(--jynews-w-paper);
   color: var(--jynews-w-text);
   box-shadow: none;
+}
+
+/* 短签读数：只开时钟或双开收起时，时分沿用展开态的窄体印刷数字与表格数字，
+   同一枚短签才像从同一张报纸上剪下的报角（字体只经随包 token 取得）。 */
+.issue-widget-newsprint .issue-widget-capsule time {
+  font-family: var(--issue-widget-digits-font);
+  font-stretch: 80%;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+}
+
+/* 单开收拢（票 07）：只开时钟或只开日历时，面板随内容收拢到内容宽度，右缘不动——
+   根节点右缘固定，margin-inline-start: auto 把盒子推到那一侧，读作同一张纸被撕短一截。
+   只改宽度与对齐：标题行、2px 直角栏框、纸面与纸纹原样保留；面板高度与滚动仍由共享层
+   负责（max-height: 100% / overflow-y: auto），此处不覆盖。 */
+.issue-widget-newsprint[data-clock-only] .issue-widget-panel,
+.issue-widget-newsprint[data-calendar-only] .issue-widget-panel {
+  width: fit-content;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+
+/* 单开日历的收拢下限（票 07）：七列日期格随容器收缩，用网格下限兜住可点面积——
+   7 列 × 24px（列距为 0）＝ 168px。面板随之为 196px（168 + 对称槽 16 + 横向内衬 8 +
+   栏框 4），比双开 224px 窄 28px；含日历的槽与末行焦点净空判定继续生效。
+   翻月键保持 28px、不随列宽收到 24px：外缘仍与七列网格两端对齐，取舍与波普式相同
+   （翻月键 28 / 日期列 24），把翻月目标留在原尺寸。 */
+.issue-widget-newsprint[data-calendar-only] .issue-widget-panel {
+  min-inline-size: 196px;
+}
+
+.issue-widget-newsprint[data-calendar-only] .issue-calendar-grid {
+  min-inline-size: 168px;
 }
 
 /* 纸纹装饰层：只画纹理，不承载任何文字（content 为空串），也不进指针路径；

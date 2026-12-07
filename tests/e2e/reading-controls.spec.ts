@@ -3188,6 +3188,351 @@ test.describe('90 年代报刊式期号日历', () => {
       '纸纹层随滚动位移时，同一屏幕采样带的像素应发生变化'
     ).toBe(false)
   })
+
+  test('两种单开都随内容收拢且右缘不动，亮暗两侧仍是同一副栏框与纸面', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'system',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true },
+          calendar: { ...widgets.calendar, initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const controls = panel.locator('.issue-widget-controls')
+    const clock = panel.locator('.issue-clock')
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+    const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+
+    // 双开基准：面板用满 224px 根宽
+    const combined = (await panel.boundingBox())!
+    expect(combined.width).toBeCloseTo(224)
+    await expect(root).not.toHaveAttribute('data-clock-only')
+    await expect(root).not.toHaveAttribute('data-calendar-only')
+
+    // 单开时钟（亮侧）：收拢，右缘不动，2px 直角栏框、纸面与标题行仍在
+    await openSettings(page)
+    await calendarSwitch.uncheck()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-clock-only', 'true')
+    await expect(root).not.toHaveAttribute('data-calendar-only')
+    await expect(calendar).toHaveCount(0)
+    const clockOnlyLight = (await panel.boundingBox())!
+    expect(clockOnlyLight.width).toBeLessThan(combined.width - 10)
+    expect(clockOnlyLight.x + clockOnlyLight.width).toBeCloseTo(combined.x + combined.width, 0)
+    await expect(controls).toBeVisible()
+    await expect(clock).toBeVisible()
+    await expect(panel).toHaveCSS('border-top-width', '2px')
+    await expect(panel).toHaveCSS('border-top-left-radius', '0px')
+    await expect(panel).toHaveCSS('background-color', 'rgb(240, 231, 207)')
+    // 无日历：不预留滚动条槽，保留基础 12px 横向内衬
+    expect(await panel.evaluate((el) => getComputedStyle(el).scrollbarGutter)).toBe('auto')
+    expect(await panel.evaluate((el) => getComputedStyle(el).paddingLeft)).toBe('12px')
+    await panel.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/07-clock-only-light.png'
+    })
+
+    // 暗侧：同一收拢宽度，纸面与墨线换成暗侧 token
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="newsprint90s-dark"]')).toBeVisible()
+    await expect(root).toHaveAttribute('data-issue-widget-variant', 'newsprint90s-dark')
+    await expect(root).toHaveAttribute('data-clock-only', 'true')
+    const clockOnlyDark = (await panel.boundingBox())!
+    expect(clockOnlyDark.width).toBeCloseTo(clockOnlyLight.width, 0)
+    expect(clockOnlyDark.x).toBeCloseTo(clockOnlyLight.x, 0)
+    await expect(panel).toHaveCSS('background-color', 'rgb(38, 32, 25)')
+    await expect(panel).toHaveCSS('border-top-color', 'rgb(201, 191, 164)')
+    await expect(controls).toBeVisible()
+
+    // 单开日历（暗侧）：收拢，右缘不动，含日历的槽与内衬判定仍生效
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    await calendarSwitch.check()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    await expect(root).not.toHaveAttribute('data-clock-only')
+    await expect(clock).toHaveCount(0)
+    const calendarOnlyDark = (await panel.boundingBox())!
+    expect(calendarOnlyDark.width).toBeLessThan(combined.width - 10)
+    expect(calendarOnlyDark.x + calendarOnlyDark.width).toBeCloseTo(combined.x + combined.width, 0)
+    expect(
+      await panel.evaluate((el) => getComputedStyle(el).scrollbarGutter),
+      '含日历的面板仍须预留对称滚动条槽'
+    ).toBe('stable both-edges')
+    expect(await panel.evaluate((el) => getComputedStyle(el).paddingLeft)).toBe('4px')
+    await expect(controls).toBeVisible()
+
+    // 亮侧：同一收拢宽度与栏框，纸面换回亮侧
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: false }))
+    })
+    await expect(reader.locator('[data-juya-variant="newsprint90s-light"]')).toBeVisible()
+    await expect(root).toHaveAttribute('data-issue-widget-variant', 'newsprint90s-light')
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    const calendarOnlyLight = (await panel.boundingBox())!
+    expect(calendarOnlyLight.width).toBeCloseTo(calendarOnlyDark.width, 0)
+    expect(calendarOnlyLight.x).toBeCloseTo(calendarOnlyDark.x, 0)
+    await expect(panel).toHaveCSS('background-color', 'rgb(240, 231, 207)')
+    await expect(panel).toHaveCSS('border-top-color', 'rgb(47, 42, 32)')
+    await panel.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/07-calendar-only-light.png'
+    })
+  })
+
+  test('单开日历收拢后七列完整、翻月键与网格两端对齐、无横向溢出', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), september],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, enabled: false },
+          calendar: { ...widgets.calendar, initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    // 收拢下限：7 × 24 的网格（列距 0）＋ 对称槽 16 ＋ 横向内衬 8 ＋ 栏框 4
+    expect((await panel.boundingBox())!.width).toBeCloseTo(196, 0)
+    await expect(grid.locator('.issue-calendar-weekday')).toHaveCount(7)
+    const gridBox = (await grid.boundingBox())!
+    expect(gridBox.width).toBeGreaterThanOrEqual(168)
+
+    // 七列都是可点目标：相邻日期键的 x 差不低于 24px
+    const pitch = await grid.evaluate((el) => {
+      const days = [...el.querySelectorAll('.issue-calendar-day')].slice(0, 2)
+      return days[1]!.getBoundingClientRect().x - days[0]!.getBoundingClientRect().x
+    })
+    expect(pitch).toBeGreaterThanOrEqual(24)
+    // 日期列按网格均分（列距为 0）；翻月键保持 28px、不随列宽收缩，
+    // 但外缘仍与七列网格两端对齐（票 07 裁决：接受两者不同宽，保住翻月目标尺寸）。
+    const columnWidth = gridBox.width / 7
+    expect(columnWidth).toBeGreaterThanOrEqual(24)
+    const prevBox = (await prev.boundingBox())!
+    const nextBox = (await next.boundingBox())!
+    expect(prevBox.width).toBeCloseTo(28)
+    expect(nextBox.width).toBeCloseTo(28)
+    expect(prevBox.width).toBeGreaterThan(columnWidth)
+    expect(prevBox.x).toBeCloseTo(gridBox.x)
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width)
+
+    // 刊期行是 nowrap：收拢过窄不得把面板撑出横向溢出
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
+    // 收拢后翻月仍在原位工作，月份播报不变，也不产生横向溢出
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+  })
+
+  test('收起短签反映已开启的内容：双开读数加日历符号，单开只留对应读数或符号', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const panelId = await panel.getAttribute('id')
+    const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+    const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+
+    // 双开收起：时分读数 + 一枚小月历符号；可访问关系与描述不变
+    await collapse.press('Enter')
+    await expect(capsule).toBeFocused()
+    await expect(capsule).toHaveAttribute('aria-expanded', 'false')
+    expect(await capsule.getAttribute('aria-controls')).toBe(panelId)
+    await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+    await expect(capsule.getByRole('time')).toHaveText(/01:04/)
+    await expect(capsule.locator('svg')).toHaveCount(1)
+    await expect(capsule.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+    // 短签仍是 2px 直角栏框 + 纸面，不带外阴影
+    await expect(capsule).toHaveCSS('border-top-width', '2px')
+    await expect(capsule).toHaveCSS('border-top-left-radius', '0px')
+    await expect(capsule).toHaveCSS('background-color', 'rgb(240, 231, 207)')
+    expect(await capsule.evaluate((el) => getComputedStyle(el).boxShadow)).toBe('none')
+    await capsule.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/07-capsule-double-light.png'
+    })
+
+    // 单开时钟收起：只留读数，没有日历符号
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await openSettings(page)
+    await calendarSwitch.uncheck()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-clock-only', 'true')
+    await collapse.press('Enter')
+    await expect(capsule).toBeVisible()
+    await expect(capsule.getByRole('time')).toHaveText(/01:04/)
+    await expect(capsule.locator('svg')).toHaveCount(0)
+    await capsule.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/07-capsule-clock-only-light.png'
+    })
+
+    // 单开日历收起：只留日历符号，不读出时分
+    await capsule.press('Enter')
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    await calendarSwitch.check()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    await collapse.press('Enter')
+    await expect(capsule).toBeVisible()
+    await expect(capsule.getByRole('time')).toHaveCount(0)
+    await expect(capsule.locator('svg')).toHaveCount(1)
+    await expect(capsule.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+    expect(await capsule.getAttribute('aria-describedby')).toBeNull()
+    await capsule.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/07-capsule-calendar-only-light.png'
+    })
+
+    // 展开入口的可访问名称不随短签内容改变
+    await expect(capsule).toHaveAccessibleName('展开阅读小组件')
+  })
+
+  test('重新展开保留翻到的月份，展开后滚动位置回到顶部', async ({ page }) => {
+    await loadSixWeekAugust(page, 420)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    // 六周月份让面板出现滚动：把面板滚到日期键阵中间，收起再展开
+    expect(await readCalendarRows(grid)).toBe(6)
+    const maxScroll = await panel.evaluate((el) => el.scrollHeight - el.clientHeight)
+    expect(maxScroll).toBeGreaterThan(24)
+    await panel.evaluate((el) => { el.scrollTop = 24 })
+    expect(await panel.evaluate((el) => el.scrollTop)).toBe(24)
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    expect(await panel.evaluate((el) => el.scrollTop), '展开后不得停在日期键阵中间').toBe(0)
+
+    // 翻到 9 月 → 收起 → 再展开：仍是 9 月（浏览月份没有被卸载重置）
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    expect(await panel.evaluate((el) => el.scrollTop)).toBe(0)
+  })
+
+  test('窄窗临时展开后，换期、点击外部与 Esc 都收回到短签', async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 560 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), earlier],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: { ...widgets, calendar: { ...widgets.calendar, initialMonth: 'issue' } }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    // 窄窗默认是短签：读出时分，不常驻
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeVisible()
+    await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+
+    // 入口临时展开：焦点进面板，面板整个在视口内
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(collapse).toBeFocused()
+    await expect(panel).toBeInViewport({ ratio: 1 })
+
+    // Esc 收起：焦点回短签
+    await collapse.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+
+    // 再次展开后点击外部：收起，不回抢焦点
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await reader.locator('.juya-masthead h1').click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeVisible()
+
+    // 再次展开后换期：换期成功即收起，焦点回短签
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await panel.getByRole('button', { name: '2026年8月27日', exact: true }).click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+    await expect(page.getByRole('button', { name: '2026-08-27（当前标签）' })).toBeVisible()
+  })
 })
 
 test.describe('90 年代报刊式时钟读数', () => {

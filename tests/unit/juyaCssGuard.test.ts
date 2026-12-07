@@ -8065,4 +8065,61 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
       expect(decl(body, 'overflow-y'), `面板不得放开滚动：${head}`).not.toBe('visible')
     }
   })
+
+  it('⑪ 单开收拢与收起短签：两种单开都收拢、网格下限保住可点面积、短签无圆角无外阴影', () => {
+    const section = widgetSection()
+    const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
+    const rules = [...code.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({
+      head: match[1]!.trim(),
+      body: match[2]!
+    }))
+    const panelRules = rules.filter((rule) => rule.head.includes('.issue-widget-panel'))
+
+    // 两种单开各有一条收拢规则：宽度收到内容、右缘不动（margin-inline-start: auto），
+    // 且限定在报刊式作用域内。高度与滚动仍由共享层负责，收拢不得放开。
+    for (const attr of ['[data-clock-only]', '[data-calendar-only]']) {
+      const collapse = panelRules.find(
+        (rule) => rule.head.includes(attr) && decl(rule.body, 'width') === 'fit-content'
+      )
+      expect(collapse, `${attr} 单开应有收拢规则`).toBeTruthy()
+      expect(collapse!.head, `${attr} 收拢规则必须限定在报刊式作用域内`).toContain(
+        '.issue-widget-newsprint'
+      )
+      expect(decl(collapse!.body, 'max-width'), `${attr} 收拢不得越过根宽`).toBe('100%')
+      expect(decl(collapse!.body, 'margin-inline-start'), `${attr} 右缘应不动`).toBe('auto')
+      expect(decl(collapse!.body, 'max-height'), `${attr} 不得放开面板高度`).not.toBe('none')
+      expect(decl(collapse!.body, 'overflow'), `${attr} 不得放开滚动`).not.toBe('visible')
+      expect(decl(collapse!.body, 'overflow-y'), `${attr} 不得放开滚动`).not.toBe('visible')
+    }
+
+    // 单开日历时七列仍须是可点目标：网格下限不低于 7 × 24px（列距为 0）。
+    const gridFloor = rules.find(
+      (rule) =>
+        rule.head.includes('[data-calendar-only]') && rule.head.includes('.issue-calendar-grid')
+    )
+    expect(gridFloor, '单开日历应有网格下限').toBeTruthy()
+    expect(
+      Number.parseFloat(decl(gridFloor!.body, 'min-inline-size')),
+      '单开日历的网格下限不得低于 7 × 24px'
+    ).toBeGreaterThanOrEqual(168)
+
+    // 收起短签沿用票 02 的直角栏框与纸面：不得出现非 0 圆角或外阴影
+    // （悬停的内框 box-shadow: inset … 不是投影，允许）。
+    const capsule = ruleBySelector(code, '.issue-widget-newsprint .issue-widget-capsule')
+    expect(capsule, '收起短签应有独立规则').not.toBe('')
+    expect(decl(capsule, 'border-radius'), '收起短签不得有圆角').toBe('0')
+    expect(decl(capsule, 'box-shadow'), '收起短签不得有阴影').toBe('none')
+    for (const rule of rules) {
+      for (const match of rule.body.matchAll(/border-radius:\s*([^;]+)/g)) {
+        expect(match[1]!.trim(), `段内不得出现非 0 圆角：${rule.head}`).toBe('0')
+      }
+      for (const match of rule.body.matchAll(/box-shadow:\s*([^;]+)/g)) {
+        const value = match[1]!.trim()
+        expect(
+          value === 'none' || value.startsWith('inset'),
+          `段内不得出现外阴影：${rule.head}（${value}）`
+        ).toBe(true)
+      }
+    }
+  })
 })

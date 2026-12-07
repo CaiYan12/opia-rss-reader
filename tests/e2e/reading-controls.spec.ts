@@ -3533,6 +3533,374 @@ test.describe('90 年代报刊式期号日历', () => {
     await expect(capsule).toBeFocused()
     await expect(page.getByRole('button', { name: '2026-08-27（当前标签）' })).toBeVisible()
   })
+
+  /** 小组件常驻判定的几何读数（口径按验证指南「截图、焦点与几何」分别标明）：
+   *  - room 与 IssueWidget.measure() 同源：`.view-scroll` 右缘（border box，含滚动条占位）
+   *    减正文列右缘；两者都是 getBoundingClientRect 的视口坐标；
+   *  - scrollbar 是滚动条实际占用的布局宽（offsetWidth − clientWidth）。headless 用覆盖式
+   *    滚动条（恒 0），真实 Electron 为 8px，两种环境的 room 不可互相外推；
+   *  - panelWidth 是面板实际布局宽（offsetWidth，含 2px 栏框）。收起态的 scale(0.96)
+   *    只缩放绘制盒，offsetWidth 仍是布局宽；panelRectWidth 是绘制盒（会小于布局宽）。 */
+  const readWidgetFit = (reader: Locator): Promise<{
+    viewportWidth: number
+    devicePixelRatio: number
+    viewRight: number
+    scrollbar: number
+    scrollPortRight: number
+    columnRight: number
+    room: number
+    panelWidth: number
+    panelRectWidth: number
+    panelLeft: number
+    panelRight: number
+    panelOverflowX: number
+    expanded: boolean
+    variant: string | null
+  }> =>
+    reader.evaluate((el) => {
+      const view = el.querySelector('.view-scroll') as HTMLElement
+      const column = el.querySelector('.juya-issue, .reader-body') as HTMLElement
+      const panel = el.querySelector('.issue-widget-panel') as HTMLElement
+      const root = panel.closest('.issue-widget') as HTMLElement
+      const viewBox = view.getBoundingClientRect()
+      const columnBox = column.getBoundingClientRect()
+      const panelBox = panel.getBoundingClientRect()
+      const scrollbar = view.offsetWidth - view.clientWidth
+      return {
+        viewportWidth: window.innerWidth,
+        devicePixelRatio: window.devicePixelRatio,
+        viewRight: viewBox.right,
+        scrollbar,
+        scrollPortRight: viewBox.right - scrollbar,
+        columnRight: columnBox.right,
+        room: viewBox.right - columnBox.right,
+        panelWidth: panel.offsetWidth,
+        panelRectWidth: panelBox.width,
+        panelLeft: panelBox.left,
+        panelRight: panelBox.right,
+        panelOverflowX: panel.scrollWidth - panel.clientWidth,
+        expanded: root.getAttribute('data-expanded') === 'true',
+        variant: root.getAttribute('data-issue-widget-variant')
+      }
+    })
+
+  test('1280 宽窗按面板实际占用判定：双开临时展开，两种单开常驻且不压正文列', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+    const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+    const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+
+    // ---- 双开：224px 的实际占用在 1280 窗里放不下 → 临时展开（阈值与定位同用 INSET 12）
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeVisible()
+    const combined = await readWidgetFit(reader)
+    expect(combined.viewportWidth).toBe(1280)
+    expect(combined.panelWidth, '双开面板实际占用应为 224px').toBe(224)
+    expect(
+      combined.room,
+      '正文列右缘到滚动口右缘的余量'
+    ).toBeLessThan(combined.panelWidth + 12 + 16)
+    // 收起态仍有布局盒：offsetWidth 就是实际占用（scale 只缩绘制盒）
+    expect(combined.panelRectWidth).toBeLessThan(combined.panelWidth)
+
+    // 临时展开可读期号；右缘仍在滚动口内侧，面板无横向溢出
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(collapse).toBeFocused()
+    const combinedOpen = await readWidgetFit(reader)
+    expect(combinedOpen.panelRectWidth).toBeCloseTo(combinedOpen.panelWidth, 0)
+    expect(combinedOpen.panelRight).toBeLessThanOrEqual(combinedOpen.scrollPortRight - 12 + 0.5)
+    expect(combinedOpen.panelOverflowX).toBeLessThanOrEqual(0)
+    // 放不下时的临时展开是覆盖式（与其余风格的窄窗语义一致），这也是不能常驻的原因
+    expect(combinedOpen.panelLeft).toBeLessThan(combinedOpen.columnRight + 16)
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+
+    // ---- 单开日历：196px 放得下 → 常驻；左缘留 GUTTER、右缘留 INSET
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    const calendarOnly = await readWidgetFit(reader)
+    expect(calendarOnly.panelWidth, '单开日历面板实际占用应为 196px').toBe(196)
+    expect(calendarOnly.room).toBeGreaterThanOrEqual(calendarOnly.panelWidth + 12 + 16)
+    expect(calendarOnly.panelRectWidth).toBeCloseTo(calendarOnly.panelWidth, 0)
+    expect(calendarOnly.panelLeft).toBeGreaterThanOrEqual(calendarOnly.columnRight + 16)
+    expect(calendarOnly.panelRight).toBeLessThanOrEqual(calendarOnly.scrollPortRight - 12 + 0.5)
+    expect(calendarOnly.panelOverflowX).toBeLessThanOrEqual(0)
+    // 收起态同样按 196px 的实际占用判定（不是双开的 224）
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const calendarCollapsed = await readWidgetFit(reader)
+    expect(calendarCollapsed.panelWidth).toBe(196)
+    expect(calendarCollapsed.variant).toBe('newsprint90s-light')
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+
+    // ---- 单开时钟：面板随内容收拢，实际宽度明显窄于双开，同样够常驻
+    await openSettings(page)
+    await clockSwitch.check()
+    await calendarSwitch.uncheck()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-clock-only', 'true')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    const clockOnly = await readWidgetFit(reader)
+    expect(clockOnly.panelWidth).toBeLessThan(224 - 10)
+    expect(clockOnly.room).toBeGreaterThanOrEqual(clockOnly.panelWidth + 12 + 16)
+    expect(clockOnly.panelLeft).toBeGreaterThanOrEqual(clockOnly.columnRight + 16)
+    expect(clockOnly.panelRight).toBeLessThanOrEqual(clockOnly.scrollPortRight - 12 + 0.5)
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const clockCollapsed = await readWidgetFit(reader)
+    expect(clockCollapsed.panelWidth, '收起态的实际占用应与展开态一致').toBe(clockOnly.panelWidth)
+  })
+
+  test('1280 宽窗内容区放大到 120%：双开退为临时展开，浮窗不压正文列与滚动口', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        uiZoom: 1.2,
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    expect(
+      await reader.locator('.view-scroll > div').first().evaluate((el) => getComputedStyle(el).zoom)
+    ).toBe('1.2')
+    // 正文列被放大后右缘右移：224px 的浮窗更放不下，判定必须是临时展开
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const zoomed = await readWidgetFit(reader)
+    expect(zoomed.panelWidth, '浮窗在 zoom 容器外，自身不随内容缩放').toBe(224)
+    expect(zoomed.room).toBeLessThan(zoomed.panelWidth + 12 + 16)
+    // 默认短签在右缘，不压正文列
+    const capsuleBox = (await capsule.boundingBox())!
+    expect(capsuleBox.x).toBeGreaterThanOrEqual(zoomed.columnRight + 16)
+
+    // 临时展开：可浏览，右缘不越滚动口，面板无横向溢出，尺寸仍不受内容缩放影响
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    const opened = await readWidgetFit(reader)
+    expect(opened.panelWidth).toBe(224)
+    expect(opened.panelRectWidth).toBeCloseTo(224, 0)
+    expect(opened.panelRight).toBeLessThanOrEqual(opened.scrollPortRight - 12 + 0.5)
+    expect(opened.panelOverflowX).toBeLessThanOrEqual(0)
+    expect(await panel.evaluate((el) => getComputedStyle(el).zoom)).toBe('1')
+  })
+
+  test('窗口尺寸、内容缩放、单开与变体变化后重新判定；宽窗开合写偏好，窄窗只改临时状态', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+          calendar: { ...widgets.calendar, initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+    const menu = page.locator('.menu-pop')
+    const styleTrigger = page.getByText('亮色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+    const selectLightStyle = async (name: string): Promise<void> => {
+      await openSettings(page)
+      await styleTrigger.click()
+      await menu.getByText(name, { exact: true }).click()
+      await expect(menu).toBeHidden()
+      await settingsTab.click()
+    }
+    /** 读取浮窗开合写进常驻偏好的值（窄窗的临时开合不应出现新记录）。 */
+    const expandWrites = (): Promise<boolean[]> =>
+      page.evaluate(() =>
+        (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+          .filter(([kind]) => kind === 'settingsSet')
+          .map(([, patch]) => patch.issueWidgetExpanded)
+          .filter((value): value is boolean => typeof value === 'boolean')
+      )
+
+    // 宽窗 1600：双开常驻
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    const wide = await readWidgetFit(reader)
+    expect(wide.room).toBeGreaterThanOrEqual(wide.panelWidth + 12 + 16)
+    expect(wide.panelLeft).toBeGreaterThanOrEqual(wide.columnRight + 16)
+
+    // 宽窗开合写入常驻偏好
+    await page.evaluate(() => {
+      (window as unknown as { __stubCalls: unknown[][] }).__stubCalls.length = 0
+    })
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect.poll(expandWrites).toEqual([false])
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect.poll(expandWrites).toEqual([false, true])
+
+    // 收窄到 1180：判定随之转为临时；窄窗开合只改临时状态，不写偏好
+    await page.evaluate(() => {
+      (window as unknown as { __stubCalls: unknown[][] }).__stubCalls.length = 0
+    })
+    await page.setViewportSize({ width: 1180, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeVisible()
+    const narrow = await readWidgetFit(reader)
+    expect(narrow.room).toBeLessThan(narrow.panelWidth + 12 + 16)
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(collapse).toBeFocused()
+    await collapse.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+    expect(await expandWrites(), '窄窗开合不得写入常驻偏好').toEqual([])
+
+    // 回到宽窗：已保存的常驻偏好仍是展开
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+
+    // 单开时钟：1280 窗 100% 时按实测宽度常驻，放大到 120% 后退为临时，复位后恢复
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openSettings(page)
+    await page.getByRole('switch', { name: '期号日历' }).uncheck()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-clock-only', 'true')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    const clockWide = await readWidgetFit(reader)
+    expect(clockWide.panelWidth).toBeLessThan(224 - 10)
+    expect(clockWide.room).toBeGreaterThanOrEqual(clockWide.panelWidth + 12 + 16)
+    for (let step = 0; step < 4; step += 1) await page.getByTitle('放大').click()
+    await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('120%')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const clockZoomed = await readWidgetFit(reader)
+    expect(clockZoomed.room).toBeLessThan(clockZoomed.panelWidth + 12 + 16)
+    await page.getByTitle('重置为 100%').click()
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+
+    // 变体切换：同一 1280 窗下，报刊式双开放不下，通用阅读按共享宽度判定放得下
+    await openSettings(page)
+    await page.getByRole('switch', { name: '期号日历' }).check()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await selectLightStyle('关闭（使用通用样式）')
+    await expect(reader.locator('.issue-widget-newsprint')).toHaveCount(0)
+    const genericRoot = reader.locator('.issue-widget')
+    await expect(genericRoot).not.toHaveAttribute('data-issue-widget-variant')
+    await expect(genericRoot).toHaveAttribute('data-expanded', 'true')
+    const generic = await readWidgetFit(reader)
+    expect(generic.panelWidth).toBe(224)
+    expect(generic.room).toBeGreaterThanOrEqual(generic.panelWidth + 12 + 16)
+    // 切回报刊式：重新按报刊式的实际占用判定，回到临时展开
+    await selectLightStyle('90 年代报刊式')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const back = await readWidgetFit(reader)
+    expect(back.variant).toBe('newsprint90s-light')
+    expect(back.panelWidth).toBe(224)
+  })
+
+  test('窄窗临时展开后可翻月浏览期号，并按原规则收回', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 560 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), september],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-newsprint')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    // 窄窗按实际宽度判定：224px 放不下
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const facts = await readWidgetFit(reader)
+    expect(facts.panelWidth).toBe(224)
+    expect(facts.room).toBeLessThan(facts.panelWidth + 12 + 16)
+
+    // 临时展开后可翻月浏览期号
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+
+    // Esc 收回，焦点回短签
+    await page.keyboard.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+
+    // 再展开后点击外部：收回
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await reader.locator('.juya-masthead h1').click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+
+    // 再展开后换期：月份保留，换期成功即收起，焦点回短签
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await calendar.getByRole('button', { name: '2026年9月2日', exact: true }).click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+    await expect(page.getByRole('button', { name: '2026-09-02（当前标签）' })).toBeVisible()
+  })
 })
 
 test.describe('90 年代报刊式时钟读数', () => {

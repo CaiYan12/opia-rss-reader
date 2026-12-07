@@ -80,9 +80,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       if (!column.isConnected) return
       const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
       // The collapsed panel still has a layout box. Its transition scales only the painted box.
-      // 波普式的面板会随单开收拢（票 03），实测宽度因此必须与 y2k 同口径纳入判断；
+      // 千禧网页式、波普式与 90 年代报刊式的面板都会随单开收拢，实测宽度必须与 y2k 同口径
+      // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08）；
       // 其余变体仍按共享常量判宽，保持原有行为。
-      const panelWidth = y2k || pop ? surface.offsetWidth : WIDTH
+      const panelWidth = y2k || pop || newsprint ? surface.offsetWidth : WIDTH
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
       // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
       const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
@@ -98,9 +99,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     const resize = new ResizeObserver(measure)
     resize.observe(view)
     resize.observe(column)
-    if (y2k || pop) resize.observe(surface, { box: 'border-box' })
+    // 报刊式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并观察，
+    // 否则收起态下不会重新判定（票 08）。
+    if (y2k || pop || newsprint) resize.observe(surface, { box: 'border-box' })
     return () => resize.disconnect()
-  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, zoom])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, newsprint, zoom])
 
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return

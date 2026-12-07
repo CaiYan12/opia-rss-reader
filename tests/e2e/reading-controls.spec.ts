@@ -1,6 +1,7 @@
 import { expect, test, type Locator } from '@playwright/test'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
+import { getPlatformFontsForSelector } from './platform-fonts'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 
 /** 读取 transform 的平移量（`matrix(a, b, c, d, tx, ty)` 的 tx/ty；`none` 视作 0）。
@@ -2224,6 +2225,171 @@ test('90 年代报刊式浮窗是直角栏框与暖纸面，亮暗两侧各读�
   await expect(panel.locator('.issue-clock')).toHaveCSS('background-color', 'rgb(38, 32, 25)')
 })
 
+test.describe('90 年代报刊式时钟读数', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('窄体印刷数字同行读数，跨秒字位稳定，辅助信息按设置收紧', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date('2026-08-28T05:04:00Z') })
+    await page.clock.pauseAt(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'system',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.locator('.issue-clock')
+    const time = clock.getByRole('time')
+    const digits = clock.locator('.issue-clock-digits')
+    const hours = clock.locator('.issue-clock-hours')
+    const seconds = clock.locator('.issue-clock-seconds')
+    const period = clock.locator('.issue-clock-period')
+    const zone = clock.locator('.issue-clock-zone')
+
+    await page.evaluate(() => document.fonts.ready)
+    // 可访问文本与朗读顺序不变：时分 + 秒 + 时制仍按序落在同一个 time 里
+    await expect(time).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
+    await expect(zone).toHaveText('Asia/Shanghai · UTC+8')
+
+    // 实际字形：平台字体报告证实时分由随包 Archivo 绘制，不是字体声明或可用性检查
+    const platformFonts = await getPlatformFontsForSelector(
+      page,
+      '.issue-widget-newsprint .issue-clock-hours'
+    )
+    expect(platformFonts.length).toBeGreaterThan(0)
+    expect(platformFonts.every((font) => font.isCustomFont)).toBe(true)
+    expect(platformFonts.map((font) => font.familyName).join(' ')).toMatch(/archivo/i)
+
+    // 秒数与时制跟随主读数在同一行；时区在下一行作小题注
+    const line = await panel.evaluate(() => {
+      const r = (selector: string): { top: number; bottom: number; left: number; right: number } => {
+        const box = document.querySelector(selector)!.getBoundingClientRect()
+        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+      }
+      return {
+        time: r('.issue-clock-time'),
+        hours: r('.issue-clock-hours'),
+        seconds: r('.issue-clock-seconds'),
+        period: r('.issue-clock-period'),
+        zone: r('.issue-clock-zone')
+      }
+    })
+    expect(line.seconds.top).toBeLessThan(line.time.bottom)
+    expect(line.seconds.bottom).toBeGreaterThan(line.time.top)
+    expect(line.period.top).toBeLessThan(line.time.bottom)
+    expect(line.seconds.left).toBeGreaterThanOrEqual(line.hours.right - 0.5)
+    expect(line.period.left).toBeGreaterThanOrEqual(line.seconds.right - 0.5)
+    expect(line.zone.top).toBeGreaterThanOrEqual(line.time.bottom + 4)
+
+    // 辅助信息走报刊次要墨色（不是应用主题的蓝灰）
+    await expect(seconds).toHaveCSS('color', 'rgb(95, 87, 71)')
+    await expect(period).toHaveCSS('color', 'rgb(95, 87, 71)')
+    await expect(zone).toHaveCSS('color', 'rgb(95, 87, 71)')
+    await expect(clock).toHaveCSS('background-color', 'rgb(240, 231, 207)')
+
+    // 跨秒：主读数首字符左缘不动，秒位宽度不变（表格数字）
+    const hoursBox = (await hours.boundingBox())!
+    const secondsBox = (await seconds.boundingBox())!
+    await page.clock.runFor(1_000)
+    await expect(time).toMatchAriaSnapshot(`- time: 01:04:06 PM`)
+    expect(await hours.boundingBox()).toEqual(hoursBox)
+    expect((await seconds.boundingBox())!.width).toBeCloseTo(secondsBox.width, 1)
+    await page.clock.runFor(4_000)
+    await expect(time).toMatchAriaSnapshot(`- time: 01:04:10 PM`)
+    expect(await hours.boundingBox()).toEqual(hoursBox)
+    expect((await seconds.boundingBox())!.width).toBeCloseTo(secondsBox.width, 1)
+
+    // 暗侧：读数与小题注换成暗纸墨色，纸面仍是小组件自己的 token
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="newsprint90s-dark"]')).toBeVisible()
+    await expect(hours).toHaveCSS('color', 'rgb(201, 191, 164)')
+    await expect(seconds).toHaveCSS('color', 'rgb(162, 153, 123)')
+    await expect(zone).toHaveCSS('color', 'rgb(162, 153, 123)')
+    await expect(clock).toHaveCSS('background-color', 'rgb(38, 32, 25)')
+
+    // 关闭秒数：秒位消失、读数收紧（不残留预留宽度）
+    const clockHeight = (await clock.boundingBox())!.height
+    const digitsWidth = (await digits.boundingBox())!.width
+    await openSettings(page)
+    await page.getByRole('switch', { name: '显示秒数' }).uncheck()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    await expect(clock.locator('.issue-clock-seconds')).toHaveCount(0)
+    await expect(time).toMatchAriaSnapshot(`- time: 01:04 PM`)
+    expect(
+      (await clock.locator('.issue-clock-digits').boundingBox())!.width
+    ).toBeLessThan(digitsWidth)
+
+    // 再关闭时区：小题注消失、时钟收短、底部不残留空位
+    await openSettings(page)
+    await page.getByRole('switch', { name: '显示地区与 UTC 偏移' }).uncheck()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    await expect(clock.locator('.issue-clock-zone')).toHaveCount(0)
+    const tightened = await panel.evaluate(() => {
+      const r = (selector: string): { top: number; bottom: number; left: number; right: number; height: number; width: number } => {
+        const box = document.querySelector(selector)!.getBoundingClientRect()
+        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right, height: box.height, width: box.width }
+      }
+      return { clock: r('.issue-clock'), time: r('.issue-clock-time') }
+    })
+    expect(tightened.clock.height).toBeLessThan(clockHeight)
+    expect(tightened.clock.bottom - tightened.time.bottom).toBeLessThanOrEqual(2)
+
+    // 收起态仍只读时分（行为不变）
+    await panel.getByRole('button', { name: '收起阅读小组件' }).click()
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+  })
+
+  test('24 小时制只显示时分时按设置呈现', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date('2026-08-28T05:04:00Z') })
+    await page.clock.pauseAt(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const time = panel.locator('.issue-clock').getByRole('time')
+    await page.evaluate(() => document.fonts.ready)
+    await expect(time).toMatchAriaSnapshot(`- time: 13:04`)
+    await expect(panel.locator('.issue-clock-seconds')).toHaveCount(0)
+    await expect(panel.locator('.issue-clock-period')).toHaveCount(0)
+    await expect(panel.locator('.issue-clock-zone')).toHaveCount(0)
+    const platformFonts = await getPlatformFontsForSelector(
+      page,
+      '.issue-widget-newsprint .issue-clock-hours'
+    )
+    expect(platformFonts.length).toBeGreaterThan(0)
+    expect(platformFonts.every((font) => font.isCustomFont)).toBe(true)
+    expect(platformFonts.map((font) => font.familyName).join(' ')).toMatch(/archivo/i)
+    await panel.getByRole('button', { name: '收起阅读小组件' }).click()
+    await expect(reader.getByRole('button', { name: '展开阅读小组件' }))
+      .toHaveAccessibleDescription('13:04')
+  })
+})
+
 test('其余风格与通用阅读的小组件不因报刊式钩子改变，切回报刊式后恢复', async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -2248,6 +2414,9 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
     await expect(menu).toBeHidden()
     await readerTab.click()
   }
+  // 报刊式时钟的数字字体不得泄漏到其他风格（作用域静态守卫之外的行为回归）
+  const clockFont = (): Promise<string> =>
+    reader.locator('.issue-clock-hours').evaluate((el) => getComputedStyle(el).fontFamily)
 
   await expect(reader.locator('.issue-widget-newsprint')).toBeVisible()
 
@@ -2258,8 +2427,9 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
   await expect(widgetRoot).toHaveAttribute('data-issue-widget-variant', 'folio-light')
   await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
     .toHaveCSS('border-bottom-right-radius', '12px')
+  expect(await clockFont()).not.toContain('Archivo Variable')
 
-  // 千禧网页式
+  // 千禧网页式：液晶读数由 CSS 段块绘制，没有文本数字可被字体泄漏影响
   await selectStyle('千禧网页式')
   await expect(reader.locator('[data-juya-variant="y2k-light"]')).toBeVisible()
   await expect(reader.locator('.issue-widget-newsprint')).toHaveCount(0)
@@ -2274,6 +2444,7 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
     await reader.getByRole('group', { name: '阅读小组件', exact: true })
       .evaluate((el) => getComputedStyle(el).boxShadow)
   ).toContain('6px 6px 0px 0px')
+  expect(await clockFont()).not.toContain('Archivo Variable')
 
   // 通用阅读：钩子默认关闭，没有类也没有变体标识，面板没有报刊式表面
   await selectStyle('关闭（使用通用样式）')
@@ -2282,6 +2453,7 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
   expect(await widgetRoot.getAttribute('data-issue-widget-variant')).toBeNull()
   await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
     .toHaveCSS('background-image', 'none')
+  expect(await clockFont()).not.toContain('Archivo Variable')
 
   // 切回报刊式：直角栏框与纸面恢复
   await selectStyle('90 年代报刊式')

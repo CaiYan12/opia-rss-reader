@@ -7855,4 +7855,44 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     expect(code, '按钮保持原位：段内不得出现位移').not.toMatch(/transform|translate/)
     expect(code, '段内不得新增动画').not.toMatch(/(?:^|[;{\s])animation\s*:/m)
   })
+
+  it('⑥ 时钟读数：数字字体只在作用域内消费，辅助信息走报刊墨色，表格数字锁定字位', () => {
+    const section = widgetSection()
+    const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
+    const time = ruleBySelector(code, '.issue-widget-newsprint .issue-clock-time')
+    expect(time, '时钟读数应有独立规则').not.toBe('')
+    expect(decl(time, 'font-family'), '数字字体应经票 01 的作用域变量取得').toBe(
+      'var(--issue-widget-digits-font)'
+    )
+    expect(decl(time, 'font-variant-numeric'), '时分须用表格数字').toContain('tabular-nums')
+    expect(code, 'juya.css 不得直接写随包字体族名（只在 fonts.css 的作用域内出现）').not.toContain(
+      'Archivo'
+    )
+    for (const selector of [
+      '.issue-widget-newsprint .issue-clock-seconds',
+      '.issue-widget-newsprint .issue-clock-period',
+      '.issue-widget-newsprint .issue-clock > p.issue-clock-zone'
+    ]) {
+      const rule = ruleBySelector(code, selector)
+      expect(rule, `${selector} 应有规则`).not.toBe('')
+      expect(decl(rule, 'color'), `${selector} 应走报刊次要墨色，不得留用应用主题色`).toBe(
+        'var(--jynews-w-muted)'
+      )
+    }
+    // 时制显式沿用数字字体：font-display 的块期内整行同步出现，不只剩时制可见。
+    const period = ruleBySelector(code, '.issue-widget-newsprint .issue-clock-period')
+    expect(decl(period, 'font-family'), '时制须跟随主读数的数字字体').toBe(
+      'var(--issue-widget-digits-font)'
+    )
+  })
+
+  it('⑦ 数字字体回退链不依赖正文根 token（小组件渲染在正文根之外）', () => {
+    const fontCss = readFileSync(join(process.cwd(), 'src/renderer/styles/fonts.css'), 'utf-8')
+    const scope = fontCss.match(/\[data-issue-widget-variant\^='newsprint90s'\]\s*\{[^}]*\}/)?.[0] ?? ''
+    expect(scope, '报刊式小组件作用域应存在').not.toBe('')
+    expect(scope, '不得依赖正文根上的 --jy-* token').not.toContain('--jy-')
+    const stack = decl(scope, '--issue-widget-digits-font')
+    expect(stack, '数字字体栈应以随包字体开头').toContain("'Archivo Variable'")
+    expect(stack, '回退与报刊式的黑体一侧同族').toContain('SimHei')
+  })
 })

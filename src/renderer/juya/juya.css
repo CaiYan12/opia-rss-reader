@@ -3581,6 +3581,56 @@
   background-color: var(--jynews-w-paper);
 }
 
+/* 时钟读数（票 03）：节目表式的窄体直立印刷数字。数字字体只经 --issue-widget-digits-font
+   取得（回退链在 fonts.css 的同一作用域内给出，不读正文根 token）；wdth 收窄、wght 加粗，
+   字位用表格数字锁住。时分是固定的左起点，秒数与时制只向右生长，故跨秒时首字符不动。 */
+.issue-widget-newsprint .issue-clock-time {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  color: var(--jynews-w-ink);
+  font-family: var(--issue-widget-digits-font);
+  font-size: 34px;
+  font-stretch: 80%;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+/* 秒数跟随时分：同一基线、小一号；表格数字让秒位在跳秒时宽度不变。 */
+.issue-widget-newsprint .issue-clock-seconds {
+  color: var(--jynews-w-muted);
+  font-size: 15px;
+  font-variant-numeric: lining-nums tabular-nums;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* 十二小时制：与主读数同一行的小题签。显式沿用数字字体：整行同族后，font-display
+   的块期内整行一起不可见、就绪后一起出现，不会只剩时制先可见而被数字宽度变化带偏。 */
+.issue-widget-newsprint .issue-clock-period {
+  color: var(--jynews-w-muted);
+  font-family: var(--issue-widget-digits-font);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  line-height: 1;
+}
+
+/* 时区与偏移：下一行的小题注；关闭时整行不占位（条件渲染，无预留高度）。
+   选择器带 p：比 .space-y-1 的 `~ :not([hidden])` 多一个元素名，稳压且不依赖源码顺序。 */
+.issue-widget-newsprint .issue-clock > p.issue-clock-zone {
+  margin: 6px 0 0;
+  color: var(--jynews-w-muted);
+  font-family: var(--jynews-w-font-heading);
+  font-size: 10px;
+  letter-spacing: 0.04em;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+
 .issue-widget-newsprint .issue-calendar {
   position: relative;
   z-index: 1;

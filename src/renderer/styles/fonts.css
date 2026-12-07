@@ -19,19 +19,25 @@
  * 守卫）；其余风格、通用阅读与 Mini 不引用它，渲染与可访问树不受影响。
  *
  * 作用域规则放在本文件而不是 juya.css：本票是共享层预置，不碰任何风格段；票 02 补上报刊式
- * 小组件钩子后，由票 02/03 在 juya.css 的报刊式小组件段消费下面这个变量。 */
+ * 小组件钩子，票 03 在 juya.css 的报刊式小组件段消费下面这个变量。 */
 @font-face {
   font-family: 'Archivo Variable';
   font-style: normal;
-  font-display: swap;
+  /* block：随包字体在报刊式小组件挂载时才首次使用。swap 允许首帧先画回退字形再替换
+     （票 03 实测：字体请求延迟 1200ms 时主读数宽度跳 6.97px，字形与字位都变）；
+     block 期间文本不可见但布局按回退度量预留，字体就绪后整行以最终字形出现，
+     不闪回退字形。同源字体正常数毫秒内就绪，块期不可感知。 */
+  font-display: block;
   font-weight: 100 900;
   font-stretch: 62% 125%;
   src: url('../assets/fonts/archivo-latin-standard-normal.woff2') format('woff2-variations');
 }
 
 /* 报刊式小组件作用域：只有这里把随包字体暴露给读数。
- * 产品目前还没有元素带 newsprint90s 的小组件变体标识（票 02 补），所以今天没有任何内容
- * 用到它；作用域外该自定义属性未定义，误用它会退回继承字体而不是悄悄换字形。 */
+ * 回退链在本作用域内自定义：小组件渲染在正文根之外，读不到正文根上的 --jy-font-body。
+ * 回退取报刊式的黑体一侧（宋体用于刊期小字，星期列名与印刷数字用黑体），与 juya.css 的
+ * --jynews-w-font-heading 同族；不引用任何正文根 token。作用域外该自定义属性未定义，
+ * 误用它会退回继承字体而不是悄悄换字形。 */
 [data-issue-widget-variant^='newsprint90s'] {
-  --issue-widget-digits-font: 'Archivo Variable', var(--jy-font-body, 'Segoe UI', 'Noto Sans SC', sans-serif);
+  --issue-widget-digits-font: 'Archivo Variable', SimHei, 'Noto Sans SC', sans-serif;
 }

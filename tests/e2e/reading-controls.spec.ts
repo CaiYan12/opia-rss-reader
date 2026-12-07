@@ -2128,3 +2128,161 @@ test('波普艺术式日历按设置翻月换期并恢复阅读位置，当前�
   await expect(septemberIssue).toHaveCSS('background-color', 'rgb(224, 36, 94)')
   await expect(septemberIssue).toHaveCSS('box-shadow', 'rgb(20, 20, 20) 2px 2px 0px 0px')
 })
+
+test('90 年代报刊式浮窗是直角栏框与暖纸面，亮暗两侧各读成自己的纸面，收起入口的名称与关系不变', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'system',
+      juyaLightStyleId: 'newsprint90s',
+      juyaDarkStyleId: 'newsprint90s',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-newsprint')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+
+  // 钩子：报刊式第一次拿到自己的类与变体标识（此前两者都没有，只会退到通用外观）
+  await expect(root).toBeVisible()
+  await expect(root).toHaveAttribute('data-issue-widget-variant', 'newsprint90s-light')
+  // 票 01 预置的随包字体作用域被这个标识命中（读数排版归票 03）
+  expect(
+    await root.evaluate((el) => getComputedStyle(el).getPropertyValue('--issue-widget-digits-font'))
+  ).toContain('Archivo Variable')
+
+  // 直角栏框 + 粗细两级墨线：外框 2px，标题行下沿 1px
+  for (const corner of [
+    'border-top-left-radius',
+    'border-top-right-radius',
+    'border-bottom-left-radius',
+    'border-bottom-right-radius'
+  ] as const) {
+    await expect(panel).toHaveCSS(corner, '0px')
+  }
+  await expect(panel).toHaveCSS('border-top-width', '2px')
+  await expect(panel).toHaveCSS('border-top-style', 'solid')
+  await expect(panel).toHaveCSS('border-top-color', 'rgb(47, 42, 32)')
+  const controls = panel.locator('.issue-widget-controls')
+  await expect(controls).toHaveCSS('border-bottom-width', '1px')
+
+  // 亮侧纸面：暖黄旧报纸
+  await expect(panel).toHaveCSS('background-color', 'rgb(240, 231, 207)')
+
+  // 纸纹只在装饰层：面板自身不铺纹理，读数与小字各自带纯色垫底
+  expect(await panel.evaluate((el) => getComputedStyle(el, '::before').backgroundImage)).toContain(
+    'gradient'
+  )
+  expect(await panel.evaluate((el) => getComputedStyle(el).backgroundImage)).toBe('none')
+  for (const selector of ['.issue-widget-controls', '.issue-clock', '.issue-calendar']) {
+    await expect(panel.locator(selector)).toHaveCSS('background-color', 'rgb(240, 231, 207)')
+  }
+
+  // 标题行：黑体小标；收起键是方角墨线键，可访问名称与关系不变
+  const label = controls.locator('span', { hasText: '阅读小组件' })
+  await expect(label).toBeVisible()
+  expect(await label.evaluate((el) => getComputedStyle(el).fontFamily)).toContain('SimHei')
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const panelId = await panel.getAttribute('id')
+  await expect(collapse).toHaveCSS('border-top-left-radius', '0px')
+  await expect(collapse).toHaveAttribute('aria-expanded', 'true')
+  expect(await collapse.getAttribute('aria-controls')).toBe(panelId)
+
+  // 收起入口：名称、aria-controls / aria-expanded / aria-describedby 关系与焦点转移都不变
+  await collapse.press('Enter')
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  await expect(capsule).toBeFocused()
+  await expect(capsule).toHaveAttribute('aria-expanded', 'false')
+  expect(await capsule.getAttribute('aria-controls')).toBe(panelId)
+  await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+  await capsule.press('Enter')
+  await expect(collapse).toBeFocused()
+
+  // 暗侧：灯下的深暖纸，同一副直角栏框与墨线层级
+  await page.evaluate(() => {
+    window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+  })
+  await expect(reader.locator('[data-juya-variant="newsprint90s-dark"]')).toBeVisible()
+  await expect(root).toHaveAttribute('data-issue-widget-variant', 'newsprint90s-dark')
+  await expect(panel).toHaveCSS('background-color', 'rgb(38, 32, 25)')
+  await expect(panel).toHaveCSS('border-top-color', 'rgb(201, 191, 164)')
+  await expect(panel).toHaveCSS('border-top-left-radius', '0px')
+  await expect(panel).toHaveCSS('border-top-width', '2px')
+  await expect(controls).toHaveCSS('border-bottom-width', '1px')
+  await expect(panel.locator('.issue-clock')).toHaveCSS('background-color', 'rgb(38, 32, 25)')
+})
+
+test('其余风格与通用阅读的小组件不因报刊式钩子改变，切回报刊式后恢复', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'system',
+      juyaLightStyleId: 'newsprint90s',
+      juyaDarkStyleId: 'newsprint90s'
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const widgetRoot = reader.locator('.issue-widget')
+  const menu = page.locator('.menu-pop')
+  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const styleTrigger = page.getByText('亮色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+  const selectStyle = async (name: string): Promise<void> => {
+    await openSettings(page)
+    await styleTrigger.click()
+    await menu.getByText(name, { exact: true }).click()
+    await expect(menu).toBeHidden()
+    await readerTab.click()
+  }
+
+  await expect(reader.locator('.issue-widget-newsprint')).toBeVisible()
+
+  // 纸感精读式：没有报刊式的类，变体标识仍是它自己的，折角小笺照旧
+  await selectStyle('纸感精读式')
+  await expect(reader.locator('[data-juya-variant="folio-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-newsprint')).toHaveCount(0)
+  await expect(widgetRoot).toHaveAttribute('data-issue-widget-variant', 'folio-light')
+  await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
+    .toHaveCSS('border-bottom-right-radius', '12px')
+
+  // 千禧网页式
+  await selectStyle('千禧网页式')
+  await expect(reader.locator('[data-juya-variant="y2k-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-newsprint')).toHaveCount(0)
+  await expect(widgetRoot).toHaveAttribute('data-issue-widget-variant', 'y2k-light')
+
+  // 波普艺术式：标贴硬影照旧
+  await selectStyle('波普艺术式')
+  await expect(reader.locator('[data-juya-variant="pop-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-newsprint')).toHaveCount(0)
+  await expect(widgetRoot).toHaveAttribute('data-issue-widget-variant', 'pop-light')
+  expect(
+    await reader.getByRole('group', { name: '阅读小组件', exact: true })
+      .evaluate((el) => getComputedStyle(el).boxShadow)
+  ).toContain('6px 6px 0px 0px')
+
+  // 通用阅读：钩子默认关闭，没有类也没有变体标识，面板没有报刊式表面
+  await selectStyle('关闭（使用通用样式）')
+  await expect(reader.locator('.reader-body')).toBeVisible()
+  await expect(reader.locator('.issue-widget-newsprint')).toHaveCount(0)
+  expect(await widgetRoot.getAttribute('data-issue-widget-variant')).toBeNull()
+  await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
+    .toHaveCSS('background-image', 'none')
+
+  // 切回报刊式：直角栏框与纸面恢复
+  await selectStyle('90 年代报刊式')
+  await expect(reader.locator('[data-juya-variant="newsprint90s-light"]')).toBeVisible()
+  await expect(reader.locator('.issue-widget-newsprint')).toBeVisible()
+  await expect(widgetRoot).toHaveAttribute('data-issue-widget-variant', 'newsprint90s-light')
+  await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
+    .toHaveCSS('background-color', 'rgb(240, 231, 207)')
+})

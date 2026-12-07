@@ -3457,6 +3457,203 @@
   }
 }
 
+/* ---- 阅读小组件（newsprint90s，2026-12-07，SPEC-2026-12-07-newsprint90s-reading-widgets / 票 02）----
+   落位：本段排在报刊式页面段内、订阅页头版各段之前，因此既不落入波普头版守卫的零动效切片，
+   也不落入报刊式头版守卫的零动效切片（两处切片的起点都按选择器字面定位，注释里不得出现它们）。
+   外框：直角栏框 2px 实线（最粗一级）+ 标题行下沿 1px 细线 + 时钟与日历之间 1px 细线，
+   靠粗细两级墨线拉开层级；面板与收起短签共用同一副栏框。
+   纸面：亮侧暖黄旧报纸、暗侧灯下深暖纸（两变体各带一份 token）。纸纹只铺在面板的 ::before
+   装饰层：零 DOM、零动画、不用 filter，content 为空串、不进指针路径、z-index 0；承载文字的
+   标题行、时钟与日历各自带纯色垫底并浮在它之上，读数与小字下方保持平净。
+   钩子：小组件渲染在正文根之外，读不到正文根上的 --jy-* 与变体属性，故两变体各带一份
+   --jynews-w-* token；变体覆盖一律写成紧贴的复合选择器。
+   动效：按钮保持原位（段内零位移、零动画）；悬停以反白表示且只写在「减少动效：无偏好」
+   媒体块内，减少动效块显式复位到静态外观。 */
+
+.issue-widget-newsprint[data-issue-widget-variant='newsprint90s-light'] {
+  /* 取色来源：全部取自本页亮侧变体块（#27 旧纸面轮次定下的集合）——纸面取 --jy-card、
+     墨线取 --jy-border、标题取 --jy-heading、正文取 --jy-text、次要取 --jy-muted、
+     编辑红取 --jy-accent 与 --jy-focus，逐字节相同，不引入新色相。
+     对比度（对纸面 #f0e7cf，WCAG 实算）：正文 10.76、标题 13.62、次要 5.79（普通文字 ≥4.5）；
+     墨线 11.57、焦点环 7.54（非文本 ≥3）；反白（纸色字压墨底）11.57。 */
+  --jynews-w-paper: #f0e7cf;
+  --jynews-w-ink: #2f2a20;
+  --jynews-w-heading: #211d14;
+  --jynews-w-text: #33301f;
+  --jynews-w-muted: #5f5747;
+  --jynews-w-accent: #8b1a1a;
+  --jynews-w-focus: #8b1a1a;
+  --jynews-w-font-heading: SimHei, 'Noto Sans SC', sans-serif;
+  /* 纸纹两层的色相取自页面纸纹（纤维 rgba(104, 86, 52, …) 与 3px 横纹 rgba(120, 100, 60, …)），
+     alpha 从页面的 0.010 / 0.018 提到 0.06 / 0.05：小组件的纹理只露在纸边与栏间（文字块自带
+     纯色垫底），不叠在字形上，因此不必按页面「纸纹最不利行」的口径压低；反过来，页面那组
+     alpha 在浮窗这一尺度里实渲染看不出纤维与印刷颗粒（票 02 截图复看），故取高一档。 */
+  --jynews-w-fiber: rgba(104, 86, 52, 0.06);
+  --jynews-w-grain: rgba(120, 100, 60, 0.05);
+}
+
+.issue-widget-newsprint[data-issue-widget-variant='newsprint90s-dark'] {
+  /* 取色来源：全部取自本页暗侧变体块（#27 灯下暖暗纸）——纸面取 --jy-card、墨线取 --jy-border、
+     标题取 --jy-heading、正文取 --jy-text、次要取 --jy-muted、编辑红取 --jy-accent、
+     焦点取 --jy-focus（暗侧焦点与强调不同值），逐字节相同，不引入新色相。
+     对比度（对纸面 #262019，WCAG 实算）：正文 10.01、标题 12.96、次要 5.66（普通文字 ≥4.5）；
+     墨线 8.80、焦点环 8.92（非文本 ≥3）；反白（纸色字压墨底）8.80。 */
+  --jynews-w-paper: #262019;
+  --jynews-w-ink: #c9bfa4;
+  --jynews-w-heading: #efe6cf;
+  --jynews-w-text: #d6cbb2;
+  --jynews-w-muted: #a2997b;
+  --jynews-w-accent: #d05555;
+  --jynews-w-focus: #e8b4b4;
+  --jynews-w-font-heading: SimHei, 'Noto Sans SC', sans-serif;
+  /* 暗侧纸纹：纤维与横纹沿用页面暗侧的两道暖纸纤维与极淡白噪点色相，alpha 与亮侧同取
+     0.06 / 0.05（理由见亮侧同名 token 的注释）。 */
+  --jynews-w-fiber: rgba(107, 92, 60, 0.06);
+  --jynews-w-grain: rgba(255, 255, 255, 0.05);
+}
+
+/* 面板：直角栏框（2px 实线，最粗一级）+ 相对定位（给纸纹装饰层当包含块）。
+   面板自身不铺纹理（background-image 显式置 none），纹理只在下面的 ::before 里。 */
+.issue-widget-newsprint .issue-widget-panel {
+  position: relative;
+  padding: 10px 12px 12px;
+  border: 2px solid var(--jynews-w-ink);
+  border-radius: 0;
+  background-color: var(--jynews-w-paper);
+  background-image: none;
+  color: var(--jynews-w-text);
+  box-shadow: none;
+}
+
+/* 收起短签：同一副直角栏框与纸面（它的内容与单开收拢归票 07）。 */
+.issue-widget-newsprint .issue-widget-capsule {
+  border: 2px solid var(--jynews-w-ink);
+  border-radius: 0;
+  background-color: var(--jynews-w-paper);
+  color: var(--jynews-w-text);
+  box-shadow: none;
+}
+
+/* 纸纹装饰层：只画纹理，不承载任何文字（content 为空串），也不进指针路径；
+   z-index: 0 把它压在文字块的纯色垫底之下。 */
+.issue-widget-newsprint .issue-widget-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+  background-image: radial-gradient(circle at 32% 38%, var(--jynews-w-fiber) 0.5px, transparent 1px), radial-gradient(circle at 68% 62%, var(--jynews-w-fiber) 0.5px, transparent 1px), repeating-linear-gradient(0deg, var(--jynews-w-grain) 0 1px, transparent 1px 3px);
+  background-size: 7px 7px, 11px 11px, auto;
+  background-repeat: repeat, repeat, repeat;
+}
+
+/* 标题行：浮在纹理之上 + 纯色垫底；下沿 1px 细线（第二级墨线）。 */
+.issue-widget-newsprint .issue-widget-controls {
+  position: relative;
+  z-index: 1;
+  margin: 0 0 8px;
+  padding: 0 0 6px;
+  border-bottom: 1px solid var(--jynews-w-ink);
+  background-color: var(--jynews-w-paper);
+}
+
+/* 标题小标：与页面栏目条同族的黑体、字距 4px（印刷小标的字距量级）。 */
+.issue-widget-newsprint .issue-widget-controls > span {
+  color: var(--jynews-w-heading);
+  font-family: var(--jynews-w-font-heading);
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 4px;
+}
+
+/* 收起键：方角墨线键，静止态只有边线与墨色（悬停反白见下方媒体块）。 */
+.issue-widget-newsprint .issue-widget-controls button {
+  border: 1px solid var(--jynews-w-ink);
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--jynews-w-ink);
+}
+
+/* 时钟与日历：各自带纯色垫底并浮在纹理之上，读数与小字下方保持平净。 */
+.issue-widget-newsprint .issue-clock {
+  position: relative;
+  z-index: 1;
+  background-color: var(--jynews-w-paper);
+}
+
+.issue-widget-newsprint .issue-calendar {
+  position: relative;
+  z-index: 1;
+  background-color: var(--jynews-w-paper);
+}
+
+/* 时钟与日历之间的分隔线：1px 细线（第三处细线，与外框的 2px 拉开层级）。 */
+.issue-widget-newsprint .issue-widget-rule {
+  position: relative;
+  z-index: 1;
+  margin: 8px 0;
+  border: 0;
+  border-top: 1px solid var(--jynews-w-ink);
+  background-color: var(--jynews-w-paper);
+}
+
+/* 焦点环：小组件读不到正文根上的焦点 token，故用自带的 --jynews-w-focus。 */
+.issue-widget-newsprint button:enabled:focus-visible {
+  outline: 2px solid var(--jynews-w-focus);
+  outline-offset: 2px;
+}
+
+/* 按压：反白 + 边线加粗到 2px。按钮外框不变（border-box 下内容盒相应收 1px，图标仍居中），
+   因此不产生位移。 */
+.issue-widget-newsprint .issue-widget-controls button:enabled:active {
+  border-width: 2px;
+  background-color: var(--jynews-w-ink);
+  color: var(--jynews-w-paper);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-newsprint .issue-widget-controls button {
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  }
+
+  .issue-widget-newsprint .issue-widget-capsule {
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
+  }
+
+  /* 悬停：反白（墨底纸字），按钮保持原位。 */
+  .issue-widget-newsprint .issue-widget-controls button:enabled:hover {
+    background-color: var(--jynews-w-ink);
+    color: var(--jynews-w-paper);
+  }
+
+  .issue-widget-newsprint .issue-widget-capsule:enabled:hover {
+    background-color: var(--jynews-w-ink);
+    color: var(--jynews-w-paper);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-newsprint .issue-widget-controls button {
+    transition: none;
+  }
+
+  .issue-widget-newsprint .issue-widget-capsule {
+    transition: none;
+  }
+
+  /* 显式复位：共享层 JSX 里的悬停底色在本作用域不生效，减少动效时悬停回到静态外观
+     （靠边线、墨色与焦点环区分操作结果）。 */
+  .issue-widget-newsprint .issue-widget-controls button:enabled:hover {
+    background-color: transparent;
+    color: var(--jynews-w-ink);
+  }
+
+  .issue-widget-newsprint .issue-widget-capsule:enabled:hover {
+    background-color: var(--jynews-w-paper);
+    color: var(--jynews-w-text);
+  }
+}
+
 /* ---- 订阅页头版（#30）：card/grid 两态 ----
    去卡片化：期号条目不再有卡片底色/边框/阴影，改用 1px 细线分隔，标题成为第一视觉。
    只接 .juya-feed-grid（通用 card/grid；magazine 的其余条目复用该网格，故一并回到 card 形态）。

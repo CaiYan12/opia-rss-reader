@@ -59,6 +59,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const folio = variantId === 'folio-light' || variantId === 'folio-dark'
   const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
   const pop = variantId === 'pop-light' || variantId === 'pop-dark'
+  // 90 年代报刊式（票 02）：钩子可选且默认关闭 —— 只有实际生效的报刊式变体才追加专属类与
+  // 变体标识；其余七种风格与通用阅读（variantId 为 undefined）拿不到任何报刊式样式。
+  const newsprint = variantId === 'newsprint90s-light' || variantId === 'newsprint90s-dark'
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
@@ -150,11 +153,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   return (
     <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}`}
+      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}${newsprint ? ' issue-widget-newsprint' : ''}`}
       style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
-      data-issue-widget-variant={folio || y2k || pop ? variantId : undefined}
+      data-issue-widget-variant={folio || y2k || pop || newsprint ? variantId : undefined}
       data-clock-only={(y2k || pop) && clockOnly ? true : undefined}
       data-calendar-only={pop && calendarOnly ? true : undefined}
       onBlur={(event) => {
@@ -182,7 +185,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         }}
         className={
           'issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text' +
-          (folio || y2k ? '' : ' shadow-sm hover:shadow-md')
+          (folio || y2k || newsprint ? '' : ' shadow-sm hover:shadow-md')
         }
       >
         <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
@@ -215,7 +218,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           title={capsuleTitle}
           className={
             'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
-            (folio || y2k ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+            (folio || y2k || newsprint ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
           }
           onClick={(event) => setExpanded(true, event.detail > 0)}
         >

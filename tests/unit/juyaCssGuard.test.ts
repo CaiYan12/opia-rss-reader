@@ -7708,3 +7708,124 @@ describe('CSS 注释与实现一致性守卫（2026-12-07 retro 第 1 条）', (
     expect(offenders, `注释称无文字但实际承载文本：\n${offenders.join('\n')}`).toEqual([])
   })
 })
+
+describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-newsprint90s-reading-widgets / 票 02）', () => {
+  /** 报刊式小组件段：从本组段头注释到订阅页头版（#30）段头之前。
+   *
+   *  落位要求：段必须落在 newsprint 页面段内、且排在报刊式订阅页头版容器之前，这样既不落入
+   *  波普头版守卫的零动效切片（波普头版首条规则 → 「90 年代报刊式」段头），也不落入报刊式
+   *  头版守卫的零动效切片（报刊式头版容器 → 下一风格段头）。段内注释因此不得出现这两个选择器
+   *  的完整字面。 */
+  const HEAD = '阅读小组件（newsprint90s，2026-12-07'
+  const widgetSection = (): string => {
+    const from = css.indexOf(HEAD)
+    const to = css.indexOf('订阅页头版（#30）')
+    expect(from, '报刊式小组件段起点应存在').toBeGreaterThan(0)
+    expect(to, '订阅页头版段起点应存在').toBeGreaterThan(from)
+    return css.slice(from, to)
+  }
+
+  it('① 落位：段在 newsprint 页面段内，且在两处零动效切片之外', () => {
+    const at = css.indexOf(HEAD)
+    expect(at, '段起点应存在').toBeGreaterThan(css.indexOf('90 年代报刊式'))
+    expect(at, '不得落入报刊式头版守卫的零动效切片').toBeLessThan(
+      css.indexOf('.jynews .jynews-feed-masthead')
+    )
+    expect(at, '不得落入波普头版守卫的零动效切片').toBeGreaterThan(
+      css.indexOf('.jypop .jypop-feed-masthead {')
+    )
+    const section = widgetSection()
+    expect(section, '段内不得出现波普头版选择器的完整字面').not.toContain(
+      '.jypop .jypop-feed-masthead {'
+    )
+    expect(section, '段内不得出现报刊式头版选择器的完整字面').not.toContain(
+      '.jynews .jynews-feed-masthead'
+    )
+    expect(section, '段内不得残留胶囊圆角').not.toContain('999px')
+  })
+
+  it('② 作用域限定：段内每条规则都挂在 .issue-widget-newsprint 下，且不读正文根 token', () => {
+    const section = widgetSection()
+    const masked = section.replace(/\/\*[\s\S]*?\*\//g, (comment) => ' '.repeat(comment.length))
+    const heads: string[] = []
+    for (let i = masked.indexOf('{'); i >= 0; i = masked.indexOf('{', i + 1)) {
+      let j = i
+      while (j > 0 && !'{};'.includes(masked[j - 1])) j -= 1
+      const head = masked.slice(j, i).trim()
+      if (head.startsWith('@media')) continue
+      heads.push(head)
+    }
+    expect(heads.length, '段内应有规则').toBeGreaterThan(0)
+    for (const head of heads) {
+      for (const selector of head.split(',').map((s) => s.trim()).filter(Boolean)) {
+        expect(selector, `规则必须限定在报刊式小组件作用域内：${selector}`).toContain(
+          '.issue-widget-newsprint'
+        )
+      }
+    }
+    // 小组件渲染在 .juya-root 之外：读不到 [data-juya-variant] 上的 --jy-*，也挂不到该属性
+    expect(section, '不得读正文根上的 --jy-* token').not.toMatch(/var\(--jy-/)
+    expect(section, '不得挂正文根的变体属性').not.toContain('[data-juya-variant=')
+  })
+
+  it('③ 复合选择器：变体覆盖写成紧贴的复合形态，两变体各带一份 token', () => {
+    const section = widgetSection()
+    expect(section, '不得出现「变体属性 + 空格 + 风格类」的死形态').not.toMatch(
+      /\[data-issue-widget-variant='[^']+'\]\s+\./
+    )
+    for (const variant of ['newsprint90s-light', 'newsprint90s-dark']) {
+      const tokens =
+        section.match(
+          new RegExp(`\\.issue-widget-newsprint\\[data-issue-widget-variant='${variant}'\\] \\{[^}]*\\}`)
+        )?.[0] ?? ''
+      expect(tokens, `${variant} 应自带 token 块`).not.toBe('')
+      expect(tokens, `${variant} 应自带纸面 token`).toMatch(/--jynews-w-paper:\s*#[0-9a-f]{6}/)
+      expect(tokens, `${variant} 应自带墨线 token`).toMatch(/--jynews-w-ink:\s*#[0-9a-f]{6}/)
+      expect(tokens, `${variant} 应自带焦点 token`).toMatch(/--jynews-w-focus:\s*#[0-9a-f]{6}/)
+    }
+  })
+
+  it('④ 纸纹只落在装饰层，承载文字的块各自带纯色垫底', () => {
+    const section = widgetSection()
+    const blocks = extractBlocks(section, /(?:^|\n)\s*[^\n{]*\{/)
+    const textured = blocks.filter((block) => /background-image:\s*[^;]*gradient/.test(block))
+    expect(textured.length, '纸纹层应存在（不许靠删掉纹理来通过）').toBeGreaterThan(0)
+    for (const block of textured) {
+      const head = block.slice(0, block.indexOf('{')).trim()
+      expect(/::(?:before|after)$/.test(head), `纸纹必须落在伪元素装饰层：${head}`).toBe(true)
+      expect(decl(block, 'content'), `${head} 的 content 必须为空串`).toMatch(/^''$|^""$/)
+      expect(decl(block, 'pointer-events'), `${head} 必须 pointer-events: none`).toBe('none')
+      expect(decl(block, 'z-index'), `${head} 必须显式 z-index: 0`).toBe('0')
+      expect(block, `${head} 不得用 filter（会参与文字抗锯齿）`).not.toContain('filter:')
+    }
+    // 承载文字的三个块：浮在纹理之上（position + z-index）并自带纯色垫底，纹理让位
+    for (const cls of ['.issue-widget-controls', '.issue-clock', '.issue-calendar']) {
+      const own = blocks.filter((block) => block.slice(0, block.indexOf('{')).includes(cls))
+      expect(own.length, `${cls} 应有规则`).toBeGreaterThan(0)
+      const backing = own.find((block) =>
+        decl(block, 'background-color').includes('var(--jynews-w-paper)')
+      )
+      expect(backing, `${cls} 必须自带纯色垫底（纹理让位）`).toBeTruthy()
+      expect(decl(backing!, 'position'), `${cls} 必须是定位元素才能压在纹理之上`).toBe('relative')
+      expect(Number(decl(backing!, 'z-index')), `${cls} 的 z-index 必须高于纹理层的 0`).toBeGreaterThan(0)
+    }
+  })
+
+  it('⑤ 动效纪律：悬停只在无偏好媒体块内，减少动效块显式复位，按钮保持原位', () => {
+    const section = widgetSection()
+    const noPref = extractBlocks(section, /@media \(prefers-reduced-motion: no-preference\) \{/)
+    expect(noPref.length, '无偏好媒体块应存在').toBeGreaterThan(0)
+    expect(noPref.join('\n'), '收起键的悬停应在媒体块内').toContain(
+      '.issue-widget-controls button:enabled:hover'
+    )
+    const reduce = extractBlocks(section, /@media \(prefers-reduced-motion: reduce\) \{/)
+    expect(reduce.length, '减少动效块应存在（不许靠通用兜底）').toBeGreaterThan(0)
+    expect(reduce.join('\n'), '减少动效块须显式复位悬停').toContain(':hover')
+    let outside = section
+    for (const block of [...noPref, ...reduce]) outside = outside.split(block).join('')
+    expect(outside.includes(':hover'), '悬停规则只允许出现在无偏好块与减少动效块的复位里').toBe(false)
+    const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(code, '按钮保持原位：段内不得出现位移').not.toMatch(/transform|translate/)
+    expect(code, '段内不得新增动画').not.toMatch(/(?:^|[;{\s])animation\s*:/m)
+  })
+})

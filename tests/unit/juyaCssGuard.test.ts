@@ -8029,4 +8029,38 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
       /\.issue-calendar-grid[^{},]*\.issue-calendar-empty/
     )
   })
+
+  it('⑩ 面板滚动：含日历时预留对称滚动条槽，末行焦点有滚动净空，面板不被放开', () => {
+    const section = widgetSection()
+    const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
+
+    // 六周月份出现滚动条时两侧各预留一份槽，内容盒宽度不随「有／无溢出」变化。
+    const gutterSelector = '.issue-widget-newsprint .issue-widget-panel:has(> .issue-calendar)'
+    const gutterRule = ruleBySelector(code, gutterSelector)
+    expect(gutterRule, '带日历的面板应预留滚动条槽').not.toBe('')
+    expect(decl(gutterRule, 'scrollbar-gutter'), '滚动条槽须稳定预留').toContain('stable')
+    expect(decl(gutterRule, 'scrollbar-gutter'), '滚动条槽须两侧对称').toContain('both-edges')
+
+    // 只在含日历时生效：基础面板规则不得预留槽（单开时钟不额外吃宽度）。
+    const panelRule = ruleBySelector(code, '.issue-widget-newsprint .issue-widget-panel')
+    expect(panelRule, '面板基础规则应存在').not.toBe('')
+    expect(decl(panelRule, 'scrollbar-gutter'), '面板基础规则不应预留滚动条槽').toBe('')
+
+    // 末行焦点净空：键盘把日期键滚进可视区时，滚动口底部要留出环外扩之外的距离。
+    expect(decl(panelRule, 'scroll-padding-bottom'), '末行焦点需要滚动净空').not.toBe('')
+    expect(
+      Number.parseFloat(decl(panelRule, 'scroll-padding-bottom')),
+      '滚动净空必须是正数'
+    ).toBeGreaterThan(0)
+
+    // 不得放开共享层的高度与滚动约束（max-height: 100% / overflow-y: auto）。
+    for (const match of code.matchAll(/([^{}]+)\{([^}]*)\}/g)) {
+      const head = match[1]!.trim()
+      if (!head.includes('.issue-widget-panel')) continue
+      const body = match[2]!
+      expect(decl(body, 'max-height'), `面板不得放开高度：${head}`).not.toBe('none')
+      expect(decl(body, 'overflow'), `面板不得放开滚动：${head}`).not.toBe('visible')
+      expect(decl(body, 'overflow-y'), `面板不得放开滚动：${head}`).not.toBe('visible')
+    }
+  })
 })

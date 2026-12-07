@@ -1,4 +1,4 @@
-import { expect, test, type Locator } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { getPlatformFontsForSelector } from './platform-fonts'
@@ -27,6 +27,48 @@ const expectTranslation = async (locator: Locator, x: number, y: number): Promis
     })
     .toBe(`${x.toFixed(2)},${y.toFixed(2)}`)
 }
+
+/** 焦点环外缘是否完整落在面板可视区内。
+ *
+ *  外扩量按计算样式取（outline-width + outline-offset），不复制样式表取值；面板可视区 =
+ *  面板 border box 内缩四边 border（滚动口裁剪到 padding box）。同时记录面板滚动位置，
+ *  用来区分「键盘把末行滚进可视区」与「页面恰好排得下」。 */
+const readRingFit = (target: Locator): Promise<{
+  ring: number
+  scrollTop: number
+  maxScroll: number
+  inside: { left: boolean; right: boolean; top: boolean; bottom: boolean }
+  gap: { right: number; bottom: number }
+}> =>
+  target.evaluate((el) => {
+    const panel = el.closest('.issue-widget-panel') as HTMLElement
+    const panelBox = panel.getBoundingClientRect()
+    const panelStyle = getComputedStyle(panel)
+    const keyBox = el.getBoundingClientRect()
+    const keyStyle = getComputedStyle(el)
+    const ring =
+      (Number.parseFloat(keyStyle.outlineWidth) || 0) +
+      (Number.parseFloat(keyStyle.outlineOffset) || 0)
+    const left = panelBox.left + (Number.parseFloat(panelStyle.borderLeftWidth) || 0)
+    const right = panelBox.right - (Number.parseFloat(panelStyle.borderRightWidth) || 0)
+    const top = panelBox.top + (Number.parseFloat(panelStyle.borderTopWidth) || 0)
+    const bottom = panelBox.bottom - (Number.parseFloat(panelStyle.borderBottomWidth) || 0)
+    return {
+      ring,
+      scrollTop: panel.scrollTop,
+      maxScroll: panel.scrollHeight - panel.clientHeight,
+      inside: {
+        left: keyBox.left - ring >= left,
+        right: keyBox.right + ring <= right,
+        top: keyBox.top - ring >= top,
+        bottom: keyBox.bottom + ring <= bottom
+      },
+      gap: {
+        right: right - (keyBox.right + ring),
+        bottom: bottom - (keyBox.bottom + ring)
+      }
+    }
+  })
 
 test.describe('Y2K 仅时钟', () => {
   test.use({ timezoneId: 'Asia/Kolkata' })
@@ -2687,6 +2729,464 @@ test.describe('90 年代报刊式期号日历', () => {
     await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
     await expect(reader.locator('.issue-calendar-empty')).toHaveCount(0)
     await expect(reader.getByText('本月无期号')).toHaveCount(0)
+  })
+
+  /** 六周月份样本：2026-08 以周一为首列（8/1 周六起，8/31 收在第 6 行），
+   *  8/31 是末行的可聚焦期号；9 月以 9/2 提供下一个月。 */
+  const loadSixWeekAugust = async (page: Page, height: number, zoom = 1): Promise<void> => {
+    await page.setViewportSize({ width: 1600, height })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const endOfMonth = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-31/',
+      link: 'https://daily.juya.uk/issues/2026-08-31/',
+      title: '2026-08-31',
+      pubDate: '2026-08-31T08:00:00Z'
+    })
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), endOfMonth, september],
+      settings: {
+        // system 让 opia-test-system-theme 事件能切到暗侧（票 04 同一夹具口径）。
+        themeMode: 'system',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s',
+        uiZoom: zoom,
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+  }
+
+  const readCalendarRows = (grid: Locator): Promise<number> =>
+    grid.locator('.issue-calendar-day').evaluateAll(
+      (days) => new Set(days.map((day) => Math.round(day.getBoundingClientRect().top))).size
+    )
+
+  const readGridLayout = (panel: Locator): Promise<{
+    gutter: number
+    gutterRule: string
+    overflowX: number
+    overflowY: number
+    paddingLeft: number
+    paddingRight: number
+    gridLeft: number
+    gridRight: number
+    gridWidth: number
+    centerOffset: number
+  }> =>
+    panel.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const rect = el.getBoundingClientRect()
+      const borderLeft = Number.parseFloat(style.borderLeftWidth) || 0
+      const borderRight = Number.parseFloat(style.borderRightWidth) || 0
+      const gutter = el.offsetWidth - el.clientWidth - borderLeft - borderRight
+      // both-edges 下两侧各占一半；以此还原滚动口（不含槽）的左缘。
+      const contentLeft = rect.left + borderLeft + gutter / 2
+      const grid = el.querySelector('.issue-calendar-grid')!.getBoundingClientRect()
+      return {
+        gutter,
+        gutterRule: style.scrollbarGutter,
+        overflowX: el.scrollWidth - el.clientWidth,
+        overflowY: el.scrollHeight - el.clientHeight,
+        paddingLeft: Number.parseFloat(style.paddingLeft) || 0,
+        paddingRight: Number.parseFloat(style.paddingRight) || 0,
+        gridLeft: grid.left - contentLeft,
+        gridRight: contentLeft + el.clientWidth - grid.right,
+        gridWidth: grid.width,
+        centerOffset: grid.left + grid.width / 2 - (contentLeft + el.clientWidth / 2)
+      }
+    })
+
+  test('六周月份完整不裁切，六周与五周之间栏线、翻月键、时钟与收起键不跳位', async ({ page }) => {
+    await loadSixWeekAugust(page, 520)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const weekdays = grid.locator('.issue-calendar-weekday')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    // 报刊式时钟不是独立分组（role 只在 y2k / pop 分支下发），用类名取几何。
+    const clock = panel.locator('.issue-clock')
+    const lastKey = calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
+    expect(await readCalendarRows(grid), '2026-08 应为六周').toBe(6)
+    expect(await lastKey.isVisible(), '末行应有可聚焦期号 8/31').toBe(true)
+
+    // 日历区自身不裁切：六个日期行的底边都在网格盒内（行数随月份自然变化）。
+    const fit = await grid.evaluate((el) => {
+      const gridBox = el.getBoundingClientRect()
+      const days = [...el.querySelectorAll('.issue-calendar-day')].map((day) =>
+        day.getBoundingClientRect()
+      )
+      return {
+        rows: new Set(days.map((day) => Math.round(day.top))).size,
+        lastBottom: Math.max(...days.map((day) => day.bottom)),
+        gridBottom: gridBox.bottom
+      }
+    })
+    expect(fit.rows).toBe(6)
+    expect(fit.lastBottom, '第六行不得被网格裁切').toBeLessThanOrEqual(fit.gridBottom + 0.5)
+
+    // 六周月份让面板出现滚动，但面板本身仍完整落在视口内。
+    expect(
+      await panel.evaluate((el) => el.scrollHeight - el.clientHeight),
+      '六周月份应出现面板滚动'
+    ).toBeGreaterThan(0)
+    await expect(panel).toBeInViewport({ ratio: 1 })
+
+    // 网格水平居中，翻月键与网格两端对齐。
+    const gridBox = (await grid.boundingBox())!
+    const panelBox = (await panel.boundingBox())!
+    expect(gridBox.x + gridBox.width / 2).toBeCloseTo(panelBox.x + panelBox.width / 2)
+    expect((await prev.boundingBox())!.x).toBeCloseTo(gridBox.x)
+    const nextBox = (await next.boundingBox())!
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width)
+
+    // 栏线与列位不跳位：记录六周月的几何，翻到五周月后逐项对比。
+    const weekdayBoxes = await weekdays.evaluateAll((days) =>
+      days.map((day) => day.getBoundingClientRect().toJSON())
+    )
+    const clockBox = (await clock.boundingBox())!
+    const collapseBox = (await collapse.boundingBox())!
+    const prevBox = (await prev.boundingBox())!
+
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    expect(await readCalendarRows(grid), '2026-09 应为五周').toBe(5)
+    expect(
+      await panel.evaluate((el) => el.scrollHeight - el.clientHeight),
+      '五周月份不应再让面板滚动'
+    ).toBe(0)
+    expect(await clock.boundingBox()).toEqual(clockBox)
+    expect(await collapse.boundingBox()).toEqual(collapseBox)
+    expect(
+      await weekdays.evaluateAll((days) =>
+        days.map((day) => day.getBoundingClientRect().toJSON())
+      ),
+      '星期列的栏线与列位不得跳动'
+    ).toEqual(weekdayBoxes)
+    expect(await prev.boundingBox()).toEqual(prevBox)
+    expect(await next.boundingBox()).toEqual(nextBox)
+    const septemberBox = (await grid.boundingBox())!
+    expect(septemberBox.x).toBeCloseTo(gridBox.x)
+    expect(septemberBox.width).toBeCloseTo(gridBox.width)
+    expect(septemberBox.x + septemberBox.width / 2).toBeCloseTo(
+      panelBox.x + panelBox.width / 2
+    )
+    await expect(panel).toBeInViewport({ ratio: 1 })
+  })
+
+  testWithScrollbars('面板出现滚动条时预留对称槽，六周与五周之间网格不横向位移', async ({ page }) => {
+    await loadSixWeekAugust(page, 520)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const grid = calendar.locator('.issue-calendar-grid')
+
+    const august = await readGridLayout(panel)
+    expect(august.gutterRule, '带日历的面板应预留对称滚动条槽').toBe('stable both-edges')
+    expect(august.gutter, '占宽滚动条下应实际预留槽').toBeGreaterThan(0)
+    expect(august.overflowY, '六周月份应出现面板滚动').toBeGreaterThan(0)
+    expect(august.overflowX, '面板不得横向溢出').toBeLessThanOrEqual(0)
+    expect(august.gridLeft, '网格左缘相对滚动口的偏移应等于内衬').toBeCloseTo(
+      august.paddingLeft
+    )
+    expect(august.gridRight, '网格右缘相对滚动口的偏移应等于内衬').toBeCloseTo(
+      august.paddingRight
+    )
+    expect(august.centerOffset, '网格应水平居中').toBeCloseTo(0)
+    const augustGridBox = (await grid.boundingBox())!
+
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    const september = await readGridLayout(panel)
+    expect(september.overflowY, '五周月份不应再让面板滚动').toBe(0)
+    expect(september.overflowX, '面板不得横向溢出').toBeLessThanOrEqual(0)
+    expect(september.gutter, '滚动条出现／消失时槽宽不得变化').toBe(august.gutter)
+    expect(september.gridLeft, '五周月网格左缘不得横向位移').toBeCloseTo(august.gridLeft)
+    expect(september.gridRight, '五周月网格右缘不得横向位移').toBeCloseTo(august.gridRight)
+    expect(september.gridWidth, '五周月网格宽度不得变化').toBeCloseTo(august.gridWidth)
+    expect(september.centerOffset, '五周月网格仍应居中').toBeCloseTo(0)
+    expect((await grid.boundingBox())!.x).toBeCloseTo(augustGridBox.x)
+  })
+
+  test('六周末行日期键用键盘聚焦时，焦点环完整落在面板可视区内', async ({ page }) => {
+    await loadSixWeekAugust(page, 520)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const lastKey = calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+
+    await panel.evaluate((el) => { el.scrollTop = 0 })
+    // 真实键盘：收起键 → 下个月 → 8/28 → 8/31（禁用且不可聚焦的上个月被跳过）。
+    await collapse.focus()
+    await page.keyboard.press('Tab')
+    await expect(next).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(calendar.getByRole('button', { name: '2026年8月28日', exact: true })).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(lastKey).toBeFocused()
+    expect(await lastKey.evaluate((el) => el.matches(':focus-visible')), '应为可见焦点').toBe(true)
+    await expect(lastKey).toHaveCSS('outline-style', 'solid')
+    await expect(lastKey).toHaveCSS('outline-width', '2px')
+    await expect(lastKey).toHaveCSS('outline-offset', '3px')
+
+    const light = await readRingFit(lastKey)
+    expect(light.scrollTop, '键盘应把末行滚进面板可视区').toBeGreaterThan(0)
+    expect(light.inside, `亮侧焦点环外缘应在面板可视区内（外扩 ${light.ring}px）`).toEqual({
+      left: true,
+      right: true,
+      top: true,
+      bottom: true
+    })
+    expect(light.gap.bottom, '环外缘下方应有纸隙').toBeGreaterThanOrEqual(0)
+
+    // 面板滚到底也同样成立（底部内衬本身就是净空的一部分）。
+    await panel.evaluate((el) => { el.scrollTop = el.scrollHeight })
+    const bottom = await readRingFit(lastKey)
+    expect(bottom.inside.bottom, '滚到底时环外缘仍在可视区内').toBe(true)
+
+    // 暗侧复测一次：几何与侧无关，但配色切换后焦点仍须保持在同一个日期键上。
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="newsprint90s-dark"]')).toBeVisible()
+    await expect(lastKey).toBeFocused()
+    const dark = await readRingFit(lastKey)
+    expect(dark.inside, '暗侧焦点环外缘应在面板可视区内').toEqual({
+      left: true,
+      right: true,
+      top: true,
+      bottom: true
+    })
+    const screenshot = await panel.boundingBox()
+    if (screenshot) {
+      await page.screenshot({
+        path: '.scratch/newsprint90s-reading-widgets/06-last-row-focus-dark.png',
+        clip: screenshot
+      })
+    }
+  })
+
+  test('空月旁注与六周月份共存：旁注可见、不压网格、不占日期格位', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 4, 15, 13, 4, 5))
+    const april = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-04-30/',
+      link: 'https://daily.juya.uk/issues/2026-04-30/',
+      title: '2026-04-30',
+      pubDate: '2026-04-30T08:00:00Z'
+    })
+    const june = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-06-02/',
+      link: 'https://daily.juya.uk/issues/2026-06-02/',
+      title: '2026-06-02',
+      pubDate: '2026-06-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [april, june],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'sunday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const note = calendar.locator('.issue-calendar-empty')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+
+    // 以当前期号月（4 月）为初始月；5 月是 4 月与 6 月之间的缺口月。
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年4月')
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年5月')
+    // 2026-05 以周日为首列是六周（5/1 周五起，5/31 周日收在第 6 行）。
+    expect(await readCalendarRows(grid), '2026-05 应为六周').toBe(6)
+    await expect(grid.locator('.issue-calendar-day')).toHaveCount(31)
+    await expect(note).toHaveText('本月无期号')
+    await expect(note).toBeVisible()
+    await expect(grid.locator('.issue-calendar-empty')).toHaveCount(0)
+
+    const gridBox = (await grid.boundingBox())!
+    const noteBox = (await note.boundingBox())!
+    expect(noteBox.y, '旁注不得与六周网格相交').toBeGreaterThanOrEqual(gridBox.y + gridBox.height)
+    expect(
+      noteBox.y - (gridBox.y + gridBox.height),
+      '旁注与网格下沿 1px 细线之间应有间距'
+    ).toBeGreaterThanOrEqual(4)
+    await expect(note).toBeInViewport({ ratio: 1 })
+
+    // 翻月键与网格两端对齐、网格居中、面板无横向溢出。
+    expect((await prev.boundingBox())!.x).toBeCloseTo(gridBox.x)
+    const nextBox = (await next.boundingBox())!
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width)
+    const panelBox = (await panel.boundingBox())!
+    expect(gridBox.x + gridBox.width / 2).toBeCloseTo(panelBox.x + panelBox.width / 2)
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    await page.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/06-empty-six-week-light.png',
+      clip: panelBox
+    })
+  })
+
+  test('窄窗临时展开时面板不撑出视口，末行焦点环完整可见', async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 480 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const endOfMonth = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-31/',
+      link: 'https://daily.juya.uk/issues/2026-08-31/',
+      title: '2026-08-31',
+      pubDate: '2026-08-31T08:00:00Z'
+    })
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), endOfMonth, september],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const lastKey = calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+
+    await expect(capsule).toBeVisible()
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await expect(panel).toBeInViewport({ ratio: 1 })
+    expect(await readCalendarRows(calendar.locator('.issue-calendar-grid'))).toBe(6)
+    expect(
+      await panel.evaluate((el) => el.scrollHeight - el.clientHeight),
+      '窄窗六周月份应可滚动'
+    ).toBeGreaterThan(0)
+
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await page.keyboard.press('Tab')
+    await expect(lastKey).toBeFocused()
+    const fit = await readRingFit(lastKey)
+    expect(fit.inside, '窄窗末行焦点环应完整可见').toEqual({
+      left: true,
+      right: true,
+      top: true,
+      bottom: true
+    })
+    await expect(panel).toBeInViewport({ ratio: 1 })
+  })
+
+  for (const zoom of [1.2, 2] as const) {
+    test(`内容区缩放 ${zoom * 100}% 时面板完整在视口内，末行焦点环完整可见`, async ({ page }) => {
+      await loadSixWeekAugust(page, 520, zoom)
+      const reader = activeTab(page)
+      expect(
+        await reader.locator('.view-scroll > div').first().evaluate((el) => getComputedStyle(el).zoom)
+      ).toBe(String(zoom))
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+      const calendar = panel.getByRole('group', { name: /期号日历/ })
+      const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+      const lastKey = calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+
+      if (await capsule.isVisible().catch(() => false)) {
+        await capsule.press('Enter')
+        await expect(collapse).toBeFocused()
+      }
+      await expect(panel).toBeInViewport({ ratio: 1 })
+      expect(
+        await panel.evaluate((el) => el.scrollHeight - el.clientHeight),
+        '缩放后六周月份仍应可滚动'
+      ).toBeGreaterThan(0)
+
+      await collapse.focus()
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await expect(lastKey).toBeFocused()
+      const fit = await readRingFit(lastKey)
+      expect(fit.inside, '缩放后末行焦点环应完整可见').toEqual({
+        left: true,
+        right: true,
+        top: true,
+        bottom: true
+      })
+      await expect(panel).toBeInViewport({ ratio: 1 })
+    })
+  }
+
+  test('纸纹装饰层随面板内容滚动（实测结论：绝对定位层随滚动位移）', async ({ page }) => {
+    await loadSixWeekAugust(page, 520)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    await expect(panel).toBeVisible()
+    await panel.evaluate((el) => { el.scrollTop = 0 })
+    const box = (await panel.boundingBox())!
+    // 左侧只有「滚动条槽 + 4px 内衬」：槽内不铺纹理，采样 4px 内衬里靠近栏框的一侧；
+    // 正文块从内衬之右开始，这条窄带只含纸面与纸纹。
+    const clip = {
+      x: Math.round(box.x + 11),
+      y: Math.round(box.y + 100),
+      width: 2,
+      height: 40
+    }
+    const before = await page.screenshot({ clip })
+    await panel.evaluate((el) => { el.scrollTop = 13 })
+    expect(await panel.evaluate((el) => el.scrollTop)).toBe(13)
+    await page.evaluate(
+      () => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => resolve())))
+    )
+    const after = await page.screenshot({ clip })
+    await page.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/06-texture-scroll-before.png',
+      clip
+    })
+    await page.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/06-texture-scroll-after.png',
+      clip
+    })
+    expect(
+      before.equals(after),
+      '纸纹层随滚动位移时，同一屏幕采样带的像素应发生变化'
+    ).toBe(false)
   })
 })
 

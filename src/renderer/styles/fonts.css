@@ -1,0 +1,37 @@
+/* 随包字体：Archivo Variable（latin 子集，wght 100–900 / wdth 62%–125%，正体）
+ *
+ * 来源：npm 包 @fontsource-variable/archivo@5.3.1（取回于 2026-12-07）
+ *       tarball sha512-kslyKExv7f1/M2puYDcNKh7cqWIBkkjKguP4cX2luuXuAW4Ogzz9DFvm6g8p92sozdTBUaxum0KNyrLvZt+DYg==
+ *       （可用 `npm view @fontsource-variable/archivo@5.3.1 dist.integrity` 复核）
+ *       上游 google/fonts，版权 Copyright 2020 The Archivo Project Authors
+ *       （https://github.com/Omnibus-Type/Archivo）
+ * 许可：SIL Open Font License 1.1，未声明保留字体名；全文随包见
+ *       resources/licenses/archivo-OFL.txt（包内 LICENSE 原文，含斜体源文件的版权行）
+ * 文件：src/renderer/assets/fonts/archivo-latin-standard-normal.woff2（90104 字节，
+ *       SHA-256 E3A28EADE21A900C7155A247757F4B2834C07BB7EF07AD7EFA55CEBAAC1E8F5E）
+ * 轴：wght 100–900 与 wdth 62%–125% 取自包内 standard.css 的描述符，并已实渲染验证生效
+ *
+ * 渲染进程的内容安全策略只允许同源字体（index.html 的 font-src 'self' data:），远程字体
+ * 不可用；这里用相对 URL 交给打包工具，字体随渲染产物落到 out/renderer/assets，开发态与
+ * 发行包（file://）都以同源方式加载（两条路径均已实跑取证，证据在本地忽略目录）。
+ *
+ * 字体族名只允许出现在下面的 @font-face 与报刊式小组件作用域里（tests/unit/bundledFont.test.ts
+ * 守卫）；其余风格、通用阅读与 Mini 不引用它，渲染与可访问树不受影响。
+ *
+ * 作用域规则放在本文件而不是 juya.css：本票是共享层预置，不碰任何风格段；票 02 补上报刊式
+ * 小组件钩子后，由票 02/03 在 juya.css 的报刊式小组件段消费下面这个变量。 */
+@font-face {
+  font-family: 'Archivo Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  font-stretch: 62% 125%;
+  src: url('../assets/fonts/archivo-latin-standard-normal.woff2') format('woff2-variations');
+}
+
+/* 报刊式小组件作用域：只有这里把随包字体暴露给读数。
+ * 产品目前还没有元素带 newsprint90s 的小组件变体标识（票 02 补），所以今天没有任何内容
+ * 用到它；作用域外该自定义属性未定义，误用它会退回继承字体而不是悄悄换字形。 */
+[data-issue-widget-variant^='newsprint90s'] {
+  --issue-widget-digits-font: 'Archivo Variable', var(--jy-font-body, 'Segoe UI', 'Noto Sans SC', sans-serif);
+}

@@ -47,6 +47,8 @@
 - 记录实际解析的资料路径，必要时对日常资料目录作只读前后比较；不公开真实配置、订阅资料或密钥。结束时只关闭本次启动的进程与服务。
 - 分别记录源码配置、启动参数和运行时状态。主进程未额外传 `--no-sandbox` 不能证明 renderer sandbox 已启用，也不构成修改既有安全配置的理由。
 - 隐藏窗口的 DOM 焦点不是 OS 前台焦点；截图、rAF 回调、trace 计数不是物理显示 FPS。不能覆盖的项目如实列出，不靠启动前台补齐未授权项目。
+- **开发态验证不要用 `electron-vite dev --rendererOnly`**（2026-12-07 实测，v5.0.0）：它只跳过 main/preload 构建，仍会拉起 Electron 应用并显示窗口。需要无窗口的开发态证据时，另起一个只服务渲染进程的 Vite 开发服务器（配置复刻 `electron.vite.config.ts` 的 renderer 段；本次用的临时配置未入库）。
+- **探针里的 CDP 会话**（2026-12-07 实测，Electron 43.4.1）：`webContents.debugger` 的命令方法是 `sendCommand`（不是 `send`），且必须在页面加载完成后再 `attach` —— 渲染进程未启动时挂载，`sendCommand` 不会返回，探针表现为超时而非报错。
 
 ## 报告完成条件
 

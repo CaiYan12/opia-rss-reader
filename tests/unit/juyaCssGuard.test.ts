@@ -7811,19 +7811,46 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     }
   })
 
-  it('⑤ 动效纪律：悬停只在无偏好媒体块内，减少动效块显式复位，按钮保持原位', () => {
+  it('⑤ 动效纪律：过渡只在无偏好块内，悬停终态两种偏好都生效，减少动效块显式复位过渡，按钮保持原位', () => {
     const section = widgetSection()
     const noPref = extractBlocks(section, /@media \(prefers-reduced-motion: no-preference\) \{/)
     expect(noPref.length, '无偏好媒体块应存在').toBeGreaterThan(0)
-    expect(noPref.join('\n'), '收起键的悬停应在媒体块内').toContain(
-      '.issue-widget-controls button:enabled:hover'
-    )
+    expect(noPref.join('\n'), '过渡应声明在无偏好块内').toMatch(/transition:\s*background-color/)
     const reduce = extractBlocks(section, /@media \(prefers-reduced-motion: reduce\) \{/)
     expect(reduce.length, '减少动效块应存在（不许靠通用兜底）').toBeGreaterThan(0)
-    expect(reduce.join('\n'), '减少动效块须显式复位悬停').toContain(':hover')
+    const reduceText = reduce.join('\n')
+    expect(reduceText, '减少动效块须显式复位过渡').toMatch(/transition:\s*none/)
+    expect(reduceText, '减少动效块不得再复位悬停外观').not.toContain(':hover')
+
+    // 悬停终态写在两个媒体块之外，因此两种动效偏好下都生效（反白＝墨底纸字）。
     let outside = section
     for (const block of [...noPref, ...reduce]) outside = outside.split(block).join('')
-    expect(outside.includes(':hover'), '悬停规则只允许出现在无偏好块与减少动效块的复位里').toBe(false)
+    const outsideCode = outside.replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const selector of [
+      '.issue-widget-newsprint .issue-widget-controls button:enabled:hover',
+      '.issue-widget-newsprint .issue-widget-capsule:enabled:hover'
+    ]) {
+      const rule = ruleBySelector(outsideCode, selector)
+      expect(rule, `悬停终态应写在媒体块外：${selector}`).not.toBe('')
+      expect(decl(rule, 'background-color'), `${selector} 悬停应为墨底`).toBe(
+        'var(--jynews-w-ink)'
+      )
+      expect(decl(rule, 'color'), `${selector} 悬停应为纸色字（反白）`).toBe(
+        'var(--jynews-w-paper)'
+      )
+    }
+
+    // 过渡只允许出现在无偏好块内；其余位置（含减少动效块）只能显式 transition: none。
+    let rest = section
+    for (const block of noPref) rest = rest.split(block).join('')
+    const transitions = [...rest.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/transition:\s*([^;}]+)/g)].map(
+      (match) => match[1]!.trim()
+    )
+    expect(
+      transitions.filter((value) => value !== 'none'),
+      '过渡只允许声明在无偏好块内'
+    ).toEqual([])
+
     const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
     expect(code, '按钮保持原位：段内不得出现位移').not.toMatch(/transform|translate/)
     expect(code, '段内不得新增动画').not.toMatch(/(?:^|[;{\s])animation\s*:/m)

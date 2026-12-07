@@ -3467,8 +3467,8 @@
    标题行、时钟与日历各自带纯色垫底并浮在它之上，读数与小字下方保持平净。
    钩子：小组件渲染在正文根之外，读不到正文根上的 --jy-* 与变体属性，故两变体各带一份
    --jynews-w-* token；变体覆盖一律写成紧贴的复合选择器。
-   动效：按钮保持原位（段内零位移、零动画）；悬停以反白表示且只写在「减少动效：无偏好」
-   媒体块内，减少动效块显式复位到静态外观。 */
+   动效：按钮保持原位（段内零位移、零动画）；悬停以反白表示，终态写在两个动效媒体块之外，
+   两种偏好下都生效；过渡只写在「减少动效：无偏好」块内，减少动效块只复位过渡。 */
 
 .issue-widget-newsprint[data-issue-widget-variant='newsprint90s-light'] {
   /* 取色来源：全部取自本页亮侧变体块（#27 旧纸面轮次定下的集合）——纸面取 --jy-card、
@@ -3566,7 +3566,7 @@
   letter-spacing: 4px;
 }
 
-/* 收起键：方角墨线键，静止态只有边线与墨色（悬停反白见下方媒体块）。 */
+/* 收起键：方角墨线键，静止态只有边线与墨色（悬停反白见下方规则）。 */
 .issue-widget-newsprint .issue-widget-controls button {
   border: 1px solid var(--jynews-w-ink);
   border-radius: 0;
@@ -3611,6 +3611,18 @@
   color: var(--jynews-w-paper);
 }
 
+/* 悬停终态：反白（墨底纸字），按钮保持原位。写在两个动效媒体块之外，
+   因此「减少动效：无偏好」与「减少动效」两种偏好下都生效。 */
+.issue-widget-newsprint .issue-widget-controls button:enabled:hover {
+  background-color: var(--jynews-w-ink);
+  color: var(--jynews-w-paper);
+}
+
+.issue-widget-newsprint .issue-widget-capsule:enabled:hover {
+  background-color: var(--jynews-w-ink);
+  color: var(--jynews-w-paper);
+}
+
 @media (prefers-reduced-motion: no-preference) {
   .issue-widget-newsprint .issue-widget-controls button {
     transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
@@ -3619,38 +3631,16 @@
   .issue-widget-newsprint .issue-widget-capsule {
     transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
   }
-
-  /* 悬停：反白（墨底纸字），按钮保持原位。 */
-  .issue-widget-newsprint .issue-widget-controls button:enabled:hover {
-    background-color: var(--jynews-w-ink);
-    color: var(--jynews-w-paper);
-  }
-
-  .issue-widget-newsprint .issue-widget-capsule:enabled:hover {
-    background-color: var(--jynews-w-ink);
-    color: var(--jynews-w-paper);
-  }
 }
 
 @media (prefers-reduced-motion: reduce) {
+  /* 减少动效：只复位过渡，悬停终态仍按上方规则反白（静态外观即可读出，不依赖动画）。 */
   .issue-widget-newsprint .issue-widget-controls button {
     transition: none;
   }
 
   .issue-widget-newsprint .issue-widget-capsule {
     transition: none;
-  }
-
-  /* 显式复位：共享层 JSX 里的悬停底色在本作用域不生效，减少动效时悬停回到静态外观
-     （靠边线、墨色与焦点环区分操作结果）。 */
-  .issue-widget-newsprint .issue-widget-controls button:enabled:hover {
-    background-color: transparent;
-    color: var(--jynews-w-ink);
-  }
-
-  .issue-widget-newsprint .issue-widget-capsule:enabled:hover {
-    background-color: var(--jynews-w-paper);
-    color: var(--jynews-w-text);
   }
 }
 

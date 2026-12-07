@@ -2195,6 +2195,11 @@ test('90 年代报刊式浮窗是直角栏框与暖纸面，亮暗两侧各读�
   await expect(collapse).toHaveAttribute('aria-expanded', 'true')
   expect(await collapse.getAttribute('aria-controls')).toBe(panelId)
 
+  // 减少动效（本用例 emulate reducedMotion: 'reduce'）下悬停仍有可见变化：反白＝墨底纸字
+  await collapse.hover()
+  await expect(collapse).toHaveCSS('background-color', 'rgb(47, 42, 32)')
+  await expect(collapse).toHaveCSS('color', 'rgb(240, 231, 207)')
+
   // 收起入口：名称、aria-controls / aria-expanded / aria-describedby 关系与焦点转移都不变
   await collapse.press('Enter')
   const capsule = reader.getByRole('button', { name: '展开阅读小组件' })

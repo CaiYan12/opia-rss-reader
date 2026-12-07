@@ -52,6 +52,11 @@ test-results/
 playwright-report/
 .superpowers/
 
+# Agent 阶段的临时区（本地票据、探针脚本、采集日志）。
+# 内容属于 /to-spec、/to-tickets 与验收取证的过程件：正本进 issue 或 docs/，
+# 这里只留可复查的副本，不入库。按轮次分子目录（pop-reading-widgets/ 等）。
+.scratch/
+
 # Agent tool working data (local-only, never committed)
 # .run-profile/ is an Electron profile dir and holds opia-data.json — real
 # subscription/reading state. It must never reach the repository.

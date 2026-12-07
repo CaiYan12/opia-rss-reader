@@ -2504,6 +2504,190 @@ test.describe('90 年代报刊式期号日历', () => {
       ring: DARK.accent
     })
   })
+
+  test('缺口月显示「本月无期号」旁注，不占日期格位也不另加播报', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    const currentArticle = juyaArticle()
+    const october = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-10-02/',
+      link: 'https://daily.juya.uk/issues/2026-10-02/',
+      title: '2026-10-02',
+      pubDate: '2026-10-02T08:00:00Z'
+    })
+    await loadApp(page, 'default', {
+      articles: [currentArticle, earlier, october],
+      settings: {
+        themeMode: 'system',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s'
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const note = calendar.locator('.issue-calendar-empty')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+
+    // 有期号的 8 月：不出现旁注
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(note).toHaveCount(0)
+
+    // 翻到缺口月 9 月：旁注作为普通静态文本出现，日期格与星期列照旧全部渲染
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(note).toHaveText('本月无期号')
+    await expect(note).toBeVisible()
+    expect(await note.getAttribute('aria-live')).toBeNull()
+    expect(await note.getAttribute('role')).toBeNull()
+    await expect(grid.locator('.issue-calendar-weekday')).toHaveCount(7)
+    await expect(grid.locator('.issue-calendar-day')).toHaveCount(30)
+    await expect(grid.locator('.issue-calendar-empty')).toHaveCount(0)
+
+    // 翻月键与七列日期表两端对齐；面板没有横向溢出；旁注不占日期格位
+    const gridBox = (await grid.boundingBox())!
+    const prevBox = (await prev.boundingBox())!
+    const nextBox = (await next.boundingBox())!
+    expect(gridBox.width).toBeCloseTo(196)
+    expect(prevBox.x).toBeCloseTo(gridBox.x)
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width)
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
+    // 月份播报沿用原有方式：aria-live 里的月份与分组名称不变，旁注不重复朗读月份
+    await expect(calendar.locator('[aria-live="polite"]').getByText('2026年9月', { exact: true }))
+      .toBeAttached()
+    expect(await note.textContent()).toBe('本月无期号')
+
+    // 亮侧：次要墨色、页面小字口径
+    await expect(note).toHaveCSS('color', 'rgb(95, 87, 71)')
+    await expect(note).toHaveCSS('font-size', '11px')
+    await panel.screenshot({ path: '.scratch/newsprint90s-reading-widgets/05-empty-month-light.png' })
+
+    // 暗侧：同一句旁注换成暗纸次要墨色，月份播报不变
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="newsprint90s-dark"]')).toBeVisible()
+    await expect(note).toHaveCSS('color', 'rgb(162, 153, 123)')
+    await expect(note).toHaveText('本月无期号')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await panel.screenshot({ path: '.scratch/newsprint90s-reading-widgets/05-empty-month-dark.png' })
+
+    // 有期号的 10 月：旁注消失
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+    await expect(note).toHaveCount(0)
+    await expect(calendar.locator('[aria-live="polite"]').getByText('2026年10月', { exact: true }))
+      .toBeAttached()
+  })
+
+  test('当月只有今天而没有期号时也是空月，旁注与今天圈记同时成立', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 11, 5, 13, 4, 5))
+    const currentArticle = juyaArticle()
+    const october = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-10-02/',
+      link: 'https://daily.juya.uk/issues/2026-10-02/',
+      title: '2026-10-02',
+      pubDate: '2026-10-02T08:00:00Z'
+    })
+    await loadApp(page, 'default', {
+      articles: [currentArticle, october],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s'
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const note = calendar.locator('.issue-calendar-empty')
+
+    // 初始月 = 设备月 2026-12；可翻范围到 12 月为止，本月只有今天而没有期号
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年12月')
+    await expect(note).toHaveText('本月无期号')
+    await expect(grid.locator('.issue-calendar-day')).toHaveCount(31)
+    await expect(grid.locator('.issue-calendar-empty')).toHaveCount(0)
+
+    // 今天圈记仍在：今天是无期号日期，aria-current 与红笔圈记都不因旁注消失
+    const today = calendar.locator('[aria-current="date"]')
+    await expect(today).toHaveCount(1)
+    await expect(today).toHaveAttribute('title', '2026年12月5日 · 无期号')
+    const ring = await today.evaluate((el) => {
+      const style = getComputedStyle(el, '::before')
+      return {
+        content: style.content,
+        mask:
+          style.getPropertyValue('mask-image') !== 'none' ||
+          style.getPropertyValue('-webkit-mask-image') !== 'none'
+      }
+    })
+    expect(ring.content).not.toBe('none')
+    expect(ring.mask).toBe(true)
+
+    // 播报不变：分组名称与 aria-live 月份仍是 2026年12月，旁注文本不含月份名
+    await expect(calendar.locator('[aria-live="polite"]').getByText('2026年12月', { exact: true }))
+      .toBeAttached()
+    expect(await note.textContent()).toBe('本月无期号')
+
+    // 可翻方向：前可翻、后已到头（今天月是范围末端）
+    await expect(calendar.getByRole('button', { name: '上个月' })).toBeEnabled()
+    await expect(calendar.getByRole('button', { name: '下个月' })).toBeDisabled()
+    await panel.screenshot({
+      path: '.scratch/newsprint90s-reading-widgets/05-empty-month-today-light.png'
+    })
+  })
+
+  test('非报刊式风格不渲染空月旁注', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    const currentArticle = juyaArticle()
+    const october = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-10-02/',
+      link: 'https://daily.juya.uk/issues/2026-10-02/',
+      title: '2026-10-02',
+      pubDate: '2026-10-02T08:00:00Z'
+    })
+    await loadApp(page, 'default', {
+      articles: [currentArticle, earlier, october],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'y2k',
+        juyaDarkStyleId: 'y2k'
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    // 9 月同样没有期号，但空月旁注只是报刊式小组件的形态
+    await calendar.getByRole('button', { name: '下个月' }).click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(reader.locator('.issue-calendar-empty')).toHaveCount(0)
+    await expect(reader.getByText('本月无期号')).toHaveCount(0)
+  })
 })
 
 test.describe('90 年代报刊式时钟读数', () => {

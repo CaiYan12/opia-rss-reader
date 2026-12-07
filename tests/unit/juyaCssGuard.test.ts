@@ -7997,4 +7997,36 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     expect(decl(disabledNav, 'border-color'), '禁用翻月键外框用淡墨').toBe('var(--jynews-w-muted)')
     expect(decl(disabledNav, 'opacity'), '禁用翻月键不得淡出到看不见').toBe('1')
   })
+
+  it('⑨ 空月旁注：作用域限定、文字色达标、字号达标，且不占日期格位', () => {
+    const section = widgetSection()
+    const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
+    const noteRules = [...code.matchAll(/([^{}]+)\{([^}]*)\}/g)]
+      .map((match) => ({ head: match[1]!.trim(), body: match[2]! }))
+      .filter((rule) => rule.head.includes('.issue-calendar-empty'))
+    expect(noteRules.length, '空月旁注应有样式规则').toBeGreaterThan(0)
+    for (const rule of noteRules) {
+      expect(rule.head, '旁注规则必须限定在报刊式小组件作用域内').toContain(
+        '.issue-widget-newsprint'
+      )
+      const color = decl(rule.body, 'color')
+      expect(color, '旁注文字色不得是编辑红（暗侧对纸面不足 4.5:1）').not.toBe(
+        'var(--jynews-w-accent)'
+      )
+      expect(
+        ['var(--jynews-w-muted)', 'var(--jynews-w-text)'],
+        '旁注文字色应取达标的墨色 token'
+      ).toContain(color)
+      expect(
+        Number.parseFloat(decl(rule.body, 'font-size')),
+        '旁注字号不得低于页面小字口径 11px'
+      ).toBeGreaterThanOrEqual(11)
+      expect(decl(rule.body, 'grid-column'), '旁注不得占用日期格位').toBe('')
+      expect(decl(rule.body, 'grid-row'), '旁注不得占用日期格位').toBe('')
+    }
+    // 旁注是日期网格的块级兄弟节点，不得写成网格的后代选择器。
+    expect(code, '旁注不得写成日期网格的后代').not.toMatch(
+      /\.issue-calendar-grid[^{},]*\.issue-calendar-empty/
+    )
+  })
 })

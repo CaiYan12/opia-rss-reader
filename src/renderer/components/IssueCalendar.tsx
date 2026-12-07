@@ -50,6 +50,9 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
+  // 空月（票 05）：跟随实际显示月与同一份 issues Map —— 今天不算期号，缺口月与「只有今天」都是空月；
+  // 当前期号所在月因 issues 里恒有当天而不可能为空。旁注只是额外文本，不替换日期格。
+  const emptyMonth = !month.days.some((key) => issues.has(key))
   const custom = folio || y2k || pop || newsprint
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
     (custom ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent')
@@ -114,6 +117,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           )
         })}
       </div>
+      {newsprint && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
     </div>
   )
 }

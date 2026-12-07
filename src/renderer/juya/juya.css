@@ -3777,6 +3777,21 @@
   font-weight: 400;
 }
 
+/* 空月旁注（票 05）：显示月没有任何可读期号时的短旁注，作为普通静态文本排在日期表之后。
+   不占日期格位、不进月份播报（不另加 aria-live）；文字色取次要墨色（亮 5.79 / 暗 5.66，
+   普通文字 ≥4.5:1），字号对齐本页小字口径 11px；字体沿用刊期行与日期格的宋体字面量。
+   选择器带 `>` 与元素名：`.issue-calendar` 在报刊式下带 Tailwind 的 `space-y-1`，
+   这样写既覆盖它的行距又不依赖源码顺序。 */
+.issue-widget-newsprint .issue-calendar > p.issue-calendar-empty {
+  margin: 6px 0 0;
+  color: var(--jynews-w-muted);
+  font-family: SimSun, NSimSun, DengXian, serif;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+  line-height: 1.35;
+  text-align: center;
+}
+
 /* 当前期号：反白墨块。墨块用 content-box 内缩 2px，四周留出纸面给今天的圈记。 */
 .issue-widget-newsprint button.issue-calendar-day[aria-pressed='true'] {
   padding: 2px;

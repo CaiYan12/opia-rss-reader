@@ -8040,6 +8040,8 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     expect(gutterRule, '带日历的面板应预留滚动条槽').not.toBe('')
     expect(decl(gutterRule, 'scrollbar-gutter'), '滚动条槽须稳定预留').toContain('stable')
     expect(decl(gutterRule, 'scrollbar-gutter'), '滚动条槽须两侧对称').toContain('both-edges')
+    // 槽占用的宽度必须由内衬补偿；无日历的单开面板不预留槽，沿用基础内衬。
+    expect(decl(gutterRule, 'padding-inline'), '预留槽时须同步收窄横向内衬').not.toBe('')
 
     // 只在含日历时生效：基础面板规则不得预留槽（单开时钟不额外吃宽度）。
     const panelRule = ruleBySelector(code, '.issue-widget-newsprint .issue-widget-panel')

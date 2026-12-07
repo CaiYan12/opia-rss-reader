@@ -3515,14 +3515,12 @@
 /* 面板：直角栏框（2px 实线，最粗一级）+ 相对定位（给纸纹装饰层当包含块）。
    面板自身不铺纹理（background-image 显式置 none），纹理只在下面的 ::before 里。
    共享层负责高度与滚动（max-height: 100% / overflow-y: auto），此处不覆盖。
-   横向内衬收窄到 4px：含日历的面板两侧各预留 8px 滚动条槽（见下一条），槽 8 + 衬 4
-   仍是原来的 12px 视觉间距；内容宽保持 224 − 2×2 边框 − 2×8 槽 − 2×4 衬 = 196px，
-   翻月键 28px 与日期列同宽的关系不变。
+   基础横向内衬保持 12px（单开时钟等无日历形态沿用原样）。
    末行日期键的焦点环外扩 5px（2px 线 + 3px offset）；键盘把焦点滚进可视区时，
    滚动口底部预留 8px，使环外缘与面板可视区底边之间仍留约 3px 纸隙。 */
 .issue-widget-newsprint .issue-widget-panel {
   position: relative;
-  padding: 10px 4px 12px;
+  padding: 10px 12px 12px;
   border: 2px solid var(--jynews-w-ink);
   border-radius: 0;
   background-color: var(--jynews-w-paper);
@@ -3534,8 +3532,11 @@
 
 /* 含日历的面板预留对称滚动条槽（票 06）：六周月份出现滚动条、五周月份不出现时，
    两侧槽宽都不变，滚动口宽度因此不随「有／无溢出」变化，翻月与日期网格不产生横向位移。
-   只在面板直接包含日历时生效；单开时钟不预留槽。 */
+   横向内衬同步收窄到 4px：槽 8 + 衬 4 仍是原来的 12px 视觉间距，内容宽保持
+   224 − 2×2 边框 − 2×8 槽 − 2×4 衬 = 196px，翻月键 28px 与日期列同宽的关系不变。
+   只在面板直接包含日历时生效；无日历的单开面板保留基础内衬 12px、不预留槽。 */
 .issue-widget-newsprint .issue-widget-panel:has(> .issue-calendar) {
+  padding-inline: 4px;
   scrollbar-gutter: stable both-edges;
 }
 

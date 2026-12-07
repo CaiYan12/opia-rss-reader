@@ -7782,6 +7782,8 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
       expect(tokens, `${variant} 应自带纸面 token`).toMatch(/--jynews-w-paper:\s*#[0-9a-f]{6}/)
       expect(tokens, `${variant} 应自带墨线 token`).toMatch(/--jynews-w-ink:\s*#[0-9a-f]{6}/)
       expect(tokens, `${variant} 应自带焦点 token`).toMatch(/--jynews-w-focus:\s*#[0-9a-f]{6}/)
+      // 宋体正文 token（票 09）：两变体都要有，否则缺一侧时 var() 会静默退回继承字体。
+      expect(tokens, `${variant} 应自带宋体正文 token`).toMatch(/--jynews-w-font-body:/)
     }
   })
 
@@ -7921,9 +7923,26 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     // 年月是一行宋体刊期（与页面正文同族），星期列名用黑体。
     const month = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-month')
     expect(month, '刊期行应有独立规则').not.toBe('')
-    expect(decl(month, 'font-family'), '刊期行用宋体（页面正文同族）').toContain('SimSun')
+    // 宋体栈只经小组件 token 取得（票 09 收敛）：不写字面量，也不复制 token 取值。
+    expect(decl(month, 'font-family'), '刊期行须经小组件宋体 token 取得').toBe(
+      'var(--jynews-w-font-body)'
+    )
     const weekday = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-weekday')
     expect(decl(weekday, 'font-family'), '星期列名用黑体').toBe('var(--jynews-w-font-heading)')
+    // 日期格与空月旁注共用同一份宋体 token，不再各自写死衬线栈。
+    const day = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-day')
+    expect(day, '日期格应有独立规则').not.toBe('')
+    expect(decl(day, 'font-family'), '日期格须经同一宋体 token 取得').toBe(
+      'var(--jynews-w-font-body)'
+    )
+    const empty = ruleBySelector(
+      code,
+      '.issue-widget-newsprint .issue-calendar > p.issue-calendar-empty'
+    )
+    expect(empty, '空月旁注应有独立规则').not.toBe('')
+    expect(decl(empty, 'font-family'), '空月旁注须经同一宋体 token 取得').toBe(
+      'var(--jynews-w-font-body)'
+    )
 
     // 可打开的期号：墨色索引条目 + 一道墨色短划。
     const openable = ruleBySelector(

@@ -3484,6 +3484,10 @@
   --jynews-w-accent: #8b1a1a;
   --jynews-w-focus: #8b1a1a;
   --jynews-w-font-heading: SimHei, 'Noto Sans SC', sans-serif;
+  /* 宋体正文一侧：取值对齐页面 newsprint 变体的 --jy-font-body（SimSun 优先，
+     缺字时回退 Noto Serif SC / Songti SC 两档衬线，不再回退到无衬线的等线）。
+     刊期行、日期格与空月旁注共用这一份，不另写字面量。 */
+  --jynews-w-font-body: SimSun, 'Noto Serif SC', 'Songti SC', serif;
   /* 纸纹两层的色相取自页面纸纹（纤维 rgba(104, 86, 52, …) 与 3px 横纹 rgba(120, 100, 60, …)），
      alpha 从页面的 0.010 / 0.018 提到 0.06 / 0.05：小组件的纹理只露在纸边与栏间（文字块自带
      纯色垫底），不叠在字形上，因此不必按页面「纸纹最不利行」的口径压低；反过来，页面那组
@@ -3506,6 +3510,8 @@
   --jynews-w-accent: #d05555;
   --jynews-w-focus: #e8b4b4;
   --jynews-w-font-heading: SimHei, 'Noto Sans SC', sans-serif;
+  /* 宋体正文一侧：与亮侧同值（两变体的页面 --jy-font-body 本就一致），理由见亮侧 token。 */
+  --jynews-w-font-body: SimSun, 'Noto Serif SC', 'Songti SC', serif;
   /* 暗侧纸纹：纤维与横纹沿用页面暗侧的两道暖纸纤维与极淡白噪点色相，alpha 与亮侧同取
      0.06 / 0.05（理由见亮侧同名 token 的注释）。 */
   --jynews-w-fiber: rgba(107, 92, 60, 0.06);
@@ -3711,7 +3717,7 @@
   grid-column: 2;
   min-width: 0;
   color: var(--jynews-w-heading);
-  font-family: SimSun, NSimSun, DengXian, serif;
+  font-family: var(--jynews-w-font-body);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.14em;
@@ -3798,7 +3804,7 @@
   height: 24px;
   border-radius: 0;
   color: var(--jynews-w-text);
-  font-family: SimSun, NSimSun, DengXian, serif;
+  font-family: var(--jynews-w-font-body);
   font-size: 12px;
   font-variant-numeric: tabular-nums;
   line-height: 1;
@@ -3829,13 +3835,13 @@
 
 /* 空月旁注（票 05）：显示月没有任何可读期号时的短旁注，作为普通静态文本排在日期表之后。
    不占日期格位、不进月份播报（不另加 aria-live）；文字色取次要墨色（亮 5.79 / 暗 5.66，
-   普通文字 ≥4.5:1），字号对齐本页小字口径 11px；字体沿用刊期行与日期格的宋体字面量。
+   普通文字 ≥4.5:1），字号对齐本页小字口径 11px；字体与刊期行、日期格共用同一份宋体 token。
    选择器带 `>` 与元素名：`.issue-calendar` 在报刊式下带 Tailwind 的 `space-y-1`，
    这样写既覆盖它的行距又不依赖源码顺序。 */
 .issue-widget-newsprint .issue-calendar > p.issue-calendar-empty {
   margin: 6px 0 0;
   color: var(--jynews-w-muted);
-  font-family: SimSun, NSimSun, DengXian, serif;
+  font-family: var(--jynews-w-font-body);
   font-size: 11px;
   letter-spacing: 0.08em;
   line-height: 1.35;

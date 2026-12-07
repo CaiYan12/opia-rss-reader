@@ -36,6 +36,7 @@
 - 实际使用字体以平台字形信息为证；`font-family` 声明和字体可用性检查不能替代实际字形字体。
 - `getBoundingClientRect()`、布局尺寸、窗口 bounds、viewport 和设备像素分别标明口径。CSS zoom 与 DPR 下不要直接比较不同单位，也不要为了整数假设调整产品或放宽验收。
 - 坏链可验证内容降级，不可当作图片比例样本。真实在线内容与确定性离线样本分别记录，避免在线变化污染前后比较。
+- **与滚动条、视口边缘相关的几何，必须在真实 Electron 量。** headless Chromium 用覆盖式滚动条，`documentElement.offsetWidth - clientWidth` 恒为 0，按它推算「浮动元素是否压住滚动条」会得到假阴性；真实 Electron 里 `::-webkit-scrollbar { width: 8px }` 占布局位，既吃宽度也让正文列的居中位置随之改变。同理，浮窗「能否常驻」这类按正文列右缘与滚动口右缘之差的判定，其输入在两个环境里不等价，headless 的结论不能外推。
 
 ## 真实 Electron
 

@@ -49,6 +49,7 @@
 - 隐藏窗口的 DOM 焦点不是 OS 前台焦点；截图、rAF 回调、trace 计数不是物理显示 FPS。不能覆盖的项目如实列出，不靠启动前台补齐未授权项目。
 - **开发态验证不要用 `electron-vite dev --rendererOnly`**（2026-12-07 实测，v5.0.0）：它只跳过 main/preload 构建，仍会拉起 Electron 应用并显示窗口。需要无窗口的开发态证据时，另起一个只服务渲染进程的 Vite 开发服务器（配置复刻 `electron.vite.config.ts` 的 renderer 段；本次用的临时配置未入库）。
 - **探针里的 CDP 会话**（2026-12-07 实测，Electron 43.4.1）：`webContents.debugger` 的命令方法是 `sendCommand`（不是 `send`），且必须在页面加载完成后再 `attach` —— 渲染进程未启动时挂载，`sendCommand` 不会返回，探针表现为超时而非报错。
+- **隐藏窗口里 CSS 过渡可能不推进**（2026-12-07 票 08 探针实测）：在 `show: false` 的窗口里，开合过渡的 `transform` 可停在 `scale(0.96)` 的起点，且同一脚本的不同样本会表现不一致。量「实际占用」时用布局值（`offsetWidth` 与锚定右缘），不要把收起态 `getBoundingClientRect()` 的绘制宽当布局宽；也可临时用 `Emulation.setEmulatedMedia` 把 `prefers-reduced-motion` 置为 `reduce` 让过渡为 `none`，但须在记录中注明这一模拟只影响动效、不改变布局。
 
 ## 报告完成条件
 

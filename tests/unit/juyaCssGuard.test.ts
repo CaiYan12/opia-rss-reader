@@ -7884,6 +7884,13 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     expect(decl(period, 'font-family'), '时制须跟随主读数的数字字体').toBe(
       'var(--issue-widget-digits-font)'
     )
+    // 时区题注不得低于本页既有的小字口径（.jynews .juya-date-line 与 .juya-masthead-weekday 均为 11px）：
+    // 只锁下限，不钉具体取值，避免复制样式表实现值。
+    const zone = ruleBySelector(code, '.issue-widget-newsprint .issue-clock > p.issue-clock-zone')
+    expect(
+      Number.parseFloat(decl(zone, 'font-size')),
+      '时区题注字号不得低于页面小字口径 11px'
+    ).toBeGreaterThanOrEqual(11)
   })
 
   it('⑦ 数字字体回退链不依赖正文根 token（小组件渲染在正文根之外）', () => {

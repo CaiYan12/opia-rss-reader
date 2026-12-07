@@ -3620,12 +3620,14 @@
 }
 
 /* 时区与偏移：下一行的小题注；关闭时整行不占位（条件渲染，无预留高度）。
-   选择器带 p：比 .space-y-1 的 `~ :not([hidden])` 多一个元素名，稳压且不依赖源码顺序。 */
+   选择器带 p：比 .space-y-1 的 `~ :not([hidden])` 多一个元素名，稳压且不依赖源码顺序。
+   字号对齐本页小字口径（.jynews .juya-date-line 与 .juya-masthead-weekday 均为 11px），
+   不做得比页面小字更碎。 */
 .issue-widget-newsprint .issue-clock > p.issue-clock-zone {
   margin: 6px 0 0;
   color: var(--jynews-w-muted);
   font-family: var(--jynews-w-font-heading);
-  font-size: 10px;
+  font-size: 11px;
   letter-spacing: 0.04em;
   line-height: 1.35;
   overflow-wrap: anywhere;

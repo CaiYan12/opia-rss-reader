@@ -2225,6 +2225,277 @@ test('90 年代报刊式浮窗是直角栏框与暖纸面，亮暗两侧各读�
   await expect(panel.locator('.issue-clock')).toHaveCSS('background-color', 'rgb(38, 32, 25)')
 })
 
+test.describe('90 年代报刊式期号日历', () => {
+  test('刊期行与四种日期状态在亮暗两侧可辨，今天、当前期号与焦点重合时仍可分别辨认', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    // 订阅页按数组顺序渲染，8/28 放首位以保证 openFirstArticle 打开的是当前期号；
+    // 9/2 仍在缓存里，给翻月提供下一个月。
+    const currentArticle = juyaArticle()
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [currentArticle, earlier, september],
+      settings: {
+        themeMode: 'system',
+        juyaLightStyleId: 'newsprint90s',
+        juyaDarkStyleId: 'newsprint90s',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'sunday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    // 月份写进 locator 名字会在翻月后失效；月份一律用 toHaveAccessibleName 断言。
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const earlierKey = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+    const current = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+    const blank = calendar.getByTitle('2026年8月29日 · 无期号')
+
+    const LIGHT = { ink: 'rgb(47, 42, 32)', paper: 'rgb(240, 231, 207)', muted: 'rgb(95, 87, 71)', accent: 'rgb(139, 26, 26)' }
+    const DARK = { ink: 'rgb(201, 191, 164)', paper: 'rgb(38, 32, 25)', muted: 'rgb(162, 153, 123)', accent: 'rgb(208, 85, 85)', focus: 'rgb(232, 180, 180)' }
+    const readDay = (day: Locator): Promise<{
+      color: string
+      background: string
+      clip: string
+      dash: string | null
+      ring: string | null
+    }> =>
+      day.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const dash = getComputedStyle(el, '::after')
+        const ring = getComputedStyle(el, '::before')
+        return {
+          color: style.color,
+          background: style.backgroundColor,
+          clip: style.backgroundClip,
+          dash:
+            dash.content !== 'none' && Number.parseFloat(dash.width) >= 4
+              ? dash.backgroundColor
+              : null,
+          ring:
+            ring.content !== 'none' && Number.parseFloat(ring.borderTopWidth) >= 1
+              ? ring.borderTopColor
+              : null
+        }
+      })
+
+    // 刊期行：年月读作一行宋体刊期；月份播报与每周起始日设置都不变
+    expect(await calendar.locator('.issue-calendar-month').evaluate((el) => getComputedStyle(el).fontFamily))
+      .toContain('SimSun')
+    expect(await grid.locator('.issue-calendar-weekday').first().evaluate((el) => getComputedStyle(el).fontFamily))
+      .toContain('SimHei')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(calendar.locator('[aria-live="polite"]').getByText('2026年8月', { exact: true })).toBeAttached()
+    await expect(grid.locator('.issue-calendar-weekday')).toHaveText(['日', '一', '二', '三', '四', '五', '六'])
+    const firstDate = (await calendar.getByTitle('2026年8月1日 · 无期号').boundingBox())!
+    const weekdayBoxes = await grid.locator('.issue-calendar-weekday')
+      .evaluateAll((days) => days.map((day) => day.getBoundingClientRect().toJSON()))
+    expect(firstDate.x).toBeCloseTo(weekdayBoxes[6].x)
+
+    // 翻月符号与七列日期表两端对齐；面板内容 196px 内不产生横向溢出
+    const gridBox = (await grid.boundingBox())!
+    const prevBox = (await prev.boundingBox())!
+    const nextBox = (await next.boundingBox())!
+    expect(gridBox.width).toBeCloseTo(196)
+    expect(prevBox.x).toBeCloseTo(gridBox.x)
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width)
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+    // 禁用的翻月符号以淡墨留在原位
+    await expect(prev).toBeDisabled()
+    await expect(prev).toBeVisible()
+    await expect(prev).toHaveCSS('color', LIGHT.muted)
+    await expect(prev).toHaveCSS('opacity', '1')
+
+    // 四种角色：可打开期号（墨色短划）、无期号（浅墨）、当前期号（反白墨块）、今天（红印圈记）
+    expect(await readDay(earlierKey)).toEqual({
+      color: LIGHT.ink,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: LIGHT.ink,
+      ring: null
+    })
+    expect(await readDay(blank)).toEqual({
+      color: LIGHT.muted,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: null,
+      ring: null
+    })
+    const currentLight = await readDay(current)
+    expect(currentLight).toEqual({
+      color: LIGHT.paper,
+      background: LIGHT.ink,
+      clip: 'content-box',
+      dash: null,
+      ring: LIGHT.accent
+    })
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
+    await expect(current).toHaveAttribute('aria-current', 'date')
+    await expect(blank).not.toHaveAttribute('aria-current', 'date')
+    // 无期号日期仍是不可操作的普通格子，不冒充按钮
+    await expect(calendar.getByRole('button', { name: '2026年8月29日' })).toHaveCount(0)
+
+    // 今天 + 当前期号 + 键盘焦点三者重合：墨块、圈记、焦点外框各自留下位置
+    await collapse.press('Tab')
+    await expect(next).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(earlierKey).toBeFocused()
+    await page.keyboard.press('Tab')
+    await expect(current).toBeFocused()
+    await expect(current).toHaveCSS('outline-style', 'solid')
+    await expect(current).toHaveCSS('outline-width', '2px')
+    await expect(current).toHaveCSS('outline-offset', '2px')
+    await expect(current).toHaveCSS('outline-color', LIGHT.accent)
+    expect(await readDay(current)).toEqual(currentLight)
+    await panel.screenshot({ path: '.scratch/newsprint90s-reading-widgets/04-calendar-focus-light.png' })
+
+    // 暗侧：四种角色换成暗纸取值；焦点色换成暗侧焦点 token，圈记仍是编辑红
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="newsprint90s-dark"]')).toBeVisible()
+    await expect(current).toBeFocused()
+    await expect(current).toHaveCSS('outline-color', DARK.focus)
+    expect(await readDay(earlierKey)).toEqual({
+      color: DARK.ink,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: DARK.ink,
+      ring: null
+    })
+    expect(await readDay(blank)).toEqual({
+      color: DARK.muted,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: null,
+      ring: null
+    })
+    expect(await readDay(current)).toEqual({
+      color: DARK.paper,
+      background: DARK.ink,
+      clip: 'content-box',
+      dash: null,
+      ring: DARK.accent
+    })
+    await expect(prev).toHaveCSS('color', DARK.muted)
+    await panel.screenshot({ path: '.scratch/newsprint90s-reading-widgets/04-calendar-focus-dark.png' })
+
+    // 减少动效下的悬停是一圈墨线内框，按下才整块反白：两者静态可辨
+    await earlierKey.hover()
+    expect(await earlierKey.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
+    await expect(earlierKey).toHaveCSS('color', DARK.ink)
+    await page.mouse.down()
+    expect(await earlierKey.evaluate((el) => el.matches(':active'))).toBe(true)
+    await expect(earlierKey).toHaveCSS('background-color', DARK.ink)
+    await expect(earlierKey).toHaveCSS('color', DARK.paper)
+    await page.mouse.move(0, 0)
+    await page.mouse.up()
+
+    await next.hover()
+    expect(await next.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
+    await page.mouse.down()
+    expect(await next.evaluate((el) => el.matches(':active'))).toBe(true)
+    await expect(next).toHaveCSS('background-color', DARK.ink)
+    await expect(next).toHaveCSS('color', DARK.paper)
+    await page.mouse.move(0, 0)
+    await page.mouse.up()
+
+    // 今天与当前期号分开：今天落在可打开的 8/27 上，当前期号 8/28 仍是反白墨块且没有圈记
+    await page.clock.setFixedTime(new Date(2026, 7, 27, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(earlierKey).toHaveAttribute('aria-current', 'date')
+    await expect(earlierKey).toHaveAttribute('aria-pressed', 'false')
+    expect(await readDay(earlierKey)).toEqual({
+      color: DARK.ink,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: DARK.ink,
+      ring: DARK.accent
+    })
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
+    expect(await readDay(current)).toEqual({
+      color: DARK.paper,
+      background: DARK.ink,
+      clip: 'content-box',
+      dash: null,
+      ring: null
+    })
+
+    // 当前期号已移出缓存：仍显示当前态，失去缓存的 8/27 退成无期号日期
+    await page.evaluate((guids) => {
+      const readCache = window.opia.feedList
+      window.opia.feedList = async (sourceId) =>
+        (await readCache(sourceId)).filter((article) => !guids.includes(article.guid))
+    }, [earlier.guid, currentArticle.guid])
+    await page.getByRole('banner').getByTitle('刷新').click()
+    await expect(calendar.getByRole('button', { name: '2026年8月28日', exact: true }))
+      .toHaveAttribute('aria-pressed', 'true')
+    await expect(calendar.getByTitle('2026年8月27日 · 无期号')).toBeVisible()
+
+    // 初始月份按阅读页期号（issue）而不是设备日期；今天移出当前月后不误留圈记
+    await page.clock.setFixedTime(new Date(2026, 8, 5, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(calendar.locator('[aria-current="date"]')).toHaveCount(0)
+
+    // 翻月：月份播报更新，9/5 作为今天无期号的浅墨 + 圈记，先到的方向以淡墨禁用
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(calendar.locator('[aria-live="polite"]').getByText('2026年9月', { exact: true })).toBeAttached()
+    const septemberToday = calendar.getByTitle('2026年9月5日 · 无期号')
+    await expect(septemberToday).toHaveAttribute('aria-current', 'date')
+    expect(await readDay(septemberToday)).toEqual({
+      color: DARK.muted,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: null,
+      ring: DARK.accent
+    })
+    // 非 y2k 分支的「今天」一直由 aria-current 表达，可访问名称只报日期与无期号；
+    // 这里锁住既有语义，不新增播报措辞。
+    await expect(septemberToday).toHaveAccessibleName('2026年9月5日，无期号')
+    await expect(next).toBeDisabled()
+    await expect(next).toBeVisible()
+    await expect(next).toHaveCSS('color', DARK.muted)
+    await expect(next).toHaveCSS('opacity', '1')
+
+    // 今天落在可打开的 9/2 上：圈记与索引短划同时存在，当前期号不在这张月历上
+    const septemberIssue = calendar.getByRole('button', { name: '2026年9月2日', exact: true })
+    await expect(septemberIssue).not.toHaveAttribute('aria-current', 'date')
+    await page.clock.setFixedTime(new Date(2026, 8, 2, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(septemberIssue).toHaveAttribute('aria-current', 'date')
+    await expect(septemberIssue).toHaveAttribute('aria-pressed', 'false')
+    expect(await readDay(septemberIssue)).toEqual({
+      color: DARK.ink,
+      background: 'rgba(0, 0, 0, 0)',
+      clip: 'border-box',
+      dash: DARK.ink,
+      ring: DARK.accent
+    })
+  })
+})
+
 test.describe('90 年代报刊式时钟读数', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
@@ -2454,6 +2725,13 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
   await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
     .toHaveCSS('background-image', 'none')
   expect(await clockFont()).not.toContain('Archivo Variable')
+  // 通用阅读的日历仍是应用主题强调色的圆角反相格：报刊式日期状态不得泄漏到作用域外。
+  const genericCurrent = reader
+    .getByRole('group', { name: /期号日历/ })
+    .getByRole('button', { name: '2026年8月28日', exact: true })
+  await expect(genericCurrent).toHaveAttribute('aria-pressed', 'true')
+  await expect(genericCurrent).toHaveCSS('background-color', 'rgb(0, 103, 192)')
+  await expect(genericCurrent).not.toHaveCSS('border-top-left-radius', '0px')
 
   // 切回报刊式：直角栏框与纸面恢复
   await selectStyle('90 年代报刊式')

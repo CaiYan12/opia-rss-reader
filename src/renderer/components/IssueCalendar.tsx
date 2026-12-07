@@ -4,13 +4,14 @@ import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, onOpen }: {
+export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, onOpen }: {
   article: Article
   settings: ReadingWidgetSettings['calendar']
   active: boolean
   folio: boolean
   y2k: boolean
   pop?: boolean
+  newsprint?: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
@@ -49,7 +50,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
-  const custom = folio || y2k || pop
+  const custom = folio || y2k || pop || newsprint
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
     (custom ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent')
 

@@ -7840,6 +7840,17 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
       )
     }
 
+    // 票 04：翻月键与日期键的悬停终态同样写在媒体块外，减少动效下仍是静态的墨线内框。
+    for (const selector of [
+      '.issue-widget-newsprint .issue-calendar-nav:enabled:hover',
+      ".issue-widget-newsprint button.issue-calendar-day:enabled:hover:not([aria-pressed='true'])"
+    ]) {
+      const rule = ruleBySelector(outsideCode, selector)
+      expect(rule, `悬停终态应写在媒体块外：${selector}`).not.toBe('')
+      expect(decl(rule, 'box-shadow'), `${selector} 悬停应为墨线内框`).toContain('inset')
+      expect(decl(rule, 'color'), `${selector} 悬停应回到墨色`).toBe('var(--jynews-w-ink)')
+    }
+
     // 过渡只允许出现在无偏好块内；其余位置（含减少动效块）只能显式 transition: none。
     let rest = section
     for (const block of noPref) rest = rest.split(block).join('')
@@ -7901,5 +7912,81 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     const stack = decl(scope, '--issue-widget-digits-font')
     expect(stack, '数字字体栈应以随包字体开头').toContain("'Archivo Variable'")
     expect(stack, '回退与报刊式的黑体一侧同族').toContain('SimHei')
+  })
+
+  it('⑧ 日历日期状态：刊期行、索引短划、浅墨、反白墨块、红印圈记与按下反白', () => {
+    const section = widgetSection()
+    const code = section.replace(/\/\*[\s\S]*?\*\//g, '')
+
+    // 年月是一行宋体刊期（与页面正文同族），星期列名用黑体。
+    const month = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-month')
+    expect(month, '刊期行应有独立规则').not.toBe('')
+    expect(decl(month, 'font-family'), '刊期行用宋体（页面正文同族）').toContain('SimSun')
+    const weekday = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-weekday')
+    expect(decl(weekday, 'font-family'), '星期列名用黑体').toBe('var(--jynews-w-font-heading)')
+
+    // 可打开的期号：墨色索引条目 + 一道墨色短划。
+    const openable = ruleBySelector(
+      code,
+      ".issue-widget-newsprint button.issue-calendar-day:not([aria-pressed='true'])"
+    )
+    expect(openable, '可打开期号应有独立规则').not.toBe('')
+    expect(decl(openable, 'color'), '可打开期号用墨色').toBe('var(--jynews-w-ink)')
+    const dash = ruleBySelector(
+      code,
+      ".issue-widget-newsprint button.issue-calendar-day:not([aria-pressed='true'])::after"
+    )
+    expect(dash, '可打开期号应带墨色短划').not.toBe('')
+    expect(decl(dash, 'content'), '短划必须是纯装饰层').toMatch(/^''$|^""$/)
+    expect(decl(dash, 'background-color'), '短划用墨色').toBe('var(--jynews-w-ink)')
+
+    // 无期号日期：清楚的浅墨，不冒充可操作条目。
+    const blank = ruleBySelector(code, '.issue-widget-newsprint span.issue-calendar-day')
+    expect(blank, '无期号日期应有独立规则').not.toBe('')
+    expect(decl(blank, 'color'), '无期号日期用清楚的浅墨').toBe('var(--jynews-w-muted)')
+
+    // 当前期号：反白墨块（纸色字压墨底），墨块内缩一圈留给今天与焦点。
+    const current = ruleBySelector(
+      code,
+      ".issue-widget-newsprint button.issue-calendar-day[aria-pressed='true']"
+    )
+    expect(current, '当前期号应有独立规则').not.toBe('')
+    expect(decl(current, 'background-color'), '当前期号是反白墨块').toBe('var(--jynews-w-ink)')
+    expect(decl(current, 'color'), '当前期号用纸色字').toBe('var(--jynews-w-paper)')
+    expect(decl(current, 'background-clip'), '墨块内缩，四周露出纸面').toBe('content-box')
+
+    // 今天：编辑红印圈记，只作非文本标记（暗侧编辑红对纸面不足 4.5:1）。
+    const today = ruleBySelector(
+      code,
+      ".issue-widget-newsprint .issue-calendar-day[aria-current='date']::before"
+    )
+    expect(today, '今天应有红印圈记').not.toBe('')
+    expect(decl(today, 'content'), '圈记必须是纯装饰层').toMatch(/^''$|^""$/)
+    expect(decl(today, 'pointer-events'), '圈记不进指针路径').toBe('none')
+    expect(today, '圈记用编辑红').toContain('var(--jynews-w-accent)')
+    expect(decl(today, 'color'), '编辑红不得作文字色（只作圈线）').toBe('')
+
+    // 按下：整块反白，明显强于悬停的一圈墨线内框。
+    const hover = ruleBySelector(
+      code,
+      ".issue-widget-newsprint button.issue-calendar-day:enabled:hover:not([aria-pressed='true'])"
+    )
+    expect(decl(hover, 'box-shadow'), '悬停是一圈墨线内框').toContain('inset')
+    expect(decl(hover, 'background-color'), '悬停不得与当前期号的反白块同形').not.toBe(
+      'var(--jynews-w-ink)'
+    )
+    const active = ruleBySelector(
+      code,
+      ".issue-widget-newsprint button.issue-calendar-day:enabled:active:not([aria-pressed='true'])"
+    )
+    expect(active, '按下应有独立规则').not.toBe('')
+    expect(decl(active, 'background-color'), '按下整块反白').toBe('var(--jynews-w-ink)')
+    expect(decl(active, 'color'), '按下用纸色字').toBe('var(--jynews-w-paper)')
+
+    // 禁用的翻月符号以淡墨留在原位。
+    const disabledNav = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-nav:disabled')
+    expect(disabledNav, '禁用翻月键应有独立规则').not.toBe('')
+    expect(decl(disabledNav, 'color'), '禁用翻月键用淡墨').toBe('var(--jynews-w-muted)')
+    expect(decl(disabledNav, 'opacity'), '禁用翻月键不得淡出到看不见').toBe('1')
   })
 })

@@ -201,7 +201,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
         {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
         {widgets.calendar.enabled && (
-          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop}
+          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint}
             onOpen={(next) => {
               if (onOpen(next) && !wide) setExpanded(false)
             }} />

@@ -3639,6 +3639,195 @@
   background-color: var(--jynews-w-paper);
 }
 
+/* 期号日历（票 04）：年月读作一行宋体刊期，翻月符号与七列日期表两端对齐；
+   星期列名用黑体，靠字位、横线与留白组织。日期有四种角色——
+   可打开期号＝墨色索引条目 + 一道墨色短划；无期号＝清楚的浅墨；
+   当前期号＝反白墨块（墨块内缩一圈，四周露出纸面）；
+   今天＝编辑红印圈记（只作非文本圈线：暗侧编辑红对纸面 3.92:1，
+   达非文本 3:1，不足普通文字 4.5:1）。键盘焦点另用外框，
+   三者重合时按「块内—圈线—外框」三层位置分开。 */
+
+.issue-widget-newsprint .issue-calendar-header {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  align-items: center;
+  padding-bottom: 4px;
+  border-bottom: 1px solid var(--jynews-w-ink);
+}
+
+/* 刊期：宋体与页面正文同族；年月排成一行，年在前、月在后。 */
+.issue-widget-newsprint .issue-calendar-month {
+  grid-column: 2;
+  min-width: 0;
+  color: var(--jynews-w-heading);
+  font-family: SimSun, NSimSun, DengXian, serif;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.14em;
+  line-height: 1;
+  text-align: center;
+}
+
+.issue-widget-newsprint .issue-calendar-month-imprint {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  gap: 4px;
+  white-space: nowrap;
+}
+
+.issue-widget-newsprint .issue-calendar-month-imprint > span:first-child {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 2px;
+}
+
+.issue-widget-newsprint .issue-calendar-year {
+  order: -1;
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+.issue-widget-newsprint .issue-calendar-month-number {
+  font-size: 17px;
+  letter-spacing: 0;
+  line-height: 1;
+}
+
+.issue-widget-newsprint .issue-calendar-month-unit {
+  font-size: 11px;
+  letter-spacing: 0.08em;
+}
+
+/* 翻月键：方角墨线键，宽 28px 与日期列同宽，左右贴住七列网格两端；
+   禁用时只换成淡墨（opacity 保持 1，符号不消失）。 */
+.issue-widget-newsprint .issue-calendar-nav {
+  width: 28px;
+  height: 24px;
+  border-radius: 0;
+  background-color: transparent;
+  color: var(--jynews-w-ink);
+}
+
+.issue-widget-newsprint .issue-calendar-nav:disabled {
+  color: var(--jynews-w-muted);
+  opacity: 1;
+}
+
+/* 星期列：黑体、字距；下沿 1px 墨线，七格连成一条横线。
+   行高由 grid-auto-rows 统一给出，周数随月份自然增加，不写死行数。 */
+.issue-widget-newsprint .issue-calendar-grid {
+  grid-auto-rows: 24px;
+  column-gap: 0;
+  row-gap: 2px;
+  border-bottom: 1px solid var(--jynews-w-ink);
+}
+
+.issue-widget-newsprint .issue-calendar-weekday {
+  display: grid;
+  min-height: 20px;
+  place-items: center;
+  padding-bottom: 2px;
+  border-bottom: 1px solid var(--jynews-w-ink);
+  color: var(--jynews-w-heading);
+  font-family: var(--jynews-w-font-heading);
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-indent: 0.1em;
+}
+
+/* 日期格：方角、固定 24px 行高；数字用宋体表格数字锁住字位。 */
+.issue-widget-newsprint .issue-calendar-day {
+  position: relative;
+  width: 100%;
+  height: 24px;
+  border-radius: 0;
+  color: var(--jynews-w-text);
+  font-family: SimSun, NSimSun, DengXian, serif;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* 可打开期号：墨色索引条目 + 一道墨色短划（装饰层，不进可访问树）。 */
+.issue-widget-newsprint button.issue-calendar-day:not([aria-pressed='true']) {
+  color: var(--jynews-w-ink);
+  font-weight: 700;
+}
+
+.issue-widget-newsprint button.issue-calendar-day:not([aria-pressed='true'])::after {
+  content: '';
+  position: absolute;
+  bottom: 2px;
+  left: calc(50% - 3.5px);
+  width: 7px;
+  height: 1.5px;
+  background-color: var(--jynews-w-ink);
+  pointer-events: none;
+}
+
+/* 无期号日期：清楚的浅墨，不带短划也不带键形。 */
+.issue-widget-newsprint span.issue-calendar-day {
+  color: var(--jynews-w-muted);
+  font-weight: 400;
+}
+
+/* 当前期号：反白墨块。墨块用 content-box 内缩 2px，四周留出纸面给今天的圈记。 */
+.issue-widget-newsprint button.issue-calendar-day[aria-pressed='true'] {
+  padding: 2px;
+  background-color: var(--jynews-w-ink);
+  background-clip: content-box;
+  color: var(--jynews-w-paper);
+  font-weight: 700;
+  cursor: default;
+}
+
+/* 今天：编辑红印圈记。圈线画在格子边缘、墨块之外，重合时仍能辨认；
+   只作非文本标记，不用作文字色（暗侧编辑红对纸面 3.92:1 ≥ 非文本 3:1）。 */
+.issue-widget-newsprint .issue-calendar-day[aria-current='date']::before {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1.5px solid var(--jynews-w-accent);
+  border-radius: 48% 52% 51% 49% / 52% 48% 52% 48%;
+  pointer-events: none;
+}
+
+/* 焦点外框沿用票 02 的通用规则；抬一层，避免被相邻日期格压住。
+   与墨块、圈记按「块内—圈线—外框」三层位置分开。 */
+.issue-widget-newsprint .issue-calendar-day:focus-visible {
+  z-index: 1;
+}
+
+/* 悬停终态：一圈墨线内框（静态可辨，写在两个动效媒体块之外）。 */
+.issue-widget-newsprint .issue-calendar-nav:enabled:hover {
+  box-shadow: inset 0 0 0 1px var(--jynews-w-ink);
+  color: var(--jynews-w-ink);
+}
+
+.issue-widget-newsprint button.issue-calendar-day:enabled:hover:not([aria-pressed='true']) {
+  box-shadow: inset 0 0 0 1px var(--jynews-w-ink);
+  color: var(--jynews-w-ink);
+}
+
+/* 按下：整块反白，比悬停的内框更强；短划换成纸色，反白面积完整。 */
+.issue-widget-newsprint .issue-calendar-nav:enabled:active {
+  background-color: var(--jynews-w-ink);
+  box-shadow: none;
+  color: var(--jynews-w-paper);
+}
+
+.issue-widget-newsprint button.issue-calendar-day:enabled:active:not([aria-pressed='true']) {
+  background-color: var(--jynews-w-ink);
+  box-shadow: none;
+  color: var(--jynews-w-paper);
+}
+
+.issue-widget-newsprint button.issue-calendar-day:enabled:active:not([aria-pressed='true'])::after {
+  background-color: var(--jynews-w-paper);
+}
+
 /* 时钟与日历之间的分隔线：1px 细线（第三处细线，与外框的 2px 拉开层级）。 */
 .issue-widget-newsprint .issue-widget-rule {
   position: relative;
@@ -3683,6 +3872,17 @@
   .issue-widget-newsprint .issue-widget-capsule {
     transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out);
   }
+
+  /* 翻月键与日期键：只让墨色、字色与内框轻微过渡；减少动效时由下方块复位。 */
+  .issue-widget-newsprint .issue-calendar-nav {
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out),
+      box-shadow 120ms var(--ease-out);
+  }
+
+  .issue-widget-newsprint button.issue-calendar-day[aria-pressed='false'] {
+    transition: background-color 120ms var(--ease-out), color 120ms var(--ease-out),
+      box-shadow 120ms var(--ease-out);
+  }
 }
 
 @media (prefers-reduced-motion: reduce) {
@@ -3692,6 +3892,14 @@
   }
 
   .issue-widget-newsprint .issue-widget-capsule {
+    transition: none;
+  }
+
+  .issue-widget-newsprint .issue-calendar-nav {
+    transition: none;
+  }
+
+  .issue-widget-newsprint button.issue-calendar-day[aria-pressed='false'] {
     transition: none;
   }
 }

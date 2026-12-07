@@ -2284,6 +2284,10 @@ test.describe('90 年代报刊式期号日历', () => {
         const style = getComputedStyle(el)
         const dash = getComputedStyle(el, '::after')
         const ring = getComputedStyle(el, '::before')
+        const ringBorder = Number.parseFloat(ring.borderTopWidth) >= 1
+        const ringMask =
+          ring.getPropertyValue('mask-image') !== 'none' ||
+          ring.getPropertyValue('-webkit-mask-image') !== 'none'
         return {
           color: style.color,
           background: style.backgroundColor,
@@ -2292,9 +2296,10 @@ test.describe('90 年代报刊式期号日历', () => {
             dash.content !== 'none' && Number.parseFloat(dash.width) >= 4
               ? dash.backgroundColor
               : null,
+          // 今天圈记可以是边框圈线，也可以是 mask 描出的手绘笔迹；两者都取其颜色。
           ring:
-            ring.content !== 'none' && Number.parseFloat(ring.borderTopWidth) >= 1
-              ? ring.borderTopColor
+            ring.content !== 'none' && (ringBorder || ringMask)
+              ? (ringBorder ? ring.borderTopColor : ring.backgroundColor)
               : null
         }
       })
@@ -2325,6 +2330,11 @@ test.describe('90 年代报刊式期号日历', () => {
     await expect(prev).toBeVisible()
     await expect(prev).toHaveCSS('color', LIGHT.muted)
     await expect(prev).toHaveCSS('opacity', '1')
+    // 翻月键静止态即有矩形墨线外框；禁用时外框与符号都换成淡墨（2026-12-07 用户裁决）
+    await expect(next).toHaveCSS('border-top-width', '1px')
+    await expect(next).toHaveCSS('border-top-style', 'solid')
+    await expect(next).toHaveCSS('border-top-color', LIGHT.ink)
+    await expect(prev).toHaveCSS('border-top-color', LIGHT.muted)
 
     // 四种角色：可打开期号（墨色短划）、无期号（浅墨）、当前期号（反白墨块）、今天（红印圈记）
     expect(await readDay(earlierKey)).toEqual({
@@ -2364,7 +2374,7 @@ test.describe('90 年代报刊式期号日历', () => {
     await expect(current).toBeFocused()
     await expect(current).toHaveCSS('outline-style', 'solid')
     await expect(current).toHaveCSS('outline-width', '2px')
-    await expect(current).toHaveCSS('outline-offset', '2px')
+    await expect(current).toHaveCSS('outline-offset', '3px')
     await expect(current).toHaveCSS('outline-color', LIGHT.accent)
     expect(await readDay(current)).toEqual(currentLight)
     await panel.screenshot({ path: '.scratch/newsprint90s-reading-widgets/04-calendar-focus-light.png' })

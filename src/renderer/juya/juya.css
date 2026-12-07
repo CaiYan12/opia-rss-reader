@@ -3643,7 +3643,8 @@
    星期列名用黑体，靠字位、横线与留白组织。日期有四种角色——
    可打开期号＝墨色索引条目 + 一道墨色短划；无期号＝清楚的浅墨；
    当前期号＝反白墨块（墨块内缩一圈，四周露出纸面）；
-   今天＝编辑红印圈记（只作非文本圈线：暗侧编辑红对纸面 3.92:1，
+   今天＝编辑红笔圈记（手绘笔迹：整圈斜置、宽窄随压力变化、起笔与收笔留缺口不重叠
+   且两端切线斜率不同；只作非文本标记：暗侧编辑红对纸面 3.92:1，
    达非文本 3:1，不足普通文字 4.5:1）。键盘焦点另用外框，
    三者重合时按「块内—圈线—外框」三层位置分开。 */
 
@@ -3699,17 +3700,20 @@
   letter-spacing: 0.08em;
 }
 
-/* 翻月键：方角墨线键，宽 28px 与日期列同宽，左右贴住七列网格两端；
-   禁用时只换成淡墨（opacity 保持 1，符号不消失）。 */
+/* 翻月键：方角墨线键，静止态即有 1px 墨线矩形外框（2026-12-07 用户裁决）；
+   宽 28px 与日期列同宽，左右贴住七列网格两端；悬停把外框加粗（内框 1px 与外框合成 2px），
+   按下整块反白；禁用时外框与符号都换成淡墨（opacity 保持 1，符号不消失）。 */
 .issue-widget-newsprint .issue-calendar-nav {
   width: 28px;
   height: 24px;
+  border: 1px solid var(--jynews-w-ink);
   border-radius: 0;
   background-color: transparent;
   color: var(--jynews-w-ink);
 }
 
 .issue-widget-newsprint .issue-calendar-nav:disabled {
+  border-color: var(--jynews-w-muted);
   color: var(--jynews-w-muted);
   opacity: 1;
 }
@@ -3783,21 +3787,33 @@
   cursor: default;
 }
 
-/* 今天：编辑红印圈记。圈线画在格子边缘、墨块之外，重合时仍能辨认；
-   只作非文本标记，不用作文字色（暗侧编辑红对纸面 3.92:1 ≥ 非文本 3:1）。 */
+/* 今天：编辑红笔圈记。形状由 mask 里的 SVG 笔迹给出，颜色取 --jynews-w-accent
+   （只作非文本标记，不用作文字色：暗侧编辑红对纸面 3.92:1 ≥ 非文本 3:1）。
+   笔迹特征：整圈斜置；五段笔画宽窄随压力变化（1.1 → 2.4 → 3.2 → 2.2 → 1.0）；
+   起笔在左上、收笔停在起笔左下方，两者留出缺口不重叠，且收笔切线明显比起笔陡；
+   各段曲率不对称。坐标直接写成倾斜与不规则，不使用任何位移类属性（段内零位移）。
+   笔迹最远到格缘外约 1.6px，与焦点外框（offset 3px）之间留出纸隙。 */
 .issue-widget-newsprint .issue-calendar-day[aria-current='date']::before {
   content: '';
   position: absolute;
-  inset: -1px;
-  border: 1.5px solid var(--jynews-w-accent);
-  border-radius: 48% 52% 51% 49% / 52% 48% 52% 48%;
+  inset: -3px;
+  background-color: var(--jynews-w-accent);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 30' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='1.1' d='M11 3.6C14.5 3.2 20 1.8 24.4 4.2'/%3E%3Cpath stroke-width='2.4' d='M24.4 4.2C28.8 6.6 31.8 9.8 31.4 13.6'/%3E%3Cpath stroke-width='3.2' d='M31.4 13.6C31 19.8 24.6 26.6 15.6 27.2'/%3E%3Cpath stroke-width='2.2' d='M15.6 27.2C8.4 27.6 3 24 2.6 18.4'/%3E%3Cpath stroke-width='1' d='M2.6 18.4C2.4 13.4 3.6 10.2 5.8 7.4'/%3E%3C/g%3E%3C/svg%3E");
+  mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 34 30' preserveAspectRatio='none'%3E%3Cg fill='none' stroke='white' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath stroke-width='1.1' d='M11 3.6C14.5 3.2 20 1.8 24.4 4.2'/%3E%3Cpath stroke-width='2.4' d='M24.4 4.2C28.8 6.6 31.8 9.8 31.4 13.6'/%3E%3Cpath stroke-width='3.2' d='M31.4 13.6C31 19.8 24.6 26.6 15.6 27.2'/%3E%3Cpath stroke-width='2.2' d='M15.6 27.2C8.4 27.6 3 24 2.6 18.4'/%3E%3Cpath stroke-width='1' d='M2.6 18.4C2.4 13.4 3.6 10.2 5.8 7.4'/%3E%3C/g%3E%3C/svg%3E");
+  -webkit-mask-repeat: no-repeat;
+  mask-repeat: no-repeat;
+  -webkit-mask-size: 100% 100%;
+  mask-size: 100% 100%;
   pointer-events: none;
 }
 
-/* 焦点外框沿用票 02 的通用规则；抬一层，避免被相邻日期格压住。
-   与墨块、圈记按「块内—圈线—外框」三层位置分开。 */
-.issue-widget-newsprint .issue-calendar-day:focus-visible {
+/* 焦点外框沿用票 02 的通用规则（2px + --jynews-w-focus）；日期键把 offset 抬到 3px，
+   与今天圈记的笔迹（最远到格缘外约 1.6px）留出纸隙；z-index 抬一层避免被相邻日期格压住。
+   与墨块、圈记按「块内—圈线—外框」三层位置分开。
+   选择器带上 :enabled 取得比通用规则更高的特异性，不依赖源码顺序。 */
+.issue-widget-newsprint button.issue-calendar-day:enabled:focus-visible {
   z-index: 1;
+  outline-offset: 3px;
 }
 
 /* 悬停终态：一圈墨线内框（静态可辨，写在两个动效媒体块之外）。 */

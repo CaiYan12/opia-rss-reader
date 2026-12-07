@@ -7965,6 +7965,7 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     expect(decl(today, 'pointer-events'), '圈记不进指针路径').toBe('none')
     expect(today, '圈记用编辑红').toContain('var(--jynews-w-accent)')
     expect(decl(today, 'color'), '编辑红不得作文字色（只作圈线）').toBe('')
+    expect(today, '圈记须是线条而非实心块（边框圈线或 mask 描边）').toMatch(/border:|mask-image:/)
 
     // 按下：整块反白，明显强于悬停的一圈墨线内框。
     const hover = ruleBySelector(
@@ -7983,10 +7984,17 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     expect(decl(active, 'background-color'), '按下整块反白').toBe('var(--jynews-w-ink)')
     expect(decl(active, 'color'), '按下用纸色字').toBe('var(--jynews-w-paper)')
 
+    // 翻月键静止态即有矩形墨线外框（2026-12-07 用户裁决，推翻「静止态无外框」）。
+    const nav = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-nav')
+    expect(nav, '翻月键应有独立规则').not.toBe('')
+    expect(decl(nav, 'border'), '翻月键静止态应有 1px 矩形外框').toContain('1px')
+    expect(decl(nav, 'border'), '翻月键外框用墨色').toContain('var(--jynews-w-ink)')
+
     // 禁用的翻月符号以淡墨留在原位。
     const disabledNav = ruleBySelector(code, '.issue-widget-newsprint .issue-calendar-nav:disabled')
     expect(disabledNav, '禁用翻月键应有独立规则').not.toBe('')
     expect(decl(disabledNav, 'color'), '禁用翻月键用淡墨').toBe('var(--jynews-w-muted)')
+    expect(decl(disabledNav, 'border-color'), '禁用翻月键外框用淡墨').toBe('var(--jynews-w-muted)')
     expect(decl(disabledNav, 'opacity'), '禁用翻月键不得淡出到看不见').toBe('1')
   })
 })

@@ -1077,12 +1077,45 @@ test('波普艺术式标贴有错位色版与荧光黄时钟，跨秒主读数�
   const hours = panel.locator('.issue-clock-hours')
   const hoursBefore = await hours.boundingBox()
   await page.clock.runFor(1000)
-  await expect(panel.getByText(':06', { exact: true })).toBeVisible()
+  // 秒数现在独立成一列小印码（第 2 条：秒数与 AM/PM 并成一列辅助区），
+  // 视觉上不再带冒号前缀——冒号只留给读屏（sr-only）。故断言落在秒数文本本身。
+  await expect(panel.locator('.issue-clock-codes-seconds')).toHaveText('06')
   expect(await hours.boundingBox()).toEqual(hoursBefore)
 
   // 底缘收口带：伪元素存在且为品红
   const bandColor = await panel.evaluate((el) => getComputedStyle(el, '::after').backgroundColor)
   expect(bandColor).toBe('rgb(224, 36, 94)')
+
+  // ---- 第 2 条：秒数与 AM/PM 并成一列辅助区，给超粗时分留出断点 ----
+  const codes = panel.locator('.issue-clock-codes')
+  await expect(codes).toBeVisible()
+  // 整列对读屏静默（DOM 顺序 = 视觉顺序 = 时制在上、秒数在下，故必须静默，
+  // 否则读屏会按 DOM 读到「PM 07」），朗读串由同级的 sr-only 给出。
+  await expect(codes).toHaveAttribute('aria-hidden', 'true')
+  await expect(panel.locator('.issue-clock-codes + .sr-only')).toHaveText(/^:\d{2} (AM|PM)$/)
+  // 上排时制、下排秒数：两者的 y 坐标必须真正分两行，且都靠到时分右侧
+  const stack = await panel.evaluate(() => {
+    const r = (s: string) => document.querySelector(s)!.getBoundingClientRect()
+    const period = r('.issue-clock-codes-period')
+    const secs = r('.issue-clock-codes-seconds')
+    const hrs = r('.issue-clock-hours')
+    const codesBox = r('.issue-clock-codes')
+    return {
+      periodTop: period.top, periodBottom: period.bottom,
+      secsTop: secs.top, secsBottom: secs.bottom,
+      hoursRight: hrs.right, codesLeft: codesBox.left,
+      hoursFontSize: parseFloat(getComputedStyle(document.querySelector('.issue-clock-hours')!).fontSize),
+      periodFontSize: parseFloat(getComputedStyle(document.querySelector('.issue-clock-codes-period')!).fontSize),
+      secsFontSize: parseFloat(getComputedStyle(document.querySelector('.issue-clock-codes-seconds')!).fontSize)
+    }
+  })
+  // 时制在上、秒数在下（两行不重叠）
+  expect(stack.periodBottom).toBeLessThanOrEqual(stack.secsTop + 0.5)
+  // 整列在时分右侧，不压在分钟上
+  expect(stack.codesLeft).toBeGreaterThanOrEqual(stack.hoursRight)
+  // 辅助区两枚都小于主读数
+  expect(stack.periodFontSize).toBeLessThan(stack.hoursFontSize)
+  expect(stack.secsFontSize).toBeLessThan(stack.hoursFontSize)
 
   // 暗侧：日历区换成深底浅字，时钟块仍是荧光黄
   await page.evaluate(() => {
@@ -1213,10 +1246,12 @@ for (const themeMode of ['light', 'dark'] as const) {
     const current = calendar.getByRole('button', { name: '2026年8月28日' })
     const today = calendar.getByTitle('2026年8月31日 · 无期号')
 
-    // ① 月份是品红横带 + 白字，读作印上去的标签
+    // ① 月份是品红横带 + 带上的字，读作印上去的标签
     const magenta = themeMode === 'light' ? 'rgb(224, 36, 94)' : 'rgb(255, 46, 116)'
+    // 带上的字色按侧分：白压暗侧鲜品红只有 3.56:1，故暗侧换近黑 5.17:1。
+    const onMagenta = themeMode === 'light' ? 'rgb(255, 255, 255)' : 'rgb(20, 20, 20)'
     await expect(band).toHaveCSS('background-color', magenta)
-    await expect(calendar.locator('.issue-calendar-month')).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(calendar.locator('.issue-calendar-month')).toHaveCSS('color', onMagenta)
 
     // ① 两枚翻月键是严格 26×26 方形，且与七列网格两端逐像素对齐
     const geometry = await calendar.evaluate((el) => {
@@ -1245,11 +1280,19 @@ for (const themeMode of ['light', 'dark'] as const) {
     expect(geometry.bandLeft).toBeCloseTo(geometry.gridLeft, 0)
     expect(geometry.bandRight).toBeCloseTo(geometry.gridRight, 0)
 
+    // ① 翻月键在静止态就有一块独立键面：明度与横带差一档，可用态不只靠箭头和不透明度。
+    //    键面取「带色朝字色反方向挪一档」，于是带上的墨色在键面上继续成立。
+    const keyFace = themeMode === 'light' ? 'rgb(173, 23, 69)' : 'rgb(255, 133, 171)'
+    await expect(prev).toHaveCSS('background-color', keyFace)
+    await expect(next).toHaveCSS('background-color', keyFace)
+    // 键面必须与横带不同色（否则「独立键面」名存实亡）
+    expect(keyFace).not.toBe(magenta)
+
     // ① 到头的那一侧看得出来是到头（0.38），不是隐形
     await expect(prev).toBeDisabled()
     await expect(next).toBeDisabled()
     await expect(prev).toHaveCSS('opacity', '0.38')
-    await expect(prev).toHaveCSS('color', 'rgb(255, 255, 255)')
+    await expect(prev).toHaveCSS('color', onMagenta)
 
     // ② 可切换日期：带 2px 细边的奶油白方键，0 圆角，带硬影（悬停「影变短」的参照）
     const earlier = calendar.getByRole('button', { name: '2026年8月27日' })
@@ -1270,7 +1313,8 @@ for (const themeMode of ['light', 'dark'] as const) {
 
     // ② 当前期号：品红实底反相格 + 近黑硬影，格位加高、字号提一档
     await expect(current).toHaveCSS('background-color', magenta)
-    await expect(current).toHaveCSS('color', 'rgb(255, 255, 255)')
+    // 与月份带同源的带面字色：亮白 4.58:1 / 暗近黑 5.17:1（白在暗侧只有 3.56:1）
+    await expect(current).toHaveCSS('color', onMagenta)
     await expect(current).toHaveCSS('border-top-color', 'rgb(20, 20, 20)')
     await expect(current).toHaveCSS('box-shadow', 'rgb(20, 20, 20) 2px 2px 0px 0px')
     await expect(current).toHaveCSS('font-size', '14px')
@@ -1324,6 +1368,50 @@ for (const themeMode of ['light', 'dark'] as const) {
     await expect(earlier).toHaveCSS('outline-width', '2px')
     await expect(earlier).toHaveCSS('outline-color', focusColor)
     await expect(earlier).toHaveCSS('outline-offset', '7px')
+
+    // ⑦ 末行日期到齿孔的净空收紧，但仍容得下焦点环与齿孔（第 4 条）。
+    //    硬下限 = 焦点环外扩 2 + 7 = 9，齿孔向上切 4，共 13。实测断言而非只看 CSS 算式：
+    //    让**全月最靠下的可聚焦键**真正获得焦点，量它的焦环最外缘到收口带顶的距离。
+    //    注意不能只取「最后一行」：夹具里末行可能全是无期号 span（不可聚焦），
+    //    此时真正下探最深的是上一行的日期键 —— 那才是净空的约束。
+    const clearance = await calendar.evaluate((el) => {
+      const px = (v: string): number => Number.parseFloat(v) || 0
+      const panelEl = el.closest('.issue-widget-panel')!
+      const panelBox = panelEl.getBoundingClientRect()
+      const bandH = px(getComputedStyle(panelEl, '::after').blockSize)
+      const bandTop = panelBox.bottom - bandH
+
+      const days = [...el.querySelectorAll('.issue-calendar-day')]
+      const lastBottom = Math.max(...days.map((c) => c.getBoundingClientRect().bottom))
+
+      // 所有日期键里，矩形最靠下的那个
+      const buttons = [...el.querySelectorAll<HTMLElement>('button.issue-calendar-day')]
+      const target = buttons.sort(
+        (a, b) => b.getBoundingClientRect().bottom - a.getBoundingClientRect().bottom
+      )[0]
+      if (!target) return null
+      target.focus({ focusVisible: true })
+      const cs = getComputedStyle(target)
+      const r = target.getBoundingClientRect()
+      const outer = r.bottom + px(cs.outlineOffset) + px(cs.outlineWidth)
+      const label = target.getAttribute('aria-label')
+      target.blur()
+      return {
+        label,
+        ringWidth: px(cs.outlineWidth),
+        ringOffset: px(cs.outlineOffset),
+        contentToBand: bandTop - lastBottom,
+        ringToBand: bandTop - outer,
+        keyBottom: r.bottom
+      }
+    })
+    expect(clearance, '应有可聚焦日期键').not.toBeNull()
+    // 收口带紧贴末行（原 29.07 → 收紧到 21 左右）
+    expect(clearance!.contentToBand).toBeLessThan(28)
+    expect(clearance!.contentToBand).toBeGreaterThan(0)
+    // 焦环仍在带外，且扣掉齿孔深度 4 后仍有余量
+    expect(clearance!.ringToBand).toBeGreaterThan(4)
+    expect(clearance!.ringToBand - 4, '焦环外缘扣掉齿孔后不得贴住').toBeGreaterThan(0)
 
     // ⑥ 悬停影变短、按压影收尽：只用 transform 与 box-shadow
     const readKey = (): Promise<{ transform: string; shadow: string }> =>

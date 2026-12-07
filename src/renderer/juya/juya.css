@@ -2402,11 +2402,16 @@
 }
 
 /* ---- 阅读小组件（波普艺术式，2026-12-06，SPEC-2026-12-06-pop-reading-widgets / 票 01）----
-   构成：两张错开的色版叠成的印刷标贴。底版实色朝右下探出 6px，正面奶油白面板压 3px 黑描边
-   盖住；错位层与页面既有硬影同向同量，只靠颜色分开（底版实色 / 硬影墨色），读作「套版没
-   对准」而不是阴影。顶缘窄黑带印白网点 = 从刊头撕下的票根头；底缘窄品红带收口，撕口只落在
-   这条带（底边单边，不侵入内容、滚动区与焦点环）。
-   时钟：荧光黄实底 + 黑字，与刊头同族超粗无衬线单行；冒号两枚方形实块；秒数降一号。
+   构成：两张错开的色版叠成的印刷标贴。底版实色朝右下探出 6px（与页面既有硬影同量），正面
+   奶油白面板压 3px 黑描边盖住；墨色硬影再往外叠到 12px。两层**不同量**，靠颜色区分（底版
+   品红 / 硬影墨色），错开两档才露出 6px 宽的底版边，读作「套版没对准」而不是阴影。
+   顶缘窄黑带印白网点 = 从刊头撕下的票根头；底缘窄品红带收口，撕口只落在这条带（底边单边，
+   不侵入内容、滚动区与焦点环）。
+   时钟：荧光黄实底 + 黑字，与刊头同族超粗无衬线单行；冒号两枚方形实块；秒数与时制
+   并到右侧一列小印码（上时制、下秒数），给超粗时分留出断点。
+   品红面上的字色按侧分：亮侧白（4.58:1）、暗侧近黑（5.17:1）——白压在暗侧鲜品红
+   只有 3.56:1，故走 --jypop-w-on-magenta 而不是写死白。翻月键的键面同样按侧给值，
+   与横带差约 1.5:1，让可用态在静止时就看得见。
    暗侧沿用 pop 已有「减黄」取舍：荧光黄只留时钟块 + 一道同色细边，其余压回深底。
    落位：本段必须排在订阅页头版段之前——头版段有「零动效」与「构成色白名单」两条守卫扫描，
    且扫描起点按字面选择器定位，因此注释里不得出现该选择器的完整字面。
@@ -2420,6 +2425,12 @@
   --jypop-w-ink: #141414;
   --jypop-w-paper: #fffdf0;
   --jypop-w-magenta: #e0245e;
+  /* 品红面上的字色：亮侧白字对 #e0245e 实算 4.58:1，过普通文字 4.5 门槛。
+     翻月键的键面取「带色朝字色的反方向挪一档」，于是同一种墨色在带面和键面上都成立：
+     白字对键面 #ad1745 实算 7.03:1，键面与横带 1.53:1——够看出是一块独立的键，
+     又不至于抢过箭头。 */
+  --jypop-w-on-magenta: #ffffff;
+  --jypop-w-key-face: #ad1745;
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #5a5a5a;
   --jypop-w-cast: #141414;
@@ -2450,6 +2461,12 @@
   --jypop-w-ink: #ffe957;
   --jypop-w-paper: #1f1f28;
   --jypop-w-magenta: #ff2e74;
+  /* 品红面上的字色：暗侧不能用白。白字对 #ff2e74 实算只有 3.56:1，低于普通文字 4.5 门槛
+     （亮侧白字 4.58 才刚好过线）。换近黑 #141414 后 5.17:1，与时钟块的墨色同源。
+     翻月键的键面按同一条规则朝反方向挪一档：近黑对键面 #ff85ab 实算 8.07:1，
+     键面与横带 1.56:1。 */
+  --jypop-w-on-magenta: #141414;
+  --jypop-w-key-face: #ff85ab;
   --jypop-w-yellow: #ffe957;
   --jypop-w-muted: #9a9aa4;
   --jypop-w-cast: #4a2d7a;
@@ -2590,9 +2607,15 @@
 }
 
 /* 日历区：奶油白/深底平涂（文字区绝不铺网点），左右内衬与七列网格对齐。
-   底缘留出收口带的高度，避免最后一行日期被压住。 */
+   底缘留出收口带的高度，避免最后一行日期被压住。
+   下内衬收到 12px：票 04 实测「最后一行日期底 → 收口带顶」= 29.07 CSS px，读作日历与
+   齿孔之间空了一大块，票根收口的感觉被稀释。硬下限是焦点环 + 齿孔两段叠加：
+   日期键焦点环外扩 2 + 7 = 9px，齿孔向上切进面板 4px，共 13px。
+   实测（`out/pop-reading-widgets/unslop/clearance-worst.json`，真实键盘 + focusVisible）：
+   净空 21px（1600 视口）、19.6px（720 窄窗），扣掉 9 + 4 后分别余 8 / 6.6px。
+   样本覆盖「末行含可点键」的六周月份（2026-08 与 2026-05）与窄窗，亮暗同值。 */
 .issue-widget-pop .issue-widget-panel > .issue-calendar {
-  padding: 8px 10px 22px;
+  padding: 8px 10px 12px;
   background-color: var(--jypop-w-paper);
   color: var(--jypop-w-text);
 }
@@ -2602,7 +2625,9 @@
   font-weight: 600;
 }
 
-/* 月份横带：品红实底、白字，读作印上去的标签。
+/* 月份横带：品红实底、带上的字走 `--jypop-w-on-magenta`，读作印上去的标签。
+   字色按侧分：亮侧白 4.58:1，暗侧近黑 5.17:1——白字压在暗侧鲜品红 #ff2e74 上只有
+   3.56:1，过不了普通文字 4.5 门槛，故两侧各带一个值，而不是共用白。
    横带在日历区的 10px 内衬之内，与七列网格共用同一条左右边界（实测
    band.left = grid.left、band.right = grid.right，无需负外边距外扩）。
    高度定死 26px：翻月键据此做成严格的 26×26 方形（宽高都绑在同一个数上，
@@ -2615,7 +2640,7 @@
   margin: 0 0 6px;
   padding: 0;
   background-color: var(--jypop-w-magenta);
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
 }
 
 .issue-widget-pop .issue-calendar-month {
@@ -2625,7 +2650,7 @@
   justify-content: center;
   min-width: 0;
   padding: 0 2px;
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
   font-size: 13px;
   font-weight: 800;
   letter-spacing: 0.04em;
@@ -2635,9 +2660,9 @@
 
 /* 月份印码：与刊头同族的超粗无衬线把「8」放大，「月」「2026 年」降为辅助位，
    读作印在带上的标签，而不是一句居中说明文字。
-   层级只用字号与字重建立，**不降不透明度**：横带是品红实底，白字对比亮侧 4.58、
-   暗侧 3.56（与既有「刊头白字/品红面板」同一口径）；再叠 0.82 不透明度会掉到
-   3.48 / 2.77，小字直接不达标。 */
+   层级只用字号与字重建立，**不降不透明度**：横带是品红实底，带上的字对带底
+   亮侧 4.58、暗侧 5.17；叠 0.82 不透明度后实测掉到 3.48 / 4.30，暗侧连 4.5 都不到了。
+   层级靠字号与字重，不靠透明度。 */
 .issue-widget-pop .issue-calendar-month-imprint {
   display: inline-flex;
   align-items: baseline;
@@ -2648,7 +2673,7 @@
 }
 
 .issue-widget-pop .issue-calendar-month-number {
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
   font-size: 19px;
   font-weight: 900;
   line-height: 1;
@@ -2657,20 +2682,25 @@
 
 .issue-widget-pop .issue-calendar-month-unit {
   margin-inline-start: 1px;
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
   font-size: 11px;
   font-weight: 800;
   letter-spacing: 0.06em;
 }
 
 .issue-widget-pop .issue-calendar-year {
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
   font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
 /* 翻月键：严格方形，与横带同高同宽（26×26），贴齐横带两端与七列网格两端。
+   键面带一块与横带同族、明度差一档的实底，让「这里能按」在静止时就看得见——
+   在此之前只有箭头浮在横带上，可用态与禁用态的区别全押在不透明度上。
+   键面取「带色朝字色反方向挪一档」，于是带上的墨色在键面上继续成立：
+   白对亮侧键面 #ad1745 实算 7.03:1，近黑对暗侧键面 #ff85ab 实算 8.07:1；
+   键面与横带差 1.53 / 1.56:1，够看出是独立的一块，又不抢过箭头。
    Tailwind 的 `size-7`(28px) 与 `grid place-items-center` 仍在元素上，故宽高都显式覆盖。
    禁用态看得出来是到头：不透明度 0.38（不是隐形），并去掉指针光标。 */
 .issue-widget-pop .issue-calendar-nav {
@@ -2680,12 +2710,12 @@
   padding: 0;
   border: 0;
   border-radius: 0;
-  background: transparent;
-  color: #ffffff;
+  background-color: var(--jypop-w-key-face);
+  color: var(--jypop-w-on-magenta);
 }
 
 .issue-widget-pop .issue-calendar-nav:disabled {
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
   opacity: 0.38;
   cursor: default;
 }
@@ -2727,8 +2757,10 @@
   line-height: 1;
 }
 
-/* 当前期号：品红实底反相格 + 硬影。格位加高、字号提一档以跨过反白字的下限
-   （12px ≈ 9pt 低于新闻纸惯例的 10pt 反白门槛；提至 14px 后为 10.5pt）。
+/* 当前期号：品红实底反相格 + 硬影。格位加高、字号提一档以跨过反白格的字号下限
+   （12px ≈ 9pt 低于新闻纸惯例的 10pt 门槛；提至 14px 后为 10.5pt）。
+   字色走 `--jypop-w-on-magenta` 与月份带同源：亮侧白 4.58:1；暗侧白压在 #ff2e74 上
+   只有 3.56:1，这个格子的字是 14px 常规字重、不适用大字门槛，故暗侧换近黑 5.17:1。
    边框与硬影都用 clock-ink（近黑）：不能用 --jypop-w-ink，暗侧它是荧光黄，
    会让反相格在深底上变成黄框。 */
 .issue-widget-pop .issue-calendar-pop button.issue-calendar-day[aria-pressed='true'] {
@@ -2736,7 +2768,7 @@
   padding: 0;
   border-color: var(--jypop-w-clock-ink);
   background-color: var(--jypop-w-magenta);
-  color: #ffffff;
+  color: var(--jypop-w-on-magenta);
   font-size: 14px;
   font-weight: 800;
   box-shadow: 2px 2px 0 0 var(--jypop-w-clock-ink);
@@ -2858,6 +2890,39 @@
   color: var(--jypop-w-clock-ink);
   font-size: 16px;
   font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+/* 秒数与十二小时制合成一列小印码：上排时制、下排秒数，靠到时分右端。
+   此前三者挤在同一基线上——秒数紧贴分钟、时制单独悬在右上——主读数没有断点。
+   现在做成「辅助区」：整列右对齐、两行紧叠，主读数是左边那块超粗时分。
+   字号只降不缩到读不出：时制 11px / 秒数 15px，仍在黄色块上取近黑（8.07:1 以上）。
+   这一列在模板里是 aria-hidden 的纯视觉排布，朗读串由同级的 sr-only 给出。 */
+.issue-widget-pop .issue-clock-codes {
+  display: grid;
+  grid-template-rows: auto auto;
+  justify-items: end;
+  align-self: flex-start;
+  gap: 1px;
+  margin-inline-start: 4px;
+  padding-block-start: 2px;
+  color: var(--jypop-w-clock-ink);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+
+.issue-widget-pop .issue-clock-codes-period {
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.issue-widget-pop .issue-clock-codes-seconds {
+  font-family: var(--jypop-w-font-heading);
+  font-size: 15px;
+  font-weight: 900;
+  letter-spacing: 0;
   line-height: 1;
 }
 

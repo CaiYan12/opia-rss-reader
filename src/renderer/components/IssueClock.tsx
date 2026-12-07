@@ -134,9 +134,27 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
             // 纸感精读式与通用阅读：单段渲染，保持拆段之前的可访问文本「01:04」。
             <span className="issue-clock-hours">{text}</span>
           )}
-          {seconds && <span className="issue-clock-seconds">:{seconds}</span>}
+          {seconds && !pop && <span className="issue-clock-seconds">:{seconds}</span>}
         </span>
-        {period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>}
+        {pop ? (
+          // 波普艺术式：秒数与时制并到时分右侧的一列小印码——上排时制、下排秒数。
+          // 此前秒数紧贴分钟、时制单独悬在右上，三个读数挤在同一行，主读数没有断点。
+          // 与千禧网页式的 `.issue-clock-lcd-side` 同法：这一列是纯视觉排布（DOM 顺序 =
+          // 视觉顺序 = 时制在上、秒数在下），故整列 aria-hidden，另用 sr-only 给出
+          // 「:07 PM」这串朗读；否则读屏会按 DOM 读到「PM 07」这种倒序。
+          // sr-only 里带真实冒号，可访问文本仍是拆段之前的「01 04 :05 PM」。
+          (period || seconds) && (
+            <>
+              <span className="issue-clock-codes" aria-hidden="true">
+                {period && <span className="issue-clock-codes-period">{period}</span>}
+                {seconds && <span className="issue-clock-codes-seconds">{seconds}</span>}
+              </span>
+              <span className="sr-only">{`${seconds ? `:${seconds}` : ''}${period ? ` ${period}` : ''}`}</span>
+            </>
+          )
+        ) : (
+          period && <span className="issue-clock-period text-xs text-text-secondary">{period}</span>
+        )}
       </time>
       {settings.showZone && <p className="issue-clock-zone text-xs text-text-secondary">{zone} · {utc}</p>}
     </div>

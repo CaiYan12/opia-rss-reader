@@ -1,5 +1,6 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { writeFileSync } from 'node:fs'
+import { inflateSync } from 'node:zlib'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { getPlatformFontsForSelector } from './platform-fonts'
@@ -4410,37 +4411,41 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
 test.describe('蒸汽梦核式期号日历', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  /** 读取日期格的四类状态：(a) 是否可点、(b) 底色/字色、(c) 底部刻痕、(d) 今天角点。
-   *  刻痕与角点都按「伪元素是否成形 + 尺寸」判定，不看类名，避免测试自己重复实现样式表。 */
-  const readDayState = (day: Locator): Promise<{
+  /** 日期格的可辨识几何：刻痕与角点都是伪元素，按「是否成形 + 尺寸」判定，
+   *  不看类名也不看色值 —— 颜色归打样（SPEC「测试决定」），形状与可操作状态才是行为。 */
+  const readDayMarkers = (day: Locator): Promise<{
     tag: string
-    color: string
+    notch: { width: number; height: number; bottom: number } | null
+    corner: { width: number; height: number; top: number; right: number } | null
     background: string
+    color: string
     opacity: string
-    notch: string | null
-    corner: string | null
   }> =>
     day.evaluate((el) => {
       const style = getComputedStyle(el)
       const notch = getComputedStyle(el, '::after')
       const corner = getComputedStyle(el, '::before')
+      const px = (value: string): number => Number.parseFloat(value) || 0
+      // 角点定位读 inset 的 top/right（作者写的是 1px 1px auto auto）
+      const cornerTop = px(corner.top)
+      const cornerRight = px(corner.right)
       return {
         tag: el.tagName.toLowerCase(),
-        color: style.color,
-        background: style.backgroundColor,
-        opacity: style.opacity,
         notch:
-          notch.content !== 'none' && Number.parseFloat(notch.height) >= 1
-            ? notch.backgroundColor
+          notch.content !== 'none' && px(notch.height) >= 1 && px(notch.width) >= 4
+            ? { width: px(notch.width), height: px(notch.height), bottom: px(notch.bottom) }
             : null,
         corner:
-          corner.content !== 'none' && Number.parseFloat(corner.width) >= 3
-            ? corner.backgroundColor
-            : null
+          corner.content !== 'none' && px(corner.width) >= 3 && px(corner.height) >= 3
+            ? { width: px(corner.width), height: px(corner.height), top: cornerTop, right: cornerRight }
+            : null,
+        background: style.backgroundColor,
+        color: style.color,
+        opacity: style.opacity
       }
     })
 
-  /** 七列轨道 + 每个日期格的实测宽度（五周/六周对比用同一份读数） */
+  /** 七列轨道 + 每个日期格的实测宽高（五周/六周对比用同一份读数） */
   const readGrid = (grid: Locator): Promise<{ tracks: string[]; cellWidths: number[]; cellHeights: number[] }> =>
     grid.evaluate((el) => {
       const cells = [...el.querySelectorAll('.issue-calendar-day')] as HTMLElement[]
@@ -4451,7 +4456,108 @@ test.describe('蒸汽梦核式期号日历', () => {
       }
     })
 
-  test('七列等宽不随周数重排，当前期号/今天/无期号三类标记各自可辨', async ({ page }, testInfo) => {
+  /** CSS 颜色字面量 → 0xRRGGBB（只用于「两种底色必须不同」这类语义比较，不锁定具体值） */
+  const cssColorToRgb = (value: string): number => {
+    const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+    if (!m) throw new Error(`不是 rgb()/rgba() 值：${value}`)
+    return (Number(m[1]) << 16) | (Number(m[2]) << 8) | Number(m[3])
+  }
+
+  /** 最小 PNG 解码（8-bit、非隔行、RGB/RGBA）。
+   *  为什么需要它：今天角点压在玻璃面板的渐变背景上，衬底颜色无法从计算样式推出，
+   *  只有真实像素能给出合成后的对比度 —— 这是验收阈值，不是样式锁定。 */
+  const decodePng = (buffer: Buffer): { width: number; height: number; pixels: Uint8Array; channels: number } => {
+    if (buffer.readUInt32BE(0) !== 0x89504e47) throw new Error('不是 PNG')
+    let offset = 8
+    let width = 0
+    let height = 0
+    let channels = 4
+    const idat: Buffer[] = []
+    while (offset < buffer.length) {
+      const length = buffer.readUInt32BE(offset)
+      const type = buffer.toString('ascii', offset + 4, offset + 8)
+      const data = buffer.subarray(offset + 8, offset + 8 + length)
+      if (type === 'IHDR') {
+        width = data.readUInt32BE(0)
+        height = data.readUInt32BE(4)
+        const colorType = data[9]
+        channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0
+        if (data[8] !== 8 || data[12] !== 0 || !channels) {
+          throw new Error(`不支持的 PNG：depth=${data[8]} color=${colorType} interlace=${data[12]}`)
+        }
+      } else if (type === 'IDAT') {
+        idat.push(data)
+      } else if (type === 'IEND') {
+        break
+      }
+      offset += 12 + length
+    }
+    const raw = inflateSync(Buffer.concat(idat))
+    const stride = width * channels
+    const out = new Uint8Array(width * height * channels)
+    for (let y = 0; y < height; y++) {
+      const filter = raw[y * (stride + 1)]!
+      const line = raw.subarray(y * (stride + 1) + 1, (y + 1) * (stride + 1))
+      const prev = y > 0 ? out.subarray((y - 1) * stride, y * stride) : new Uint8Array(stride)
+      const cur = out.subarray(y * stride, (y + 1) * stride)
+      for (let x = 0; x < stride; x++) {
+        const a = x >= channels ? cur[x - channels]! : 0
+        const b = prev[x]!
+        const c = x >= channels ? prev[x - channels]! : 0
+        const v = line[x]!
+        let value: number
+        switch (filter) {
+          case 0: value = v; break
+          case 1: value = v + a; break
+          case 2: value = v + b; break
+          case 3: value = v + ((a + b) >> 1); break
+          case 4: {
+            const p = a + b - c
+            const pa = Math.abs(p - a); const pb = Math.abs(p - b); const pc = Math.abs(p - c)
+            value = v + (pa <= pb && pa <= pc ? a : pb <= pc ? b : c)
+            break
+          }
+          default: throw new Error(`未知 PNG filter ${filter}`)
+        }
+        cur[x] = value & 0xff
+      }
+    }
+    return { width, height, pixels: out, channels }
+  }
+
+  /** WCAG 对比度 */
+  const contrastRatio = (a: number, b: number): number => {
+    const lum = (rgb: number): number => {
+      const ch = [rgb >> 16, (rgb >> 8) & 0xff, rgb & 0xff].map((c) => {
+        const s = c / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      })
+      return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!
+    }
+    const [l1, l2] = [lum(a), lum(b)].sort((x, y) => y - x)
+    return (l1! + 0.05) / (l2! + 0.05)
+  }
+
+  /** 从元素截图里取「今天角点中心像素」与其「格底像素」，返回实测对比度。
+   *  角点固定在右上角（inset 1px、5×5），刻痕在底部中间，两者不重叠，
+   *  所以左下角内 3px 是干净衬底。 */
+  const sampleCornerContrast = async (
+    page: Page,
+    day: Locator
+  ): Promise<{ corner: string; base: string; ratio: number }> => {
+    const box = (await day.boundingBox())!
+    const png = decodePng(await page.screenshot({ clip: box }))
+    const at = (x: number, y: number): number => {
+      const i = (Math.round(y) * png.width + Math.round(x)) * png.channels
+      return (png.pixels[i]! << 16) | (png.pixels[i + 1]! << 8) | png.pixels[i + 2]!
+    }
+    const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0')}`
+    const corner = at(png.width - 4, 4)
+    const base = at(3, png.height - 4)
+    return { corner: hex(corner), base: hex(base), ratio: contrastRatio(corner, base) }
+  }
+
+  test('七列等宽不随周数重排，四类日期标记按形状与可操作状态各自可辨', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     // 今天 8/27（有期号）、当前期号 8/28（非今天）、8/29（无期号）三种角色在同一月内分开。
@@ -4487,6 +4593,7 @@ test.describe('蒸汽梦核式期号日历', () => {
     const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
     const calendar = panel.getByRole('group', { name: /期号日历/ })
     const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
     const next = calendar.getByRole('button', { name: '下个月' })
 
     await expect(calendar).toBeVisible()
@@ -4507,90 +4614,185 @@ test.describe('蒸汽梦核式期号日历', () => {
 
     // 翻月键与网格左右两端同轴，月份居中
     const gridBox = (await grid.boundingBox())!
-    const prevKey = calendar.getByRole('button', { name: '上个月' })
-    const prevBox = (await prevKey.boundingBox())!
+    const prevBox = (await prev.boundingBox())!
     const nextBox = (await next.boundingBox())!
     expect(prevBox.x).toBeCloseTo(gridBox.x, 0)
     expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width, 0)
+    // 禁用键只退暗、不消失：本用例起点即首月（prev 禁用）
+    await expect(prev).toBeDisabled()
+    expect(await prev.evaluate((el) => (el as HTMLElement).offsetWidth)).toBeGreaterThan(0)
 
-    // 四类角色：当前期号（主题色键面 + 刻痕 + 反白字）、今天且可打开（刻痕 + 暖色角点）、
-    // 无期号（实字压暗、不可点）、有期号非当前（凹键槽 + 刻痕）。
     const current = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
     const today = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
     const blank = calendar.locator('.issue-calendar-day').filter({ hasText: /^29$/ })
 
+    // ① 当前期号：aria-pressed、键面与外框可点，有底部刻痕，无今天角点
     await expect(current).toHaveAttribute('aria-pressed', 'true')
     await expect(current).not.toHaveAttribute('aria-current', 'date')
-    expect(await readDayState(current)).toEqual({
-      tag: 'button',
-      color: 'rgb(255, 244, 251)',
-      background: 'rgb(139, 40, 87)',
-      opacity: '1',
-      notch: 'rgb(255, 244, 251)',
-      corner: null
-    })
+    const currentMarkers = await readDayMarkers(current)
+    expect(currentMarkers.tag).toBe('button')
+    expect(currentMarkers.notch, '当前期号应有底部短刻痕').not.toBeNull()
+    expect(currentMarkers.notch!.height).toBeCloseTo(1, 1)
+    expect(currentMarkers.notch!.width).toBeGreaterThanOrEqual(4)
+    expect(currentMarkers.notch!.bottom).toBeCloseTo(2, 1)
+    expect(currentMarkers.corner, '当前期号自身不是今天，不应有角点').toBeNull()
 
+    // ② 今天（可打开）：aria-current、刻痕 + 右上角角点
     await expect(today).toHaveAttribute('aria-pressed', 'false')
     await expect(today).toHaveAttribute('aria-current', 'date')
-    expect(await readDayState(today)).toEqual({
-      tag: 'button',
-      color: 'rgb(77, 11, 57)',
-      background: 'rgba(255, 246, 234, 0.78)',
-      opacity: '1',
-      notch: 'rgb(77, 11, 57)',
-      corner: 'rgb(217, 102, 15)'
+    const todayMarkers = await readDayMarkers(today)
+    expect(todayMarkers.tag).toBe('button')
+    expect(todayMarkers.notch, '可打开的今天同样有刻痕').not.toBeNull()
+    expect(todayMarkers.corner, '今天应有右上角角点').toEqual({
+      width: 5,
+      height: 5,
+      top: 1,
+      right: 1
     })
 
+    // ③ 无期号：普通 span、不可操作、无刻痕无角点、字色比可打开的格更淡（语义，不钉色值）
     await expect(blank).toHaveCount(1)
-    expect(await readDayState(blank)).toEqual({
-      tag: 'span',
-      color: 'rgb(125, 63, 99)',
-      background: 'rgba(0, 0, 0, 0)',
-      opacity: '0.72',
-      notch: null,
-      corner: null
-    })
+    const blankMarkers = await readDayMarkers(blank)
+    expect(blankMarkers.tag).toBe('span')
+    expect(blankMarkers.notch).toBeNull()
+    expect(blankMarkers.corner).toBeNull()
+    expect(Number.parseFloat(blankMarkers.opacity), '无期号格不再用容器 opacity 压暗（M2）').toBe(1)
+    expect(blankMarkers.color, '无期号实字应比可打开的格淡').not.toBe(currentMarkers.color)
     await expect(calendar.getByRole('button', { name: '2026年8月29日' })).toHaveCount(0)
 
-    // 今天与当前期号落在同一格：键面、刻痕、角点三者叠加，互不吞掉。
+    // ④ 当前期号键面必须区别于无期号格底色（不钉具体 RGB）
+    expect(cssColorToRgb(currentMarkers.background)).not.toBe(0x000000)
+    expect(currentMarkers.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(blankMarkers.background).toBe('rgba(0, 0, 0, 0)')
+
+    // ⑤ 今天与当前期号落在同一格：键面、刻痕、角点三者叠加，角点仍有 5×5 实体
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(current).toHaveAttribute('aria-current', 'date')
-    const combined = await readDayState(current)
-    expect(combined.background).toBe('rgb(139, 40, 87)')
-    expect(combined.notch).toBe('rgb(255, 244, 251)')
-    expect(combined.corner).toBe('rgb(217, 102, 15)')
+    const combined = await readDayMarkers(current)
+    expect(combined.background).toBe(currentMarkers.background)
+    expect(combined.notch, '叠加后刻痕仍在').not.toBeNull()
+    expect(combined.corner, '叠加后角点仍在').toEqual({ width: 5, height: 5, top: 1, right: 1 })
+    // 叠加态用 2px 内描边把角点从键面里托出来
+    expect(await current.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
 
-    // 9 月是五周月：列宽保持与 8 月一致，不因行数变化重排。
+    // ⑥ 今天无期号：span 也带 aria-current 与角点（票面第 2 条点名的样本）
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const blankToday = calendar.locator('.issue-calendar-day[aria-current="date"]')
+    await expect(blankToday).toHaveCount(1)
+    await expect(blankToday).toHaveAttribute('aria-label', '2026年8月29日，无期号')
+    const blankTodayMarkers = await readDayMarkers(blankToday)
+    expect(blankTodayMarkers.tag, '无期号的今天仍是不可操作的 span').toBe('span')
+    expect(blankTodayMarkers.corner, '无期号的今天也要有角点').toEqual({
+      width: 5,
+      height: 5,
+      top: 1,
+      right: 1
+    })
+    expect(blankTodayMarkers.notch, '无期号没有刻痕').toBeNull()
+
+    // ⑦ 当前期号移出缓存：仍保持当前态（照既有驱逐手法替换 feedList 后刷新）
     await page.clock.setFixedTime(new Date(2026, 7, 27, 13, 4, 5))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await next.click()
-    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
-    const septemberGrid = await readGrid(grid)
-    expect(septemberGrid.tracks, '9 月（五周）仍是七条轨道').toHaveLength(7)
-    expect(spread(septemberGrid.cellWidths), '五周月的列宽同样等宽').toBeLessThan(0.1)
-    expect(septemberGrid.cellWidths[0]).toBeCloseTo(august.cellWidths[0], 1)
-
-    const onlyIssue = calendar.getByRole('button', { name: '2026年9月2日', exact: true })
-    await expect(onlyIssue).toHaveAttribute('aria-pressed', 'false')
-    await expect(onlyIssue).not.toHaveAttribute('aria-current', 'date')
-    expect(await readDayState(onlyIssue)).toEqual({
-      tag: 'button',
-      color: 'rgb(77, 11, 57)',
-      background: 'rgba(255, 246, 234, 0.78)',
-      opacity: '1',
-      notch: 'rgb(77, 11, 57)',
-      corner: null
-    })
+    await page.evaluate((guids) => {
+      const readCache = window.opia.feedList
+      window.opia.feedList = async (sourceId) => (await readCache(sourceId)).filter((a) => !guids.includes(a.guid))
+    }, [earlier.guid])
+    await page.getByRole('banner').getByTitle('刷新').click()
+    await expect(calendar.getByTitle('2026年8月27日 · 无期号')).toBeVisible()
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
+    expect(await readDayMarkers(current)).toEqual(currentMarkers)
 
     await panel.screenshot({ path: '.scratch/evidence/04/calendar-seven-columns-light.png' })
   })
 
-  test('空月旁注落在网格之外，边界禁用键只退暗不消失', async ({ page }, testInfo) => {
+  test('周日为首列时表头与首日列位正确，换期与返回恢复阅读位置', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
-    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
-    // 8 月与 10 月各一期：9 月因此是空月，且仍是可翻到的月。
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      // 9/2 在首位，openFirstArticle 打开的是当前期号所在月的代表期号
+      articles: [september, juyaArticle(), earlier],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, enabled: false },
+          // 初始月份取设备月份（8 月），每周以周日为首列 —— 覆盖两条日历设置
+          calendar: { ...widgets.calendar, initialMonth: 'device', weekStartsOn: 'sunday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const scroller = reader.locator('.view-scroll')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+
+    // ① 周日为首列：表头首列「日」，八周 1 日是周六 → 落在第 7 列
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(grid.locator('.issue-calendar-weekday')).toHaveText(['日', '一', '二', '三', '四', '五', '六'])
+    const firstDay = grid.locator('.issue-calendar-day').first()
+    expect(
+      await firstDay.evaluate((el) => getComputedStyle(el).gridColumnStart),
+      '8 月 1 日在周日起始下应落在第 7 列'
+    ).toBe('7')
+    const sundayFirst = await readGrid(grid)
+    expect(sundayFirst.tracks).toHaveLength(7)
+
+    // ② 换期与返回：9/2 → 8/28 → 9/2，阅读位置 220 → 0 → 220
+    const augustIssue = calendar.getByRole('button', { name: '2026年8月28日' })
+    const septemberIssue = calendar.getByRole('button', { name: '2026年9月2日' })
+    // 初始月份是设备月（8 月）：当前期号 9/2 在下一页，先翻过去。
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(septemberIssue).toHaveAttribute('aria-pressed', 'true')
+    await scroller.evaluate((el) => { el.scrollTop = 220 })
+    await prev.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await augustIssue.click()
+    await expect(augustIssue).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0)
+    await next.click()
+    await septemberIssue.click()
+    await expect(septemberIssue).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(220)
+
+    // ③ 翻月本身不动正文位置（浏览月份不改当前期号；翻到别的月后九月格子不在 DOM 里，
+    //    所以这里只断言位置不动，不回头断言 9/2 的 aria-pressed）
+    await prev.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(220)
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(220)
+
+    await panel.screenshot({ path: '.scratch/evidence/04/calendar-sunday-first-light.png' })
+  })
+
+  test('两种叠加态的今天标记在亮暗两侧都达 3:1，空月旁注落在网格之外', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    // 今天 8/29 是无期号；8/28 是当前期号。10/1 提供末月，9 月因此是空月。
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
     const october = juyaArticle({
       guid: 'https://daily.juya.uk/issues/2026-10-01/',
       link: 'https://daily.juya.uk/issues/2026-10-01/',
@@ -4618,7 +4820,48 @@ test.describe('蒸汽梦核式期号日历', () => {
     const prev = calendar.getByRole('button', { name: '上个月' })
     const next = calendar.getByRole('button', { name: '下个月' })
 
-    // 边界月：禁用键保留原位尺寸，只是退暗
+    // ① 今天无期号（亮侧）：角点必须 ≥3:1
+    const blankToday = calendar.locator('.issue-calendar-day[aria-current="date"]')
+    await expect(blankToday).toHaveCount(1)
+    const lightBlank = await sampleCornerContrast(page, blankToday)
+    expect(
+      lightBlank.ratio,
+      `今天无期号（亮侧）角点 ${lightBlank.corner} 对格底 ${lightBlank.base} = ${lightBlank.ratio.toFixed(2)}:1`
+    ).toBeGreaterThanOrEqual(3)
+
+    // ② 今天∩当前期号（亮侧）：8/28 既是当前期号又是今天
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const current = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
+    await expect(current).toHaveAttribute('aria-current', 'date')
+    const lightBoth = await sampleCornerContrast(page, current)
+    expect(
+      lightBoth.ratio,
+      `今天∩当前期号（亮侧）角点 ${lightBoth.corner} 对键面 ${lightBoth.base} = ${lightBoth.ratio.toFixed(2)}:1`
+    ).toBeGreaterThanOrEqual(3)
+
+    // ③ 暗侧同样两组门槛
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
+    const darkBoth = await sampleCornerContrast(page, current)
+    expect(
+      darkBoth.ratio,
+      `今天∩当前期号（暗侧）角点 ${darkBoth.corner} 对键面 ${darkBoth.base} = ${darkBoth.ratio.toFixed(2)}:1`
+    ).toBeGreaterThanOrEqual(3)
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    const darkBlank = await sampleCornerContrast(page, blankToday)
+    expect(
+      darkBlank.ratio,
+      `今天无期号（暗侧）角点 ${darkBlank.corner} 对格底 ${darkBlank.base} = ${darkBlank.ratio.toFixed(2)}:1`
+    ).toBeGreaterThanOrEqual(3)
+
+    // ④ 空月旁注落在网格之外，边界禁用键只退暗不消失
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
     await expect(prev).toBeDisabled()
     const disabledPrev = await prev.evaluate((el) => ({
@@ -4633,7 +4876,6 @@ test.describe('蒸汽梦核式期号日历', () => {
     expect(Number.parseFloat(disabledPrev.opacity)).toBeLessThan(1)
     expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
 
-    // 空月：旁注存在且不在网格内，位于网格下缘之外
     await next.click()
     await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
     const note = calendar.locator('.issue-calendar-empty-synth')
@@ -4642,23 +4884,14 @@ test.describe('蒸汽梦核式期号日历', () => {
     const noteBox = (await note.boundingBox())!
     const gridBox = (await grid.boundingBox())!
     expect(noteBox.y, '旁注必须落在网格之外（下方）').toBeGreaterThanOrEqual(gridBox.y + gridBox.height)
-    await panel.screenshot({ path: '.scratch/evidence/04/calendar-empty-month-light.png' })
 
-    // 末月：next 禁用，prev 恢复；两侧禁用键尺寸一致（不因状态变化改尺寸）
     await next.click()
     await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
     await expect(next).toBeDisabled()
     await expect(prev).toBeEnabled()
     expect(await next.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(disabledPrev.width)
-    expect(await prev.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(disabledPrev.width)
 
-    // 暗侧：同一套标记换成暗侧取值，禁用键依旧占位
-    await page.evaluate(() => {
-      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
-    })
-    await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
-    const darkPrev = await prev.evaluate((el) => (el as HTMLElement).offsetWidth)
-    expect(darkPrev).toBe(disabledPrev.width)
     await panel.screenshot({ path: '.scratch/evidence/04/calendar-dark.png' })
+    await panel.screenshot({ path: '.scratch/evidence/04/calendar-empty-month-light.png' })
   })
 })

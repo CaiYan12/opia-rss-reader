@@ -8178,26 +8178,48 @@ describe('synthwave 期号日历守卫（票 04）', () => {
     expect(today, 'aria-current 暖色角点必须存在').not.toBe('')
     expect(decl(today, 'background-color')).toBe('var(--jysw-w-cal-today)')
 
-    // 叠加规则：两者同时成立时角点仍保留位置（用内描边标记，不吞掉 ::before）
+    // 叠加规则：两者同时成立时角点仍保留位置（用内描边标记，不吞掉 ::before）。
+    // 描边 2px 且走 on-key 专用色 —— 1px 的同色描边压在实色键面里认不出来（复审 M2）。
     const combined = ruleBySelector(
       section,
       ".issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date']"
     )
     expect(combined, '当前期号 + 今天叠加规则必须存在').not.toBe('')
     expect(decl(combined, 'box-shadow')).toContain('inset')
+    expect(decl(combined, 'box-shadow'), '叠加态内描边不得退回 1px').toContain('2px')
+    expect(decl(combined, 'box-shadow')).toContain('var(--jysw-w-cal-today-on-key)')
 
     // 有期号键面的装饰层（底部短刻痕）只挂在 button 上，无期号 span 没有
     expect(css).toMatch(/\.issue-widget-synthwave button\.issue-calendar-day-synth::after \{/)
   })
 
-  it('④ 焦点外框与日期状态标记独立（outline，不靠背景/角点）', () => {
+  it('④ 无期号格不用容器 opacity 压暗，今天角点不会被连带压暗（复审 M2）', () => {
+    const blank = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-day-synth:not(button)')
+    expect(blank, '无期号格规则必须存在').not.toBe('')
+    expect(decl(blank, 'opacity'), '容器 opacity 会连带压暗 ::before 角点，必须为默认值').toBe('')
+    expect(decl(blank, 'color'), '压暗改由 color 的 alpha 承担').toContain('--jysw-w-cal-blank')
+    // 今天角点色与叠加态专用色都必须是独立 token（可分别调，且暗侧另有一套）。
+    // 注意取的是小组件段自己的变体块（.issue-widget-synthwave[data-issue-widget-variant=…]），
+    // 不是页面级 [data-juya-variant=…] 块。
+    for (const variant of ['synthwave-light', 'synthwave-dark']) {
+      const block = ruleBySelector(
+        synthSection(),
+        `.issue-widget-synthwave[data-issue-widget-variant='${variant}']`
+      )
+      expect(block, `${variant} 小组件 token 块必须存在`).not.toBe('')
+      expect(block, `${variant} 必须定义 --jysw-w-cal-blank`).toContain('--jysw-w-cal-blank:')
+      expect(block, `${variant} 必须定义 --jysw-w-cal-today-on-key`).toContain('--jysw-w-cal-today-on-key:')
+    }
+  })
+
+  it('⑤ 焦点外框与日期状态标记独立（outline，不靠背景/角点）', () => {
     const focus = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-day-synth:focus-visible')
     expect(focus, '键盘焦点规则必须存在').not.toBe('')
     expect(decl(focus, 'outline')).not.toBe('')
     expect(decl(focus, 'outline-offset')).not.toBe('')
   })
 
-  it('⑤ 日历规则全部限定在 synthwave 作用域，不泄漏到其它风格', () => {
+  it('⑥ 日历规则全部限定在 synthwave 作用域，不泄漏到其它风格', () => {
     const section = synthSection()
     const heads = [...section.matchAll(/([^{}]+)\{/g)]
       .map((m) => m[1]!.trim())

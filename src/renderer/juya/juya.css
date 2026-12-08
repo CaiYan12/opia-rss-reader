@@ -4400,9 +4400,17 @@
   --jysw-w-cal-well: rgba(255, 246, 234, 0.78);
   --jysw-w-cal-rule: rgba(139, 40, 87, 0.28);
   --jysw-w-cal-muted: #7d3f63;
+  /* 无期号实字的暗度落在这条 token 上（alpha .9），不再用容器 opacity —
+     容器 opacity 会把同理的 ::before 今天角点一起压暗（票 04 复审 M2）。
+     实测亮侧合成后 3.50:1（al 1.0 时 4.12、.72 时 2.63）。 */
+  --jysw-w-cal-blank: rgba(125, 63, 99, 0.9);
+  /* 今天角点：#a63c07 而非 #d9660f —— 后者压在亮侧格底约 1.94:1，#a63c07 实测 3.48:1。 */
+  --jysw-w-cal-today: #a63c07;
+  /* 今天∩当前期号：角点与内描边都压在实色键面上，暖橙在品红键底只剩 1.29:1，
+     故换一线浅暖（#ffd7a3 对键底 6.11:1），与「今天但非当前」的深橙分工。 */
+  --jysw-w-cal-today-on-key: #ffd7a3;
   --jysw-w-cal-current: #8b2857;
   --jysw-w-cal-current-ink: #fff4fb;
-  --jysw-w-cal-today: #d9660f;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] {
@@ -4422,9 +4430,14 @@
   --jysw-w-cal-well: rgba(28, 11, 44, 0.62);
   --jysw-w-cal-rule: rgba(255, 195, 232, 0.26);
   --jysw-w-cal-muted: #cfb0e2;
+  /* 无期号实字的暗度：暗侧 alpha .9 合成后 5.12:1（.72 时 3.86）。 */
+  --jysw-w-cal-blank: rgba(207, 176, 226, 0.9);
+  /* 今天角点：暗侧格底上实测 6.25:1，余量足够，取值不动。 */
+  --jysw-w-cal-today: #ffb03a;
+  /* 今天∩当前期号：暗侧亮橙压亮粉键底只有 1.65:1，换深紫黑（#3d0a1e 对键底 5.55:1）。 */
+  --jysw-w-cal-today-on-key: #3d0a1e;
   --jysw-w-cal-current: #ff4fb0;
   --jysw-w-cal-current-ink: #1a0620;
-  --jysw-w-cal-today: #ffb03a;
 }
 
 .issue-widget-synthwave .issue-widget-panel {
@@ -4692,11 +4705,13 @@
   line-height: 1;
 }
 
-/* 无期号：实字但压暗到次要级，读得出日期、看得出没有当期内容。 */
+/* 无期号：实字但压暗到次要级，读得出日期、看得出没有当期内容。
+   压暗落在 color 的 alpha 上（--jysw-w-cal-blank），不再用容器 opacity ——
+   容器 opacity 会连同 ::before 的今天角点一起半透明，亮侧角点因此掉到 1.67:1
+   （票 04 复审 M2）。改后亮侧无期号实字 3.50:1、今天角点 3.48:1。 */
 .issue-widget-synthwave .issue-calendar-day-synth:not(button) {
-  color: var(--jysw-w-cal-muted);
+  color: var(--jysw-w-cal-blank);
   background-color: transparent;
-  opacity: 0.72;
 }
 
 /* 有期号：可点键面 + 底部短刻痕（刻痕是「本期有内容」的形状提示，
@@ -4739,7 +4754,8 @@
 }
 
 /* 今天：右上角暖色小角块（无期号格也带，因为「今天」与「有期号」是两件事）。
-   角点放在 ::before，与键面/刻痕互不覆盖；当前期号且是今天时两标记同时成立。 */
+   角点放在 ::before，与键面/刻痕互不覆盖；当前期号且是今天时两标记同时成立，
+   并按下方叠加规则换成「压在键面上」的专用色。 */
 .issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']::before {
   content: '';
   position: absolute;
@@ -4752,7 +4768,12 @@
 }
 
 .issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date'] {
-  box-shadow: inset 0 0 0 1px var(--jysw-w-cal-today);
+  box-shadow: inset 0 0 0 2px var(--jysw-w-cal-today-on-key);
+}
+
+/* 叠加时角点也压在键面上：换成 on-key 专用色，保证两种底色下都 ≥3:1。 */
+.issue-widget-synthwave .issue-calendar-day-synth[aria-pressed='true'][aria-current='date']::before {
+  background-color: var(--jysw-w-cal-today-on-key);
 }
 
 /* 键盘焦点：外框独立于键面与角点，不靠颜色变化示意。 */

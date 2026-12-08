@@ -202,7 +202,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </button>
         </div>
         {widgets.clock.enabled && (
-          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} />
+          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} />
         )}
         {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
         {widgets.calendar.enabled && (

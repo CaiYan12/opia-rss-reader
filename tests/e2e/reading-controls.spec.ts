@@ -1,4 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
+import { writeFileSync } from 'node:fs'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { getPlatformFontsForSelector } from './platform-fonts'
@@ -120,9 +121,13 @@ test.describe('Y2K 仅时钟', () => {
     expect(await mainDigits.boundingBox()).toEqual(digitsBox)
     expect(await panel.boundingBox()).toEqual(panelBox)
 
-    await page.evaluate(() => {
-      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
-    })
+    const styleTrigger = page.getByText('亮色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+    await styleTrigger.click()
+    await page.locator('.menu-pop').getByText('蒸汽梦核式', { exact: true }).click()
+    const darkTrigger = page.getByText('暗色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+    await darkTrigger.click()
+    await page.locator('.menu-pop').getByText('蒸汽梦核式', { exact: true }).click()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
     await expect(reader.locator('[data-juya-variant="y2k-dark"]')).toBeVisible()
     await expect(litSegment).not.toHaveCSS('background-color', lightInk)
     await expect(readout).toMatchAriaSnapshot(`- time: 01:04:06 PM`)
@@ -4134,6 +4139,186 @@ test.describe('90 年代报刊式时钟读数', () => {
     await panel.getByRole('button', { name: '收起阅读小组件' }).click()
     await expect(reader.getByRole('button', { name: '展开阅读小组件' }))
       .toHaveAccessibleDescription('13:04')
+  })
+})
+
+test.describe('蒸汽梦核式本地时钟仪表', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('亮侧固定时刻先读时分，跨秒稳定，辅助信息按设置收整', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date('2026-08-28T05:04:00Z') })
+    await page.clock.pauseAt(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.locator('.issue-clock')
+    const readout = panel.getByRole('group', { name: '本地时钟', exact: true })
+
+    await page.evaluate(() => document.fonts.ready)
+    await expect(clock).toHaveAttribute('data-synthwave-clock', 'true')
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:05 PM`)
+    await expect(clock.locator('.issue-clock-zone')).toHaveText('Asia/Shanghai · UTC+8')
+    await expect(clock.locator('.issue-clock-hours')).toHaveText('01:04')
+    await expect(clock.locator('.issue-clock-side')).toHaveText(':05 PM')
+    await expect(clock.locator('.issue-clock-time')).toHaveCount(1)
+    await expect(clock.locator('.issue-clock-hours')).toHaveCSS('color', 'rgb(77, 11, 57)')
+    await expect(clock.locator('.issue-clock-zone')).toHaveCSS('color', 'rgb(119, 53, 89)')
+
+    const actualFonts = await getPlatformFontsForSelector(page, '.issue-widget-synthwave .issue-clock-hours')
+    writeFileSync(testInfo.outputPath('platform-fonts.json'), JSON.stringify(actualFonts, null, 2), 'utf8')
+    expect(actualFonts).toContainEqual(expect.objectContaining({
+      familyName: 'Bahnschrift',
+      postScriptName: 'Bahnschrift-Bold-SemiCondensed',
+      isCustomFont: false
+    }))
+
+    const layout = await clock.evaluate((element) => {
+      const box = (selector: string) => {
+        const rect = element.querySelector(selector)!.getBoundingClientRect()
+        return { top: rect.top, bottom: rect.bottom, left: rect.left, right: rect.right, width: rect.width, height: rect.height }
+      }
+      return {
+        face: box('.issue-clock-face'),
+        time: box('.issue-clock-time'),
+        clock: element.getBoundingClientRect().width,
+        hours: box('.issue-clock-hours'),
+        side: box('.issue-clock-side'),
+        seconds: box('.issue-clock-seconds'),
+        period: box('.issue-clock-period'),
+        zone: box('.issue-clock-zone')
+      }
+    })
+    expect(layout.clock).toBe(layout.face.width)
+    expect(layout.hours.width / layout.clock).toBeGreaterThan(0.45)
+    expect(layout.side.left).toBeGreaterThanOrEqual(layout.hours.right - 0.5)
+    expect(layout.seconds.left).toBeGreaterThanOrEqual(layout.side.left - 0.5)
+    expect(layout.period.left).toBeGreaterThanOrEqual(layout.seconds.right - 0.5)
+    expect(layout.period.right).toBeLessThanOrEqual(layout.face.right)
+    expect(layout.seconds.top).toBeLessThan(layout.hours.bottom)
+    expect(layout.seconds.bottom).toBeGreaterThan(layout.hours.top)
+    expect(layout.period.top).toBeLessThan(layout.hours.bottom)
+    expect(layout.period.bottom).toBeGreaterThan(layout.hours.top)
+    expect(layout.zone.left).toBeCloseTo(layout.hours.left, 0)
+    expect(layout.zone.top).toBeGreaterThanOrEqual(layout.hours.bottom + 2)
+    expect(layout.zone.bottom).toBeLessThanOrEqual(layout.face.bottom)
+
+    await page.screenshot({ path: testInfo.outputPath('synthwave-light-page.png') })
+    await panel.screenshot({ path: testInfo.outputPath('synthwave-light-panel.png') })
+    await clock.screenshot({ path: testInfo.outputPath('synthwave-light-clock.png') })
+
+    await page.clock.runFor(1_000)
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:06 PM`)
+    const second = await clock.evaluate((element) => {
+      const rect = element.querySelector('.issue-clock-hours')!.getBoundingClientRect()
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    })
+    expect(second).toEqual({ left: layout.hours.left, top: layout.hours.top, width: layout.hours.width, height: layout.hours.height })
+    await page.clock.runFor(9_000)
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:15 PM`)
+    expect(await clock.evaluate((element) => {
+      const rect = element.querySelector('.issue-clock-hours')!.getBoundingClientRect()
+      return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
+    })).toEqual(second)
+
+    await openSettings(page)
+    await page.getByRole('radio', { name: '24 小时制' }).check()
+    await page.getByRole('switch', { name: '显示秒数' }).uncheck()
+    await page.getByRole('switch', { name: '显示地区与 UTC 偏移' }).uncheck()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 13:04`)
+    await expect(clock.locator('.issue-clock-hours')).toHaveText('13:04')
+    await expect(clock.locator('.issue-clock-side')).toHaveCount(0)
+    await expect(clock.locator('.issue-clock-zone')).toHaveCount(0)
+    await expect(clock).toHaveAccessibleName('本地时钟')
+    const compact = await clock.evaluate((element) => {
+      const face = element.querySelector('.issue-clock-face')!.getBoundingClientRect()
+      const time = element.querySelector('.issue-clock-time')!.getBoundingClientRect()
+      return {
+        gap: face.bottom - time.bottom,
+        trailingCell: element.querySelector('.issue-clock-side') !== null || element.querySelector('.issue-clock-zone') !== null
+      }
+    })
+    expect(compact.gap).toBeLessThan(layout.face.bottom - layout.hours.bottom)
+    expect(compact.trailingCell).toBe(false)
+
+    await openSettings(page)
+    await page.getByRole('switch', { name: '显示秒数' }).check()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 13:04:15`)
+    await expect(clock.locator('.issue-clock-side')).toHaveText(':15')
+    await expect(clock.locator('.issue-clock-period')).toHaveCount(0)
+
+    await panel.screenshot({ path: testInfo.outputPath('synthwave-light-settings-panel.png') })
+    await clock.screenshot({ path: testInfo.outputPath('synthwave-light-settings-clock.png') })
+  })
+
+  test('暗侧直接以蒸汽梦核式加载，淡紫白读数与仪表各栏完整', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'dark',
+        juyaLightStyleId: 'synthwave',
+        juyaDarkStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.locator('.issue-clock')
+    const readout = panel.getByRole('group', { name: '本地时钟', exact: true })
+    await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:05 PM`)
+    await expect(clock.locator('.issue-clock-hours')).toHaveCSS('color', 'rgb(248, 233, 255)')
+    await expect(clock.locator('.issue-clock-side')).toHaveText(':05 PM')
+    await expect(clock.locator('.issue-clock-zone')).toHaveText('Asia/Shanghai · UTC+8')
+    await page.evaluate(() => document.fonts.ready)
+    const fonts = await getPlatformFontsForSelector(page, '.issue-widget-synthwave .issue-clock-hours')
+    writeFileSync(testInfo.outputPath('platform-fonts-dark.json'), JSON.stringify(fonts, null, 2), 'utf8')
+    expect(fonts).toContainEqual(expect.objectContaining({
+      familyName: 'Bahnschrift',
+      postScriptName: 'Bahnschrift-Bold-SemiCondensed',
+      isCustomFont: false
+    }))
+    const layout = await clock.evaluate((element) => {
+      const rect = (selector: string) => {
+        const box = element.querySelector(selector)!.getBoundingClientRect()
+        return { top: box.top, bottom: box.bottom, left: box.left, right: box.right }
+      }
+      return {
+        face: rect('.issue-clock-face'),
+        hours: rect('.issue-clock-hours'),
+        side: rect('.issue-clock-side'),
+        zone: rect('.issue-clock-zone')
+      }
+    })
+    expect(layout.side.left).toBeGreaterThanOrEqual(layout.hours.right - 0.5)
+    expect(layout.side.right).toBeLessThanOrEqual(layout.face.right)
+    expect(layout.zone.left).toBeCloseTo(layout.hours.left, 0)
+    expect(layout.zone.top).toBeGreaterThanOrEqual(layout.hours.bottom + 2)
+    expect(layout.zone.bottom).toBeLessThanOrEqual(layout.face.bottom)
+    await page.screenshot({ path: testInfo.outputPath('synthwave-dark-page.png') })
+    await panel.screenshot({ path: testInfo.outputPath('synthwave-dark-panel.png') })
+    await clock.screenshot({ path: testInfo.outputPath('synthwave-dark-clock.png') })
   })
 })
 

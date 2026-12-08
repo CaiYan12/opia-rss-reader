@@ -4391,6 +4391,12 @@
   --jysw-w-glass-rose: rgba(255, 181, 208, 0.86);
   --jysw-w-glass-deep: rgba(236, 128, 167, 0.78);
   --jysw-w-ink: #5b163f;
+  --jysw-w-clock: #4d0b39;
+  --jysw-w-clock-muted: #773559;
+  --jysw-w-clock-well: rgba(255, 242, 226, 0.9);
+  --jysw-w-clock-rule: rgba(139, 40, 87, 0.3);
+  --jysw-w-clock-glow: rgba(122, 23, 87, 0.22);
+  --jysw-w-clock-digits: 'Bahnschrift', 'Oxanium', 'Segoe UI', sans-serif;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] {
@@ -4401,6 +4407,12 @@
   --jysw-w-glass-rose: rgba(63, 23, 63, 0.9);
   --jysw-w-glass-deep: rgba(93, 18, 72, 0.82);
   --jysw-w-ink: #f7e8ff;
+  --jysw-w-clock: #f8e9ff;
+  --jysw-w-clock-muted: #e1c9ee;
+  --jysw-w-clock-well: rgba(32, 13, 50, 0.76);
+  --jysw-w-clock-rule: rgba(255, 195, 232, 0.34);
+  --jysw-w-clock-glow: rgba(255, 120, 206, 0.48);
+  --jysw-w-clock-digits: 'Bahnschrift', 'Oxanium', 'Segoe UI', sans-serif;
 }
 
 .issue-widget-synthwave .issue-widget-panel {
@@ -4457,6 +4469,81 @@
   background: radial-gradient(ellipse, var(--jysw-w-edge), transparent 68%);
   opacity: 0.32;
   transform: rotate(-34deg);
+}
+
+/* 本地时钟（票 03）：一行主读数占面心，秒数与时制在右侧一行中从属，
+   时区沿主读数左轴落在仪表下缘。秒数与期间用等宽字位，不因跨秒挤动时分。 */
+.issue-widget-synthwave .issue-clock[data-synthwave-clock] {
+  position: relative;
+  z-index: 1;
+  margin-bottom: 0.25rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-widget-synthwave .issue-clock-face {
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.5rem 0.6rem 0.4rem;
+  overflow: hidden;
+  border-top: 1px solid var(--jysw-w-clock-rule);
+  border-bottom: 1px solid var(--jysw-w-clock-rule);
+  border-radius: 8px;
+  background:
+    linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.22), transparent) 0 0 / 100% 1px no-repeat,
+    linear-gradient(110deg, var(--jysw-w-clock-well), transparent 88%);
+  box-shadow: inset 0 1px 0 var(--jysw-w-clock-rule);
+}
+
+.issue-widget-synthwave .issue-clock-time {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+  gap: 0.6rem;
+  color: var(--jysw-w-clock);
+  line-height: 1;
+}
+
+.issue-widget-synthwave .issue-clock-hours {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--jysw-w-clock-digits);
+  font-size: 2.25rem;
+  font-weight: 700;
+  font-stretch: semi-condensed;
+  letter-spacing: 0.045em;
+  white-space: nowrap;
+  text-shadow: 0 0 14px var(--jysw-w-clock-glow);
+}
+
+.issue-widget-synthwave .issue-clock-side {
+  display: flex;
+  align-items: baseline;
+  flex: none;
+  gap: 0.3rem;
+  padding-left: 0.55rem;
+  border-left: 1px solid var(--jysw-w-clock-rule);
+  white-space: nowrap;
+  color: var(--jysw-w-clock-muted);
+  font-family: var(--jysw-w-clock-digits);
+  font-size: 0.68rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  line-height: 1;
+}
+
+.issue-widget-synthwave .issue-clock-period {
+  color: var(--jysw-w-clock);
+}
+
+.issue-widget-synthwave .issue-clock-zone {
+  margin: 0;
+  color: var(--jysw-w-clock-muted);
+  font-family: var(--jysw-w-clock-digits);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  line-height: 1.15;
+  white-space: nowrap;
 }
 /* 夜空 + 扫描线（#36，2026-10-22）：挂在场景层自身，随内容固定；
    首个背景层绘制在最上层（扫描线压在渐变之上），落日与网格是 DOM 子层，画在其上。 */

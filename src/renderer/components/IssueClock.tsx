@@ -32,12 +32,13 @@ function LcdDigits({ value, size }: { value: string; size: 'main' | 'seconds' | 
   )
 }
 
-export function IssueClock({ active, compact, settings, y2k = false, pop = false }: {
+export function IssueClock({ active, compact, settings, y2k = false, pop = false, synthwave = false }: {
   active: boolean
   compact: boolean
   settings: ReadingWidgetSettings['clock']
   y2k?: boolean
   pop?: boolean
+  synthwave?: boolean
 }): JSX.Element {
   const [now, setNow] = useState(() => new Date())
   const showSeconds = !compact && settings.showSeconds
@@ -89,6 +90,28 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
   const minutes = Math.abs(offset % 60)
   const utc = `UTC${offset < 0 ? '−' : '+'}${Math.floor(Math.abs(offset) / 60)}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`
   const seconds = showSeconds ? String(now.getSeconds()).padStart(2, '0') : ''
+  if (synthwave) {
+    const description = `${text}${seconds ? `:${seconds}` : ''}${period ? ` ${period}` : ''}`
+    return (
+      <div className="issue-clock issue-clock-instrument" data-synthwave-clock="true" role="group" aria-label="本地时钟">
+        <span className="sr-only">{description}</span>
+        <div className="issue-clock-face">
+          <time dateTime={now.toISOString()} aria-hidden="true" className="issue-clock-time">
+            <span className="issue-clock-hours">{text}</span>
+            {(period || seconds) && (
+              <span className="issue-clock-side">
+                {seconds && <span className="issue-clock-seconds">:{seconds}</span>}
+                {seconds && period && ' '}
+                {period && <span className="issue-clock-period">{period}</span>}
+              </span>
+            )}
+          </time>
+          {settings.showZone && <p className="issue-clock-zone">{zone} · {utc}</p>}
+        </div>
+      </div>
+    )
+  }
+
   if (y2k) {
     const description = `${text}${seconds ? `:${seconds}` : ''} ${period}`.trim()
     return (

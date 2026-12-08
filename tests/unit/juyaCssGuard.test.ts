@@ -8142,3 +8142,69 @@ describe('newsprint90s 阅读小组件守卫（2026-12-07，SPEC-2026-12-07-news
     }
   })
 })
+
+describe('synthwave 期号日历守卫（票 04）', () => {
+  /** 蒸汽梦核式段（段头 → 下一段「暗夜精修式」段头） */
+  const synthSection = (): string => css.slice(css.indexOf('蒸汽梦核式'), css.indexOf('暗夜精修式'))
+
+  it('① 七列网格固定轨道，列宽不随五周/六周重排', () => {
+    const grid = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-grid')
+    expect(grid, '七列网格规则必须存在').not.toBe('')
+    expect(decl(grid, 'grid-template-columns')).toBe('repeat(7, minmax(0, 1fr))')
+  })
+
+  it('② 边界禁用键只退暗、不改尺寸：opacity 而非 display / 尺寸', () => {
+    const disabled = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-nav:disabled')
+    expect(disabled, '禁用态规则必须存在').not.toBe('')
+    expect(decl(disabled, 'opacity')).not.toBe('')
+    expect(decl(disabled, 'display'), '禁用键不得被隐藏').toBe('')
+    expect(decl(disabled, 'width'), '禁用键不得改宽').toBe('')
+    expect(decl(disabled, 'height'), '禁用键不得改高').toBe('')
+    // 基础键位尺寸仍写在非禁用规则里，两态共用同一尺寸来源。
+    const base = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-nav')
+    expect(base, '翻月键基础规则必须存在').not.toBe('')
+    expect(decl(base, 'width')).toMatch(/^[\d.]+rem$/)
+    expect(decl(base, 'height')).toBe(decl(base, 'width'))
+  })
+
+  it('③ 当前期号与今天各自有独立标记规则，同格叠加时互不覆盖', () => {
+    const section = synthSection()
+    const pressed = ruleBySelector(section, ".issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true']")
+    expect(pressed, 'aria-pressed 主题色键面必须存在').not.toBe('')
+    expect(decl(pressed, 'background-color')).toBe('var(--jysw-w-cal-current)')
+    expect(decl(pressed, 'color')).toBe('var(--jysw-w-cal-current-ink)')
+
+    const today = ruleBySelector(section, ".issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']::before")
+    expect(today, 'aria-current 暖色角点必须存在').not.toBe('')
+    expect(decl(today, 'background-color')).toBe('var(--jysw-w-cal-today)')
+
+    // 叠加规则：两者同时成立时角点仍保留位置（用内描边标记，不吞掉 ::before）
+    const combined = ruleBySelector(
+      section,
+      ".issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date']"
+    )
+    expect(combined, '当前期号 + 今天叠加规则必须存在').not.toBe('')
+    expect(decl(combined, 'box-shadow')).toContain('inset')
+
+    // 有期号键面的装饰层（底部短刻痕）只挂在 button 上，无期号 span 没有
+    expect(css).toMatch(/\.issue-widget-synthwave button\.issue-calendar-day-synth::after \{/)
+  })
+
+  it('④ 焦点外框与日期状态标记独立（outline，不靠背景/角点）', () => {
+    const focus = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-day-synth:focus-visible')
+    expect(focus, '键盘焦点规则必须存在').not.toBe('')
+    expect(decl(focus, 'outline')).not.toBe('')
+    expect(decl(focus, 'outline-offset')).not.toBe('')
+  })
+
+  it('⑤ 日历规则全部限定在 synthwave 作用域，不泄漏到其它风格', () => {
+    const section = synthSection()
+    const heads = [...section.matchAll(/([^{}]+)\{/g)]
+      .map((m) => m[1]!.trim())
+      .filter((head) => head.includes('.issue-calendar') && !head.startsWith('@'))
+    expect(heads.length, '日历规则必须落在蒸汽梦核式段内').toBeGreaterThan(0)
+    for (const head of heads) {
+      expect(head, `日历规则必须限定 synthwave 作用域：${head}`).toContain('.issue-widget-synthwave')
+    }
+  })
+})

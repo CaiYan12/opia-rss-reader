@@ -4494,7 +4494,10 @@ test.describe('蒸汽梦核式期号日历', () => {
 
     const august = await readGrid(grid)
     expect(august.tracks, '8 月（六周）必须是七条轨道').toHaveLength(7)
-    expect(new Set(august.cellWidths.map((w) => w.toFixed(2))).size, '七列日期格等宽').toBe(1)
+    // 七列等宽：浏览器把余数摊到个别列上（实测 26.8125 / 26.8281，差 0.0156px），
+    // 所以按极差断言，不按字符串相等 —— 真正的重排会差一个数量级以上。
+    const spread = (widths: number[]): number => Math.max(...widths) - Math.min(...widths)
+    expect(spread(august.cellWidths), '七列日期格等宽（极差 < 0.1px）').toBeLessThan(0.1)
 
     // 翻月键与网格左右两端同轴，月份居中
     const gridBox = (await grid.boundingBox())!
@@ -4559,7 +4562,7 @@ test.describe('蒸汽梦核式期号日历', () => {
     await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
     const septemberGrid = await readGrid(grid)
     expect(septemberGrid.tracks, '9 月（五周）仍是七条轨道').toHaveLength(7)
-    expect(new Set(septemberGrid.cellWidths.map((w) => w.toFixed(2))).size).toBe(1)
+    expect(spread(septemberGrid.cellWidths), '五周月的列宽同样等宽').toBeLessThan(0.1)
     expect(septemberGrid.cellWidths[0]).toBeCloseTo(august.cellWidths[0], 1)
 
     const onlyIssue = calendar.getByRole('button', { name: '2026年9月2日', exact: true })
@@ -4592,8 +4595,9 @@ test.describe('蒸汽梦核式期号日历', () => {
     await loadApp(page, 'default', {
       articles: [juyaArticle(), october],
       settings: {
-        themeMode: 'light',
+        themeMode: 'system',
         juyaLightStyleId: 'synthwave',
+        juyaDarkStyleId: 'synthwave',
         readingWidgets: {
           ...widgets,
           calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }

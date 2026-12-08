@@ -4,7 +4,7 @@ import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, onOpen }: {
+export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, synthwave = false, onOpen }: {
   article: Article
   settings: ReadingWidgetSettings['calendar']
   active: boolean
@@ -12,6 +12,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   y2k: boolean
   pop?: boolean
   newsprint?: boolean
+  synthwave?: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
@@ -54,18 +55,22 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   // 当前期号所在月因 issues 里恒有当天而不可能为空。旁注只是额外文本，不替换日期格。
   const emptyMonth = !month.days.some((key) => issues.has(key))
   const custom = folio || y2k || pop || newsprint
+  // 蒸汽梦核式复用定制排版分支（月份数字/年份印记、无 Tailwind 主题类），
+  // 但保留独立钩子类，既有七套风格取值不变。
+  const synthwaveCal = synthwave || custom
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
-    (custom ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent')
+    (custom ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
+    (synthwave ? ' issue-calendar-nav-synth' : '')
 
   return (
-    <div role="group" aria-label={`期号日历 ${month.label}`} className={`issue-calendar${y2k ? ' issue-calendar-y2k' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}`}>
+    <div role="group" aria-label={`期号日历 ${month.label}`} className={`issue-calendar${y2k ? ' issue-calendar-y2k' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}`}>
       <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
           onClick={() => setBrowsedMonth(month.month - 1)}>
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <span className="issue-calendar-month text-sm font-medium" aria-live="polite">
-          {custom ? (
+          {synthwaveCal ? (
             <>
               <span className="sr-only">{month.label}</span>
               <span className="issue-calendar-month-imprint" aria-hidden="true">
@@ -92,12 +97,13 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           const isToday = key === today
           const current = key === currentDate
           const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
-          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k ? '' : ' h-6 rounded')
+          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k ? '' : ' h-6 rounded') +
+            (synthwave ? ' issue-calendar-day-synth' : '')
           if (!target) return (
             <span key={key} style={style} title={`${label} · 无期号`}
               aria-label={y2k ? undefined : `${label}，无期号`}
               aria-current={isToday ? 'date' : undefined}
-              className={cellClass + (custom ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
+              className={cellClass + (synthwaveCal ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
               {y2k ? (
                 <>
                   <span aria-hidden="true">{day}</span>
@@ -109,7 +115,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           const themeClass = current ? 'bg-accent text-on-accent' : 'text-text hover:bg-chip'
           const todayClass = isToday ? ' ring-1 ring-inset ring-accent font-bold' : ''
           return (
-            <button key={key} type="button" style={style} className={cellClass + (custom ? '' : ' ' + themeClass + todayClass)}
+            <button key={key} type="button" style={style} className={cellClass + (synthwaveCal ? '' : ' ' + themeClass + todayClass)}
               aria-label={label} aria-current={isToday ? 'date' : undefined}
               aria-pressed={current} onClick={() => { if (!current) onOpen(target) }}>
               {day}
@@ -118,6 +124,8 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
         })}
       </div>
       {newsprint && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
+      {synthwave && emptyMonth && <p className="issue-calendar-empty issue-calendar-empty-synth">本月无期号</p>}
+    </div>
     </div>
   )
 }

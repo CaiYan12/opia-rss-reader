@@ -62,6 +62,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   // 90 年代报刊式（票 02）：钩子可选且默认关闭 —— 只有实际生效的报刊式变体才追加专属类与
   // 变体标识；其余七种风格与通用阅读（variantId 为 undefined）拿不到任何报刊式样式。
   const newsprint = variantId === 'newsprint90s-light' || variantId === 'newsprint90s-dark'
+  const synthwave = variantId === 'synthwave-light' || variantId === 'synthwave-dark'
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
@@ -156,11 +157,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   return (
     <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}${newsprint ? ' issue-widget-newsprint' : ''}`}
+      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}${newsprint ? ' issue-widget-newsprint' : ''}${synthwave ? ' issue-widget-synthwave' : ''}`}
       style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
-      data-issue-widget-variant={folio || y2k || pop || newsprint ? variantId : undefined}
+      data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave ? variantId : undefined}
       data-clock-only={(y2k || pop || newsprint) && clockOnly ? true : undefined}
       data-calendar-only={(pop || newsprint) && calendarOnly ? true : undefined}
       onBlur={(event) => {
@@ -191,6 +192,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           (folio || y2k || newsprint ? '' : ' shadow-sm hover:shadow-md')
         }
       >
+        {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
         <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
           {!folio && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"

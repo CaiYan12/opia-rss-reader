@@ -4379,6 +4379,85 @@
   --jy-scene-horizon: rgba(255, 120, 60, 0.85);
 }
 
+/* ---- 蒸汽梦核式阅读小组件：连续玻璃外壳（票 01） ----
+   小组件渲染在 .juya-root 之外，因此以自身 data-issue-widget-variant 取得同一变体。
+   深缝和高光直接落在共享面板本身，随内容而非全宽定位框收边，并保留共享开合与高度。
+   时钟字形、日期状态、按键反馈和收起形态归票 03–06；背景折射归票 02。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] {
+  --jysw-w-seam: #8b2857;
+  --jysw-w-edge: rgba(255, 255, 255, 0.92);
+  --jysw-w-glass-thin: rgba(255, 238, 222, 0.91);
+  --jysw-w-glass-warm: rgba(255, 199, 146, 0.82);
+  --jysw-w-glass-rose: rgba(255, 181, 208, 0.86);
+  --jysw-w-glass-deep: rgba(236, 128, 167, 0.78);
+  --jysw-w-ink: #5b163f;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] {
+  --jysw-w-seam: #240a34;
+  --jysw-w-edge: rgba(255, 183, 232, 0.76);
+  --jysw-w-glass-thin: rgba(31, 24, 60, 0.91);
+  --jysw-w-glass-warm: rgba(62, 36, 81, 0.92);
+  --jysw-w-glass-rose: rgba(63, 23, 63, 0.9);
+  --jysw-w-glass-deep: rgba(93, 18, 72, 0.82);
+  --jysw-w-ink: #f7e8ff;
+}
+
+.issue-widget-synthwave .issue-widget-panel {
+  position: relative;
+  isolation: isolate;
+  overflow-x: hidden;
+  border: 1px solid var(--jysw-w-seam);
+  border-radius: 16px;
+  color: var(--jysw-w-ink);
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse at 9% 0%, rgba(255, 255, 255, 0.68), transparent 36%),
+    radial-gradient(ellipse at 112% 84%, var(--jysw-w-glass-deep), transparent 58%),
+    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 46%, var(--jysw-w-glass-rose) 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--jysw-w-edge),
+    inset 0 0 0 2px rgba(255, 255, 255, 0.15),
+    inset 0 -18px 30px -25px var(--jysw-w-seam);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel {
+  background-image:
+    radial-gradient(ellipse at 10% 0%, rgba(224, 151, 240, 0.27), transparent 34%),
+    radial-gradient(ellipse at 94% 88%, var(--jysw-w-glass-deep), transparent 58%),
+    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 48%, var(--jysw-w-glass-rose) 100%);
+  box-shadow:
+    inset 0 0 0 1px var(--jysw-w-edge),
+    inset 0 0 0 2px rgba(46, 9, 49, 0.42),
+    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48);
+}
+
+.issue-widget-synthwave .issue-widget-glass-surface {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.09) 0 1px, transparent 1px 4px),
+    linear-gradient(112deg, transparent 10%, rgba(255, 255, 255, 0.34) 17%, transparent 26%);
+  background-size: 100% 4px, 100% 100%;
+  opacity: 0.7;
+  mix-blend-mode: screen;
+}
+
+.issue-widget-synthwave .issue-widget-glass-surface::after {
+  content: '';
+  position: absolute;
+  inset: -18px -22px auto auto;
+  width: 100px;
+  height: 62px;
+  border-radius: 50%;
+  background: radial-gradient(ellipse, var(--jysw-w-edge), transparent 68%);
+  opacity: 0.32;
+  transform: rotate(-34deg);
+}
 /* 夜空 + 扫描线（#36，2026-10-22）：挂在场景层自身，随内容固定；
    首个背景层绘制在最上层（扫描线压在渐变之上），落日与网格是 DOM 子层，画在其上。 */
 [data-juya-variant='synthwave-dark'].jysynth .juya-scene {

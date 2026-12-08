@@ -126,6 +126,5 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
       {newsprint && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
       {synthwave && emptyMonth && <p className="issue-calendar-empty issue-calendar-empty-synth">本月无期号</p>}
     </div>
-    </div>
   )
 }

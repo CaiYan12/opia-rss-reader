@@ -4406,3 +4406,249 @@ test('其余风格与通用阅读的小组件不因报刊式钩子改变，切�
   await expect(reader.getByRole('group', { name: '阅读小组件', exact: true }))
     .toHaveCSS('background-color', 'rgb(240, 231, 207)')
 })
+
+test.describe('蒸汽梦核式期号日历', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  /** 读取日期格的四类状态：(a) 是否可点、(b) 底色/字色、(c) 底部刻痕、(d) 今天角点。
+   *  刻痕与角点都按「伪元素是否成形 + 尺寸」判定，不看类名，避免测试自己重复实现样式表。 */
+  const readDayState = (day: Locator): Promise<{
+    tag: string
+    color: string
+    background: string
+    opacity: string
+    notch: string | null
+    corner: string | null
+  }> =>
+    day.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const notch = getComputedStyle(el, '::after')
+      const corner = getComputedStyle(el, '::before')
+      return {
+        tag: el.tagName.toLowerCase(),
+        color: style.color,
+        background: style.backgroundColor,
+        opacity: style.opacity,
+        notch:
+          notch.content !== 'none' && Number.parseFloat(notch.height) >= 1
+            ? notch.backgroundColor
+            : null,
+        corner:
+          corner.content !== 'none' && Number.parseFloat(corner.width) >= 3
+            ? corner.backgroundColor
+            : null
+      }
+    })
+
+  /** 七列轨道 + 每个日期格的实测宽度（五周/六周对比用同一份读数） */
+  const readGrid = (grid: Locator): Promise<{ tracks: string[]; cellWidths: number[] }> =>
+    grid.evaluate((el) => ({
+      tracks: getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean),
+      cellWidths: [...el.querySelectorAll('.issue-calendar-day')].map(
+        (cell) => cell.getBoundingClientRect().width
+      )
+    }))
+
+  test('七列等宽不随周数重排，当前期号/今天/无期号三类标记各自可辨', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    // 今天 8/27（有期号）、当前期号 8/28（非今天）、8/29（无期号）三种角色在同一月内分开。
+    await page.clock.setFixedTime(new Date(2026, 7, 27, 13, 4, 5))
+    const currentArticle = juyaArticle()
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    // 9/2 提供下一个月，使 8 月（六周）与 9 月（五周）都能翻到并在同一面板宽度下比较列宽。
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [currentArticle, earlier, september],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const next = calendar.getByRole('button', { name: '下个月' })
+
+    await expect(calendar).toBeVisible()
+    await expect(calendar).toHaveClass(/issue-calendar-synthwave/)
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(grid.locator('.issue-calendar-weekday')).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
+
+    const august = await readGrid(grid)
+    expect(august.tracks, '8 月（六周）必须是七条轨道').toHaveLength(7)
+    expect(new Set(august.cellWidths.map((w) => w.toFixed(2))).size, '七列日期格等宽').toBe(1)
+
+    // 翻月键与网格左右两端同轴，月份居中
+    const gridBox = (await grid.boundingBox())!
+    const prevKey = calendar.getByRole('button', { name: '上个月' })
+    const prevBox = (await prevKey.boundingBox())!
+    const nextBox = (await next.boundingBox())!
+    expect(prevBox.x).toBeCloseTo(gridBox.x, 0)
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width, 0)
+
+    // 四类角色：当前期号（主题色键面 + 刻痕 + 反白字）、今天且可打开（刻痕 + 暖色角点）、
+    // 无期号（实字压暗、不可点）、有期号非当前（凹键槽 + 刻痕）。
+    const current = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+    const today = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+    const blank = calendar.locator('.issue-calendar-day').filter({ hasText: /^29$/ })
+
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
+    await expect(current).not.toHaveAttribute('aria-current', 'date')
+    expect(await readDayState(current)).toEqual({
+      tag: 'button',
+      color: 'rgb(255, 244, 251)',
+      background: 'rgb(139, 40, 87)',
+      opacity: '1',
+      notch: 'rgb(255, 244, 251)',
+      corner: null
+    })
+
+    await expect(today).toHaveAttribute('aria-pressed', 'false')
+    await expect(today).toHaveAttribute('aria-current', 'date')
+    expect(await readDayState(today)).toEqual({
+      tag: 'button',
+      color: 'rgb(77, 11, 57)',
+      background: 'rgba(255, 246, 234, 0.78)',
+      opacity: '1',
+      notch: 'rgb(77, 11, 57)',
+      corner: 'rgb(217, 102, 15)'
+    })
+
+    await expect(blank).toHaveCount(1)
+    expect(await readDayState(blank)).toEqual({
+      tag: 'span',
+      color: 'rgb(125, 63, 99)',
+      background: 'rgba(0, 0, 0, 0)',
+      opacity: '0.72',
+      notch: null,
+      corner: null
+    })
+    await expect(calendar.getByRole('button', { name: '2026年8月29日' })).toHaveCount(0)
+
+    // 今天与当前期号落在同一格：键面、刻痕、角点三者叠加，互不吞掉。
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(current).toHaveAttribute('aria-current', 'date')
+    const combined = await readDayState(current)
+    expect(combined.background).toBe('rgb(139, 40, 87)')
+    expect(combined.notch).toBe('rgb(255, 244, 251)')
+    expect(combined.corner).toBe('rgb(217, 102, 15)')
+
+    // 9 月是五周月：列宽保持与 8 月一致，不因行数变化重排。
+    await page.clock.setFixedTime(new Date(2026, 7, 27, 13, 4, 5))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    const septemberGrid = await readGrid(grid)
+    expect(septemberGrid.tracks, '9 月（五周）仍是七条轨道').toHaveLength(7)
+    expect(new Set(septemberGrid.cellWidths.map((w) => w.toFixed(2))).size).toBe(1)
+    expect(septemberGrid.cellWidths[0]).toBeCloseTo(august.cellWidths[0], 1)
+
+    const onlyIssue = calendar.getByRole('button', { name: '2026年9月2日', exact: true })
+    await expect(onlyIssue).toHaveAttribute('aria-pressed', 'false')
+    await expect(onlyIssue).not.toHaveAttribute('aria-current', 'date')
+    expect(await readDayState(onlyIssue)).toEqual({
+      tag: 'button',
+      color: 'rgb(77, 11, 57)',
+      background: 'rgba(255, 246, 234, 0.78)',
+      opacity: '1',
+      notch: 'rgb(77, 11, 57)',
+      corner: null
+    })
+
+    await panel.screenshot({ path: '.scratch/evidence/04/calendar-seven-columns-light.png' })
+  })
+
+  test('空月旁注落在网格之外，边界禁用键只退暗不消失', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    // 8 月与 10 月各一期：9 月因此是空月，且仍是可翻到的月。
+    const october = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-10-01/',
+      link: 'https://daily.juya.uk/issues/2026-10-01/',
+      title: '2026-10-01',
+      pubDate: '2026-10-01T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), october],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+
+    // 边界月：禁用键保留原位尺寸，只是退暗
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await expect(prev).toBeDisabled()
+    const disabledPrev = await prev.evaluate((el) => ({
+      width: (el as HTMLElement).offsetWidth,
+      height: (el as HTMLElement).offsetHeight,
+      opacity: getComputedStyle(el).opacity,
+      visibility: getComputedStyle(el).visibility
+    }))
+    expect(disabledPrev.width, '禁用的翻月键仍占位').toBeGreaterThan(0)
+    expect(disabledPrev.height).toBeGreaterThan(0)
+    expect(disabledPrev.visibility).toBe('visible')
+    expect(Number.parseFloat(disabledPrev.opacity)).toBeLessThan(1)
+    expect(await panel.evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
+
+    // 空月：旁注存在且不在网格内，位于网格下缘之外
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    const note = calendar.locator('.issue-calendar-empty-synth')
+    await expect(note).toHaveText('本月无期号')
+    await expect(grid.locator('.issue-calendar-empty-synth')).toHaveCount(0)
+    const noteBox = (await note.boundingBox())!
+    const gridBox = (await grid.boundingBox())!
+    expect(noteBox.y, '旁注必须落在网格之外（下方）').toBeGreaterThanOrEqual(gridBox.y + gridBox.height)
+    await panel.screenshot({ path: '.scratch/evidence/04/calendar-empty-month-light.png' })
+
+    // 末月：next 禁用，prev 恢复；两侧禁用键尺寸一致（不因状态变化改尺寸）
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+    await expect(next).toBeDisabled()
+    await expect(prev).toBeEnabled()
+    expect(await next.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(disabledPrev.width)
+    expect(await prev.evaluate((el) => (el as HTMLElement).offsetWidth)).toBe(disabledPrev.width)
+
+    // 暗侧：同一套标记换成暗侧取值，禁用键依旧占位
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
+    const darkPrev = await prev.evaluate((el) => (el as HTMLElement).offsetWidth)
+    expect(darkPrev).toBe(disabledPrev.width)
+    await panel.screenshot({ path: '.scratch/evidence/04/calendar-dark.png' })
+  })
+})

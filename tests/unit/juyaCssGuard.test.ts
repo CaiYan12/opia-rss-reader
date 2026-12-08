@@ -8230,3 +8230,228 @@ describe('synthwave 期号日历守卫（票 04）', () => {
     }
   })
 })
+
+describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
+  /** 小组件段（精确段头「蒸汽梦核式阅读小组件」→ 紧随其后的场景段头「夜空 + 扫描线」）。
+   *  票 04 复审可延后项 4 指出旧切片起点落在页面级段头，会把页面规则一并算进来；
+   *  这里改用小组件段自己的段头，并对**段内每一条**规则做作用域断言。 */
+  const widgetSynthSection = (): string => {
+    const from = css.indexOf('/* ---- 蒸汽梦核式阅读小组件')
+    const to = css.indexOf('/* 夜空 + 扫描线')
+    expect(from, '小组件段头应存在').toBeGreaterThan(0)
+    expect(to, '小组件段结束标记应存在').toBeGreaterThan(from)
+    return css.slice(from, to)
+  }
+  /** 段内叶规则（剥注释后按花括号取值；媒体查询与 @keyframes 外壳不算叶规则） */
+  const widgetSynthRules = (): Array<{ head: string; body: string }> =>
+    [...widgetSynthSection().replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+      .map(([, head, body]) => ({ head: head!.trim(), body: body! }))
+      .filter(({ head }) => !head.startsWith('@') && !/^(?:from|to|\d+%)$/.test(head))
+  /** 空白容忍的按选择器取规则（段内规则可能缩进在媒体块里） */
+  const widgetSynthRule = (selector: string, src = widgetSynthSection()): string =>
+    extractBlock(
+      src,
+      new RegExp(`(?:^|\\n)[ \\t]*${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`)
+    )
+  const noPrefBlocks = (): string[] =>
+    extractBlocks(widgetSynthSection(), /@media \(prefers-reduced-motion: no-preference\) \{/)
+  const reduceBlocks = (): string[] =>
+    extractBlocks(widgetSynthSection(), /@media \(prefers-reduced-motion: reduce\) \{/)
+  /** 去掉两个动效媒体块后的段内代码：用来看「终态是否写在块外（两种偏好都生效）」 */
+  const outsideMotionBlocks = (): string => {
+    let rest = widgetSynthSection()
+    for (const block of [...noPrefBlocks(), ...reduceBlocks()]) rest = rest.split(block).join('')
+    return rest.replace(/\/\*[\s\S]*?\*\//g, '')
+  }
+  const KEY_TOKENS = [
+    '--jysw-w-key-face',
+    '--jysw-w-key-edge',
+    '--jysw-w-key-shade',
+    '--jysw-w-key-hover',
+    '--jysw-w-key-press'
+  ]
+
+  it('① 键槽 token 两侧齐备且亮暗各有取值（浅凹键的材质来源，不锁具体 RGB）', () => {
+    for (const variant of ['synthwave-light', 'synthwave-dark']) {
+      const block = ruleBySelector(
+        widgetSynthSection(),
+        `.issue-widget-synthwave[data-issue-widget-variant='${variant}']`
+      )
+      expect(block, `${variant} 小组件 token 块必须存在`).not.toBe('')
+      for (const token of KEY_TOKENS) {
+        expect(block, `${variant} 必须定义 ${token}`).toContain(`${token}:`)
+      }
+    }
+    // 亮侧「接到日光」与暗侧「留有细反光」是两套取值：同名 token 不得两侧同值
+    const light = ruleBySelector(
+      widgetSynthSection(),
+      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-light']"
+    )
+    const dark = ruleBySelector(
+      widgetSynthSection(),
+      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']"
+    )
+    for (const token of KEY_TOKENS) {
+      expect(
+        decl(light, token) === decl(dark, token),
+        `${token} 亮暗必须分别取值（同一 token 两侧同值会让两种材质读成一块）`
+      ).toBe(false)
+    }
+  })
+
+  it('② 翻月键是浅凹键：键面/内缘高光/内缘暗缝都落在基础规则，禁用只退暗', () => {
+    const base = widgetSynthRule('.issue-widget-synthwave .issue-calendar-nav')
+    expect(base, '翻月键基础规则必须存在').not.toBe('')
+    expect(decl(base, 'background-color'), '键面走键槽 token').toContain('--jysw-w-key-face')
+    const shadow = decl(base, 'box-shadow')
+    expect(shadow, '浅凹键形由内阴影给出（外阴影会读出凸起）').toContain('inset')
+    expect(shadow, '上缘高光走 token').toContain('--jysw-w-key-edge')
+    expect(shadow, '下缘暗缝走 token').toContain('--jysw-w-key-shade')
+    // 禁用：只退暗，不改尺寸/显示（与票 04 同口径，本票不得回退）
+    const disabled = widgetSynthRule('.issue-widget-synthwave .issue-calendar-nav:disabled')
+    expect(decl(disabled, 'opacity')).not.toBe('')
+    for (const prop of ['display', 'visibility', 'width', 'height']) {
+      expect(decl(disabled, prop), `禁用键不得改 ${prop}`).toBe('')
+    }
+  })
+
+  it('③ 悬停终态写在两个动效媒体块之外，且不命中禁用键与当前期号键', () => {
+    const outside = outsideMotionBlocks()
+    const navHover = widgetSynthRule(
+      '.issue-widget-synthwave .issue-calendar-nav:not(:disabled):hover',
+      outside
+    )
+    expect(navHover, '翻月键悬停终态必须写在媒体块外（减少动效下仍是静态可辨）').not.toBe('')
+    expect(decl(navHover, 'background-color'), '悬停必须自己给键面，不能只改字色').toContain(
+      '--jysw-w-key-hover'
+    )
+    const dayHover = widgetSynthRule(
+      ".issue-widget-synthwave button.issue-calendar-day-synth:hover:not([aria-pressed='true'])",
+      outside
+    )
+    expect(dayHover, '可操作日期键悬停终态必须写在媒体块外').not.toBe('')
+    expect(decl(dayHover, 'background-color')).toContain('--jysw-w-key-hover')
+    // 禁用键在悬停里不得被命中（禁用键 hover 掉键面正是票 04 复审记下的缺陷）
+    const hoverHeads = widgetSynthRules()
+      .filter((rule) => rule.head.includes(':hover'))
+      .map((rule) => rule.head)
+    expect(hoverHeads.length).toBeGreaterThan(0)
+    for (const head of hoverHeads) {
+      if (!head.includes('.issue-calendar-nav')) continue
+      expect(head, `翻月键悬停必须排除禁用态：${head}`).toContain(':not(:disabled)')
+    }
+  })
+
+  it('④ 按下态存在且不含位移：外壳与日期列保持稳定', () => {
+    const active = widgetSynthRule('.issue-widget-synthwave .issue-calendar-nav:not(:disabled):active')
+    expect(active, '翻月键按下态必须存在').not.toBe('')
+    expect(decl(active, 'background-color'), '按下时键面下沉（换成按压色）').toContain(
+      '--jysw-w-key-press'
+    )
+    expect(decl(active, 'box-shadow'), '下沉感由内阴影加深给出').toContain('inset')
+    const dayActive = widgetSynthRule(
+      ".issue-widget-synthwave button.issue-calendar-day-synth:not([aria-pressed='true']):active"
+    )
+    expect(dayActive, '日期键按下态必须存在').not.toBe('')
+    expect(decl(dayActive, 'background-color')).toContain('--jysw-w-key-press')
+    // 局部反馈：反馈相关规则不得出现位移/缩放，否则外壳与日期列会跟着动。
+    // 只扫按键与日期格（玻璃面纹理层的 rotate 是静态装饰，不在反馈路径上）。
+    for (const selector of [
+      '.issue-widget-synthwave .issue-calendar-nav',
+      '.issue-widget-synthwave .issue-widget-collapse-synth',
+      '.issue-widget-synthwave button.issue-calendar-day-synth'
+    ]) {
+      const rule = widgetSynthRule(selector)
+      expect(rule, `按键规则必须存在：${selector}`).not.toBe('')
+      expect(rule, `按键反馈不得用 transform（外壳与日期列必须保持稳定）：${selector}`).not.toMatch(
+        /transform:\s*(?:translate|scale|rotate)/
+      )
+    }
+  })
+
+  it('⑤ 焦点只用 :focus-visible，键面不因焦点改色', () => {
+    const navFocus = widgetSynthRule('.issue-widget-synthwave .issue-calendar-nav:focus-visible')
+    expect(navFocus, '翻月键键盘焦点必须存在').not.toBe('')
+    expect(decl(navFocus, 'outline')).not.toBe('')
+    expect(decl(navFocus, 'outline-offset')).not.toBe('')
+    expect(decl(navFocus, 'background-color'), '焦点不得改键面（与悬停/按下分离）').toBe('')
+    const collapseFocus = widgetSynthRule(
+      '.issue-widget-synthwave .issue-widget-controls button:focus-visible'
+    )
+    expect(collapseFocus, '收起键键盘焦点必须存在').not.toBe('')
+    expect(decl(collapseFocus, 'outline')).not.toBe('')
+    const section = widgetSynthSection().replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(section, '不得使用 :focus（只有 :focus-visible 才代表键盘焦点）').not.toMatch(
+      /:focus(?!-visible)/
+    )
+  })
+
+  it('⑥ 减少动效段齐备：显式复位过渡，月份读数不靠动画（换月后立即可操作）', () => {
+    const noPref = noPrefBlocks()
+    expect(noPref.length, '无偏好媒体块必须存在（过渡只在这里声明）').toBeGreaterThan(0)
+    const noPrefText = noPref.join('\n')
+    expect(noPrefText, '过渡应声明在无偏好块内').toMatch(/transition:\s*background-color/)
+    expect(noPrefText, '按下态的过渡也在无偏好块内').toMatch(/transition:[^;]*box-shadow/)
+
+    const reduce = reduceBlocks()
+    expect(reduce.length, '减少动效块必须存在（不许只靠通用兜底）').toBeGreaterThan(0)
+    const reduceText = reduce.join('\n')
+    expect(reduceText, '减少动效块须显式复位过渡').toMatch(/transition:\s*none/)
+    expect(reduceText, '减少动效块不得再复位悬停/按下外观').not.toMatch(/:hover|:active/)
+
+    // 月份读数不做换挡动画（本票选择「直接换版」）：它必须零 animation / 零 transition，
+    // 换月后立刻可继续操作，也不可能出现「动画未跑完就点不动」的窗口。
+    const imprint = widgetSynthSection().replace(/\/\*[\s\S]*?\*\//g, '')
+    for (const selector of [
+      '.issue-widget-synthwave .issue-calendar-month',
+      '.issue-widget-synthwave .issue-calendar-month-imprint'
+    ]) {
+      const rule = widgetSynthRule(selector, imprint)
+      expect(rule, `月份读数规则必须存在：${selector}`).not.toBe('')
+      expect(rule, `月份读数不得声明 animation：${selector}`).not.toMatch(/(?:^|[;{\s])animation\s*:/)
+      expect(rule, `月份读数不得声明 transition：${selector}`).not.toMatch(/(?:^|[;{\s])transition\s*:/)
+    }
+
+    // 段内其余位置的过渡声明必须为空（避免再次出现「靠全局 !important 兜住」的隐性依赖）
+    let outside = widgetSynthSection()
+    for (const block of [...noPref, ...reduce]) outside = outside.split(block).join('')
+    const outsideCode = outside.replace(/\/\*[\s\S]*?\*\//g, '')
+    expect(outsideCode, '两个动效媒体块之外不得有 transition 声明').not.toMatch(
+      /(?:^|[;{\s])transition\s*:/
+    )
+  })
+
+  it('⑦ 收起键是外壳上缘的横向键：宽高不等、与翻月键键位尺寸不同', () => {
+    const collapse = widgetSynthRule('.issue-widget-synthwave .issue-widget-collapse-synth')
+    expect(collapse, '收起键规则必须存在').not.toBe('')
+    const width = Number.parseFloat(decl(collapse, 'width'))
+    const height = Number.parseFloat(decl(collapse, 'height'))
+    expect(Number.isFinite(width) && Number.isFinite(height), '收起键须给出明确键位尺寸').toBe(true)
+    expect(width, '收起键读作横向键：宽必须明显大于高').toBeGreaterThan(height * 1.4)
+    // 与翻月键的方形键位区分：两者尺寸不得相同（形状 + 位置共同区分用途）
+    const nav = widgetSynthRule('.issue-widget-synthwave .issue-calendar-nav')
+    const navWidth = Number.parseFloat(decl(nav, 'width'))
+    const navHeight = Number.parseFloat(decl(nav, 'height'))
+    expect(navWidth, '翻月键保持方形键位').toBe(navHeight)
+    expect(
+      width === navWidth && height === navHeight,
+      '收起键与翻月键不得共用同一键位尺寸'
+    ).toBe(false)
+    // 横向符号：图标被压成一条横线（水平方向明显长于竖直）
+    const icon = widgetSynthRule('.issue-widget-synthwave .issue-widget-collapse-synth svg')
+    expect(icon, '收起键图标规则必须存在（横向符号）').not.toBe('')
+    expect(decl(icon, 'stroke-width'), '横线要读得出，笔画加粗').not.toBe('')
+  })
+
+  it('⑧ 段内每条规则都限定在 synthwave 作用域（含媒体块内的规则）', () => {
+    const rules = widgetSynthRules()
+    expect(rules.length, '小组件段叶规则数量').toBeGreaterThan(30)
+    for (const { head } of rules) {
+      for (const selector of head.split(',').map((s) => s.trim()).filter(Boolean)) {
+        expect(selector, `小组件段规则必须限定 synthwave 作用域：${selector}`).toContain(
+          '.issue-widget-synthwave'
+        )
+      }
+    }
+  })
+})

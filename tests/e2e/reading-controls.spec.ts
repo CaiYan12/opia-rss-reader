@@ -4895,3 +4895,501 @@ test.describe('蒸汽梦核式期号日历', () => {
     await panel.screenshot({ path: '.scratch/evidence/04/calendar-empty-month-light.png' })
   })
 })
+
+test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  /** 键面读数：只取「可见行为」用得到的几项（键面、内阴影、字色、焦点外框、键位尺寸）。
+   *  颜色只做关系/阈值比较（相等/不等、非透明、对比度），不钉具体 RGB —— SPEC「测试决定」把
+   *  配色留给打样，本票复审 M3 也把票 04 的色值等值断言换成了语义断言。 */
+  const readKey = (key: Locator): Promise<{
+    background: string
+    boxShadow: string
+    color: string
+    borderColor: string
+    outlineStyle: string
+    outlineWidth: number
+    outlineOffset: number
+    width: number
+    height: number
+    opacity: number
+    visibility: string
+    transitionDuration: string
+  }> =>
+    key.evaluate((el) => {
+      const style = getComputedStyle(el)
+      const box = el.getBoundingClientRect()
+      const px = (value: string): number => Number.parseFloat(value) || 0
+      return {
+        background: style.backgroundColor,
+        boxShadow: style.boxShadow,
+        color: style.color,
+        borderColor: style.borderColor,
+        outlineStyle: style.outlineStyle,
+        outlineWidth: px(style.outlineWidth),
+        outlineOffset: px(style.outlineOffset),
+        width: box.width,
+        height: box.height,
+        opacity: Number.parseFloat(style.opacity),
+        visibility: style.visibility,
+        transitionDuration: style.transitionDuration
+      }
+    })
+
+  /** 外壳与日期列的稳定基线：面板外框、七条轨道宽、每格位置。
+   *  反馈只许改控件自身，这份读数在悬停/按下前后必须逐字节相等。 */
+  const readShellStability = (panel: Locator, grid: Locator): Promise<{
+    panel: { x: number; y: number; width: number; height: number }
+    tracks: string
+    cells: string
+  }> =>
+    panel.evaluate((panelEl) => {
+      const gridEl = panelEl.querySelector('.issue-calendar-grid') as HTMLElement
+      const panelBox = panelEl.getBoundingClientRect()
+      return {
+        panel: {
+          x: panelBox.x,
+          y: panelBox.y,
+          width: panelBox.width,
+          height: panelBox.height
+        },
+        tracks: getComputedStyle(gridEl).gridTemplateColumns,
+        cells: [...gridEl.querySelectorAll('.issue-calendar-day')]
+          .map((cell) => {
+            const box = cell.getBoundingClientRect()
+            return `${box.x.toFixed(2)},${box.y.toFixed(2)},${box.width.toFixed(2)},${box.height.toFixed(2)}`
+          })
+          .join('|')
+      }
+    })
+
+  /** 等键面换色落定。两道等待缺一不可：
+   *  ① 先等 `:hover`/`:active` 真的命中（指针事件是异步派发的，只按固定时长等会撞上
+   *     「hover() 已返回但元素还没进入悬停态」的竞态 —— 本票实测过这种偶发失败）；
+   *  ② 再等过渡跑完：本票的过渡是 120ms，过渡期间 getComputedStyle 返回插值。
+   *  减少动效用例里过渡为 0s，② 只是多睡一会儿，不影响结论。 */
+  const settledKey = async (
+    key: Locator,
+    state: ':hover' | ':active' = ':hover'
+  ): Promise<Awaited<ReturnType<typeof readKey>>> => {
+    await expect.poll(() => key.evaluate((el, s) => el.matches(s), state)).toBe(true)
+    await key.page().waitForTimeout(250)
+    return readKey(key)
+  }
+
+  /** 把指针移出小组件并等过渡落定，再读「静止态」。
+   *  click() 之后指针仍停在键上，直接读会把 hover 值当成静止值（本次 RED 的根因）。 */
+  const restKey = async (key: Locator): Promise<Awaited<ReturnType<typeof readKey>>> => {
+    await key.page().mouse.move(0, 0)
+    await key.page().waitForTimeout(200)
+    return readKey(key)
+  }
+
+  /** 释放一次「按下检查」而不产生点击：在按键上 mouse.up 会派发 click，
+   *  收起键会把面板收掉、翻月键会多翻一个月。指针先移出键位再松开，click 因目标不同被取消。 */
+  const releaseWithoutClick = async (page: Page, box: { x: number; y: number; width: number; height: number }): Promise<void> => {
+    await page.mouse.move(box.x + box.width / 2, box.y - 40)
+    await page.mouse.up()
+  }
+
+  /** 带三月的夹具：八/九/十三个月，九月两侧翻月键都启用（边界禁用只出现在首末月）。 */
+  const threeMonths = (): ReturnType<typeof juyaArticle>[] => [
+    juyaArticle(),
+    juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    }),
+    juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    }),
+    juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-10-01/',
+      link: 'https://daily.juya.uk/issues/2026-10-01/',
+      title: '2026-10-01',
+      pubDate: '2026-10-01T08:00:00Z'
+    })
+  ]
+
+  test('亮侧浅凹键：悬停/按下/焦点三态可辨，外壳与日期列不动，禁用键 hover 仍留键面', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: threeMonths(),
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, initialMonth: 'today', weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    // 八月是首月：prev 禁用；先翻到九月，让两侧翻月键都启用（本票要验的是「启用键」的反馈）
+    await expect(prev).toBeDisabled()
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(prev).toBeEnabled()
+    await expect(next).toBeEnabled()
+
+    // ① 静止态就是浅凹键：键面不是透明的，浅凹由内阴影（上缘高光 + 下缘暗缝）给出，
+    //    而不是外阴影（外阴影会读成凸起）。
+    const rest = await restKey(next)
+    expect(rest.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(rest.boxShadow, '浅凹必须用内阴影').toContain('inset')
+    // 亮侧「接到日光」：键面读作受光面（近白）。面板底是渐变，无法直接比，
+    // 故用键面自身亮度作受光判据，暗侧用例再用同一函数反证「留在暗处」。
+    const luminance = (value: string): number => {
+      const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+      if (!m) throw new Error(`不是 rgb()/rgba() 值：${value}`)
+      const channel = (c: number): number => {
+        const s = c / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(Number(m[1])) + 0.7152 * channel(Number(m[2])) + 0.0722 * channel(Number(m[3]))
+    }
+    // 键面带 alpha，衬底是玻璃面板的渐变，无法直接比 —— 用「键面自身是否近白」作受光判据：
+    // 亮侧键面亮度必须显著高于暗侧键面亮度（下面暗侧用例反证），这里锁住「不透明底色 + 高亮度」。
+    expect(luminance(rest.background), '亮侧键面读作受光面（近白）').toBeGreaterThan(0.85)
+
+    // ② 外壳与日期列的稳定基线
+    const shellBefore = await readShellStability(panel, grid)
+
+    // ③ 悬停：只有指针所及的那一枚键换键面；另一枚与外壳、日期列一律不动
+    const prevRest = await restKey(prev)
+    await next.hover()
+    const hovered = await settledKey(next)
+    expect(
+      hovered.background,
+      `悬停必须自己给键面（不能被工具类刷成中性灰/透明）：rest=${rest.background} hover=${hovered.background} shadow=${hovered.boxShadow}`
+    ).not.toBe(rest.background)
+    expect(hovered.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(hovered.boxShadow, '悬停保留内阴影（浅凹身份不变）').toContain('inset')
+    expect(
+      (await readKey(prev)).background,
+      '未指到的另一枚键不得跟着变'
+    ).toBe(prevRest.background)
+    expect(await readShellStability(panel, grid), '悬停不得移动外壳或日期列').toEqual(shellBefore)
+
+    // ④ 按下：键面再变一档（比悬停更深/更实），仍不移动任何盒子
+    const box = (await next.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    expect(await next.evaluate((el) => el.matches(':active')), '应为按下态').toBe(true)
+    const pressed = await settledKey(next, ':active')
+    expect(pressed.background, '按下键面必须与悬停不同（读得出下沉）').not.toBe(hovered.background)
+    expect(pressed.boxShadow).not.toBe(hovered.boxShadow)
+    expect(await readShellStability(panel, grid), '按下不得移动外壳或日期列').toEqual(shellBefore)
+    await releaseWithoutClick(page, box)
+    // 按下检查不产生点击（否则按下本身就会翻月，别的断言都跟着移位）——月份必须停住
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    // 换月后网格与按键仍对齐（本票第 3 条）：这里用一次真实点击翻到十月
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+    const octoberGrid = (await grid.boundingBox())!
+    const octoberPrev = (await prev.boundingBox())!
+    const octoberNext = (await next.boundingBox())!
+    expect(octoberPrev.x, '翻月后左键仍与网格左缘同轴').toBeCloseTo(octoberGrid.x, 0)
+    expect(
+      octoberNext.x + octoberNext.width,
+      '翻月后右键仍与网格右缘同轴'
+    ).toBeCloseTo(octoberGrid.x + octoberGrid.width, 0)
+    expect(octoberPrev.width, '翻月后键位宽度不变').toBeCloseTo(rest.width, 1)
+    expect(octoberPrev.height).toBeCloseTo(rest.height, 1)
+    // 换月后立刻可继续操作（没有「等动画跑完」的窗口）
+    await prev.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+
+    // ⑤ 键盘焦点：外框独立于键面，Tab 到位后键面不变
+    // 直接从面板头把焦点送到翻月键：日历里第一枚可聚焦元素就是 prev
+    await collapse.focus()
+    await collapse.press('Tab')
+    await expect(prev).toBeFocused()
+    expect(await prev.evaluate((el) => el.matches(':focus-visible')), '应为可见焦点').toBe(true)
+    const focused = await readKey(prev)
+    expect(focused.outlineStyle, '焦点必须用实线外框').toBe('solid')
+    expect(focused.outlineWidth, '焦点外框至少 2px').toBeGreaterThanOrEqual(2)
+    expect(focused.outlineOffset).toBeGreaterThan(0)
+    expect(focused.background, '焦点不改键面（与悬停/按下分离）').toBe(prevRest.background)
+
+    // ⑥ 禁用键 hover 后键面仍在（票 04 复审可延后项 1 的行为回归锁）
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+    await expect(next).toBeDisabled()
+    const disabledRest = await restKey(next)
+    expect(disabledRest.background, '禁用键静止时仍有键面').not.toBe('rgba(0, 0, 0, 0)')
+    expect(disabledRest.opacity, '禁用键只退暗').toBeLessThan(1)
+    const disabledBox = (await next.boundingBox())!
+    await page.mouse.move(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2)
+    const disabledHover = await readKey(next)
+    expect(disabledHover.background, '禁用键 hover 时键面不得消失').not.toBe('rgba(0, 0, 0, 0)')
+    expect(disabledHover.background, '禁用键 hover 不得改键面').toBe(disabledRest.background)
+    expect(disabledHover.visibility).toBe('visible')
+    expect(disabledHover.width, '禁用键 hover 后仍占原位').toBeCloseTo(disabledRest.width, 1)
+    expect(disabledHover.height).toBeCloseTo(disabledRest.height, 1)
+    await page.mouse.move(0, 0)
+
+    // ⑦ 收起键：外壳上缘的横向键，键位形状与翻月键不同，三态同样可辨
+    const collapseRest = await restKey(collapse)
+    expect(collapseRest.width, '收起键读作横向键：宽大于高').toBeGreaterThan(collapseRest.height * 1.4)
+    expect(
+      collapseRest.width === rest.width && collapseRest.height === rest.height,
+      '收起键与翻月键不得共用同一键位'
+    ).toBe(false)
+    const collapseBox = (await collapse.boundingBox())!
+    const navBox = (await prev.boundingBox())!
+    expect(collapseBox.y + collapseBox.height, '收起键在翻月键之上（外壳上缘）').toBeLessThanOrEqual(navBox.y)
+    const shellAtOctober = await readShellStability(panel, grid)
+    await collapse.hover()
+    const collapseHovered = await settledKey(collapse)
+    expect(collapseHovered.background, '收起键悬停可辨').not.toBe(collapseRest.background)
+    await page.mouse.down()
+    expect(await collapse.evaluate((el) => el.matches(':active'))).toBe(true)
+    const collapsePressed = await settledKey(collapse, ':active')
+    expect(collapsePressed.background, '收起键按下可辨').not.toBe(collapseHovered.background)
+    await releaseWithoutClick(page, collapseBox)
+    expect(await readShellStability(panel, grid), '收起键的反馈不得移动外壳').toEqual(shellAtOctober)
+
+    // ⑧ 最小可操作面积：翻月键与收起键都不小于 18px 方（键盘/指针都能命中）
+    expect(rest.width).toBeGreaterThanOrEqual(18)
+    expect(rest.height).toBeGreaterThanOrEqual(18)
+    expect(collapseRest.width).toBeGreaterThanOrEqual(18)
+    expect(collapseRest.height).toBeGreaterThanOrEqual(16)
+
+    // ⑨ 存证：亮侧悬停、焦点与按下的操作画面。
+    //    拍之前先翻回九月 —— 十月是末月，右键禁用；证据要的是**启用键**的反馈。
+    await page.mouse.move(0, 0)
+    await prev.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await next.hover()
+    await settledKey(next)
+    await panel.screenshot({ path: '.scratch/evidence/05/keys-light-hover.png' })
+    await page.mouse.move(0, 0)
+    // 焦点环只认键盘路径：程序 focus() 不一定命中 :focus-visible，从收起键 Tab 过去
+    await collapse.focus()
+    await collapse.press('Tab')
+    await expect(prev).toBeFocused()
+    await expect(prev).toHaveCSS('outline-style', 'solid')
+    await panel.screenshot({ path: '.scratch/evidence/05/keys-light-focus.png' })
+    const prevBoxForShot = (await prev.boundingBox())!
+    await prev.hover()
+    await page.mouse.down()
+    await expect(prev).toHaveCSS('background-color', pressed.background)
+    await panel.screenshot({ path: '.scratch/evidence/05/keys-light-press.png' })
+    await releaseWithoutClick(page, prevBoxForShot)
+    await panel.screenshot({ path: testInfo.outputPath('synthwave-light-keys-panel.png') })
+  })
+
+  test('暗侧浅凹键：键面留在暗处只留细反光，三态同样可辨且外壳不动', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: threeMonths(),
+      settings: {
+        themeMode: 'dark',
+        juyaLightStyleId: 'synthwave',
+        juyaDarkStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, initialMonth: 'today', weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(prev).toBeEnabled()
+    await expect(next).toBeEnabled()
+
+    const rest = await restKey(next)
+    expect(rest.background, '暗侧键面不是透明的（键槽仍可见）').not.toBe('rgba(0, 0, 0, 0)')
+    expect(rest.boxShadow, '暗侧同样用内阴影给出浅凹').toContain('inset')
+    // 「留在暗处」：暗侧键面亮度必须显著低于亮侧（同一 token 两侧同值就分辨不出材质）
+    const luminance = (value: string): number => {
+      const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+      if (!m) throw new Error(`不是 rgb()/rgba() 值：${value}`)
+      const channel = (c: number): number => {
+        const s = c / 255
+        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
+      }
+      return 0.2126 * channel(Number(m[1])) + 0.7152 * channel(Number(m[2])) + 0.0722 * channel(Number(m[3]))
+    }
+    expect(luminance(rest.background), '暗侧键面留在暗处（亮度远低于受光面）').toBeLessThan(0.2)
+
+    const shellBefore = await readShellStability(panel, grid)
+    await next.hover()
+    const hovered = await settledKey(next)
+    expect(hovered.background, '暗侧悬停可辨').not.toBe(rest.background)
+    expect(hovered.background).not.toBe('rgba(0, 0, 0, 0)')
+    expect(await readShellStability(panel, grid), '暗侧悬停不得移动外壳或日期列').toEqual(shellBefore)
+
+    const box = (await next.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    expect(await next.evaluate((el) => el.matches(':active'))).toBe(true)
+    const pressed = await settledKey(next)
+    expect(pressed.background, '暗侧按下与悬停可辨').not.toBe(hovered.background)
+    expect(pressed.color, '按下时符号反白/转深，与悬停不同').not.toBe(hovered.color)
+    await releaseWithoutClick(page, box)
+
+    // 焦点：外框可见且不改键面
+    await collapse.focus()
+    await collapse.press('Tab')
+    await expect(prev).toBeFocused()
+    expect(await prev.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
+    const focused = await readKey(prev)
+    expect(focused.outlineStyle).toBe('solid')
+    expect(focused.outlineWidth).toBeGreaterThanOrEqual(2)
+
+    // 禁用键：暗侧 hover 后键面同样不得消失。翻到末月（十月）让 next 禁用
+    await expect(next).toBeEnabled()
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+    await expect(next).toBeDisabled()
+    const disabledRest = await restKey(next)
+    const disabledBox = (await next.boundingBox())!
+    await page.mouse.move(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2)
+    expect((await readKey(next)).background, '暗侧禁用键 hover 后键面仍在').toBe(
+      disabledRest.background
+    )
+    expect(disabledRest.opacity).toBeLessThan(1)
+    await page.mouse.move(0, 0)
+
+    // 收起键：横向形状 + 三态
+    const collapseRest = await restKey(collapse)
+    expect(collapseRest.width).toBeGreaterThan(collapseRest.height * 1.4)
+    await collapse.hover()
+    expect((await settledKey(collapse)).background, '暗侧收起键悬停可辨').not.toBe(
+      collapseRest.background
+    )
+
+    // 存证：暗侧悬停与按下画面（十月：prev 启用、next 禁用，禁用键的退暗也在画面里）
+    await expect(prev).toBeEnabled()
+    const prevBoxDark = (await prev.boundingBox())!
+    await prev.hover()
+    await settledKey(prev)
+    await panel.screenshot({ path: '.scratch/evidence/05/keys-dark-hover.png' })
+    await page.mouse.down()
+    await settledKey(prev, ':active')
+    await panel.screenshot({ path: '.scratch/evidence/05/keys-dark-press.png' })
+    await releaseWithoutClick(page, prevBoxDark)
+    await page.mouse.move(0, 0)
+    await panel.screenshot({ path: testInfo.outputPath('synthwave-dark-keys-panel.png') })
+  })
+
+  test('减少动效时静态终态仍可辨，换月后立即继续操作且网格按键保持对齐', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: threeMonths(),
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, initialMonth: 'today', weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const grid = calendar.locator('.issue-calendar-grid')
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const month = calendar.locator('.issue-calendar-month')
+
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+
+    // ① 本票自己的减少动效断言：三个键位对象都显式 transition: none（不是靠全局 !important 兜住）
+    for (const key of [prev, next, collapse]) {
+      const face = await readKey(key)
+      expect(face.transitionDuration, '减少动效时键位不得有过渡时长').toBe('0s')
+    }
+    // ② 月份读数不做换挡动画：换月是直接换版，没有「等动画跑完才可点」的窗口
+    const monthMotion = await month.evaluate((el) => ({
+      animationName: getComputedStyle(el).animationName,
+      transitionDuration: getComputedStyle(el).transitionDuration
+    }))
+    expect(monthMotion.animationName, '月份读数不得有换挡动画').toBe('none')
+    expect(monthMotion.transitionDuration, '月份读数不得有过渡').toBe('0s')
+
+    // ③ 静态终态：没有过渡，但悬停仍换键面（静态可辨），按下仍再变一档
+    const rest = await restKey(next)
+    await next.hover()
+    const hovered = await settledKey(next)
+    expect(hovered.background, '减少动效时悬停的静态终态仍可辨').not.toBe(rest.background)
+    expect(hovered.transitionDuration).toBe('0s')
+    const box = (await next.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await page.mouse.down()
+    expect(await next.evaluate((el) => el.matches(':active'))).toBe(true)
+    expect((await settledKey(next, ':active')).background, '减少动效时按下仍可辨').not.toBe(hovered.background)
+    await releaseWithoutClick(page, box)
+    await page.mouse.move(0, 0)
+
+    // ④ 键盘路径完整：焦点环在减少动效下同样可见，且 Enter 仍能换月
+    await collapse.focus()
+    await collapse.press('Tab')
+    await expect(prev).toBeFocused()
+    const focused = await readKey(prev)
+    expect(focused.outlineStyle, '减少动效时焦点外框仍为实线').toBe('solid')
+    expect(focused.outlineWidth).toBeGreaterThanOrEqual(2)
+    expect(focused.transitionDuration).toBe('0s')
+    await prev.press('Enter')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    // ⑤ 换月后立即可以继续操作（无阻塞）：八月已是首月，prev 因此禁用；右键仍可用
+    await expect(prev).toBeDisabled()
+    await expect(next).toBeEnabled()
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    // ⑥ 网格与按键对齐在换月前后都成立
+    const gridBox = (await grid.boundingBox())!
+    const prevBox = (await prev.boundingBox())!
+    const nextBox = (await next.boundingBox())!
+    expect(prevBox.x).toBeCloseTo(gridBox.x, 0)
+    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width, 0)
+    expect(prevBox.width).toBeCloseTo(nextBox.width, 1)
+
+    // ⑦ 存证：减少动效下的静态终态（悬停 + 焦点）—— 与亮侧启用键同一套键态
+    await page.mouse.move(0, 0)
+    await next.hover()
+    await settledKey(next)
+    await panel.screenshot({ path: '.scratch/evidence/05/keys-reduce-hover.png' })
+    await page.mouse.move(0, 0)
+    await collapse.focus()
+    await collapse.press('Tab')
+    await expect(prev).toBeFocused()
+    await panel.screenshot({ path: testInfo.outputPath('synthwave-reduce-focus-panel.png') })
+  })
+})

@@ -636,6 +636,40 @@ test('Y2K 浮窗随实际阅读风格切换，并在切回时恢复硬壳', asyn
   await expect(panel).toHaveCSS('background-image', y2kSurface)
 })
 
+for (const themeMode of ['light', 'dark'] as const) {
+  test(`蒸汽梦核式 ${themeMode} 侧玻璃浮窗随风格生效，键盘开合保留焦点与 Tab 边界`, async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await loadApp(page, 'default', {
+      settings: { themeMode, juyaLightStyleId: 'synthwave', juyaDarkStyleId: 'synthwave' }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const variant = `synthwave-${themeMode}`
+    const root = reader.locator('.issue-widget-synthwave')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    await expect(reader.locator(`[data-juya-variant="${variant}"]`).first()).toBeVisible()
+    await expect(root).toHaveAttribute('data-issue-widget-variant', variant)
+    await expect(root).toHaveCSS('border-top-width', '1px')
+    await expect(root).toHaveCSS('background-image', /linear-gradient/)
+    await expect(panel).toHaveCSS('border-top-width', '1px')
+    await expect(panel).toHaveCSS('background-image', /linear-gradient/)
+    await expect(panel.locator('.issue-widget-glass-surface')).toHaveCSS('background-image', /linear-gradient/)
+
+    await collapse.press('Enter')
+    await expect(capsule).toBeFocused()
+    await expect(panel).toBeHidden()
+    await page.keyboard.press('Tab')
+    await expect(reader.getByRole('button').first()).toBeFocused()
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+  })
+}
+
 test('回顶作用于当前阅读区，退场时移出键盘路径', async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 520 })
   await page.emulateMedia({ reducedMotion: 'reduce' })

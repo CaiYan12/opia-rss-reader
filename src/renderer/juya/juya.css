@@ -4958,14 +4958,50 @@
 
 /* 单开日历的收拢下限：七列日期格随容器收缩，用网格下限兜住可点面积——
    7 列 × 24px（列距为 0）＝ 168px，翻月键保持 1.5rem 且外缘仍与网格两端对齐。
-   面板下限 = 网格 168px + 日历横向内衬 2 × 0.6rem + 面板横向内衬 2 × 10px（p-2.5）
-   + 边框 2px ≈ 209px，比双开 224px 窄，读作同一片玻璃被裁短一截。 */
+   面板下限 = 网格 168px + 日历横向内衬 2 × 0.6rem + 面板横向内衬 2 × 0.3rem（票 07 起
+   为滚动条槽让出的一半，见下方「滚动口与末行焦点」）+ 边框 2px，比双开 224px 窄，
+   读作同一片玻璃被裁短一截。**内衬口径必须与 `padding-inline: 0.3rem` 同步**，否则
+   下限会把网格重新撑到恰好 24px 的临界值（实测差 0.4px 就会触到可点面积下限）。 */
 .issue-widget-synthwave[data-calendar-only] .issue-widget-panel {
-  min-inline-size: calc(168px + 1.2rem + 20px + 2px);
+  min-inline-size: calc(168px + 1.2rem + 0.6rem + 2px);
 }
 
 .issue-widget-synthwave[data-calendar-only] .issue-calendar-grid {
   min-inline-size: 168px;
+}
+
+/* ---- 滚动口与末行焦点（票 07）----
+   两处都只影响蒸汽梦核式：共享层继续负责高度与滚动（max-height: 100% / overflow-y: auto），
+   这里不碰 max-height / overflow。 */
+
+/* 含日历的面板预留对称滚动条槽。
+   **为什么必须**：真实 Electron 用经典 8px 滚动条（全局 `::-webkit-scrollbar` 的
+   `width: 8px`，见 `src/renderer/styles/index.css`），
+   票 07 隐藏窗口实测（1600 宽、六周 2026-08）—— **修前**：六周月份溢出使面板
+   `gutter = 7.86px`、七列网格 180.57px；翻到五周月份溢出消失，`gutter = −0.14px`、
+   网格回到 188.57px。面板宽度恒定 224px，网格因此横向跳 **8px**，翻月键右缘同步跳 8px，
+   违反 SPEC「月份区、星期和日期列保持对齐」。
+   headless Chromium 用覆盖式滚动条（槽宽恒 0）看不到这个跳变，故**此条只能由真实 Electron
+   证明**（见 docs/agents/verification.md「与滚动条、视口边缘相关的几何」）。
+   修法沿用 90 年代报刊式先例（票 06）：`stable both-edges` 两侧各留半槽，内容盒宽度不随
+   「有／无溢出」变化；横向内衬同步收窄，把内衬让给槽的一半后仍留视觉间距。
+   修后实测：双开七列 181.68px（每列 25.95px）、单开日历七列 168px（每列 24.00px，
+   正好压在 168px 网格下限上、仍满足「不小于 24px」），五／六周切换 gridWidthDelta = 0。
+   只在含日历时生效：单开时钟没有网格，不额外吃宽度。 */
+.issue-widget-synthwave .issue-widget-panel:has(> .issue-calendar) {
+  padding-inline: 0.3rem;
+  scrollbar-gutter: stable both-edges;
+}
+
+/* 末行焦点的滚动净空。
+   **为什么必须**：票 07 隐藏窗口实测（1600 × 481 视口、六周 2026-08、DPR 1.75、zoom 1）——
+   键盘 Tab 到 8/31 时面板滚到 `scrollTop = 9.71`（`max = 23`），键底加焦点环外扩后仍超出
+   面板 padding box 底部 **2.08px**，末行焦点环被裁掉一条。焦点环是 2px 外框 + 3px offset，
+   在 zoom/DPR 下折算约 `1.71px + 0.57px = 2.29px`。给 8px 净空后该差值转为正，整圈可见。
+   与报刊式同一手法（`scroll-padding-bottom`），只影响键盘把末行滚进可视区时的落点，
+   不改变面板高度或内容排布。 */
+.issue-widget-synthwave .issue-widget-panel {
+  scroll-padding-bottom: 8px;
 }
 
 /* 收起入口：同一片嵌进外壳的玻璃。透明底压在卡面之上，染色与面板同族，

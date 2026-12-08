@@ -8561,3 +8561,69 @@ describe('synthwave 阅读小组件单开与收起守卫（票 06）', () => {
     }
   })
 })
+
+describe('synthwave 阅读小组件占用与焦点边界守卫（票 07）', () => {
+  /** 蒸汽梦核式段（段头 → 下一段「暗夜精修式」段头）：新规则必须落在此区间。 */
+  const synthSection = (): string => css.slice(css.indexOf('蒸汽梦核式'), css.indexOf('暗夜精修式'))
+  /** 剥注释后的段内代码：注释里叙述旧实现不算实现。 */
+  const code = (): string => synthSection().replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = (): Array<{ head: string; body: string }> =>
+    [...code().matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({
+      head: match[1]!.trim(),
+      body: match[2]!
+    }))
+
+  it('① 含日历时预留对称滚动条槽：五周／六周月份切换时七列宽度不变（票 07 真实 Electron 实测 8px 跳变）', () => {
+    // 真实 Electron（经典 8px 滚动条）实测：未预留槽时，六周月份面板溢出 → gutter 7.86px、
+    // 网格 180.57px；翻到五周月份溢出消失 → gutter −0.14px、网格 188.57px。
+    // 面板宽度不变，网格因此横向跳 8px，翻月键右缘同步跳 8px。修法沿用报刊式先例：
+    // 含日历时 `scrollbar-gutter: stable both-edges`，两侧各留半槽，内容盒宽度不随溢出变化。
+    const gutterRule = rules().find((rule) => {
+      const head = rule.head
+      return (
+        head.includes('.issue-widget-panel') &&
+        (head.includes(':has(') || head.includes('issue-calendar')) &&
+        decl(rule.body, 'scrollbar-gutter') !== ''
+      )
+    })
+    expect(gutterRule, '含日历的面板须预留滚动条槽（否则五／六周切换跳 8px）').toBeTruthy()
+    expect(decl(gutterRule!.body, 'scrollbar-gutter'), '槽须稳定预留').toContain('stable')
+    expect(decl(gutterRule!.body, 'scrollbar-gutter'), '槽须两侧对称（左右各半）').toContain(
+      'both-edges'
+    )
+    // 槽占的宽度必须由内衬补偿，否则七列可点面积被槽吃掉一半
+    expect(decl(gutterRule!.body, 'padding-inline'), '预留槽时须同步收窄横向内衬').not.toBe('')
+    // 只对含日历的双开/单开日历生效：单开时钟没有网格，不应额外吃宽度
+    expect(gutterRule!.head, '槽规则须限定在蒸汽梦核式作用域').toContain('.issue-widget-synthwave')
+    const heads = gutterRule!.head.split(',').map((s) => s.trim())
+    for (const head of heads) expect(head).toContain('.issue-widget-synthwave')
+  })
+
+  it('② 末行焦点滚动净空：面板底部留出比焦点环更宽的距离（票 07 实测 481px 高窗口被裁 2.08px）', () => {
+    // 真实 Electron 实测（481px 视口、六周 2026-08）：键盘聚焦 8/31 时面板滚到 scrollTop 9.71
+    // （max 23），键底 + 环外扩仍超出面板 padding box 底部 2.08px。焦点环 2px + offset 1px
+    // 在 CSS zoom / DPR 1.75 下折成约 1.71px + 0.57px；净空必须大于该外扩量。
+    // 分享同一枚 scroll-padding-bottom 的做法在报刊式已有先例。
+    const padRule = rules().find(
+      (rule) =>
+        rule.head.includes('.issue-widget-panel') &&
+        decl(rule.body, 'scroll-padding-bottom') !== ''
+    )
+    expect(padRule, '面板须给末行焦点留滚动净空').toBeTruthy()
+    const pad = Number.parseFloat(decl(padRule!.body, 'scroll-padding-bottom'))
+    expect(Number.isFinite(pad), '滚动净空必须是可解析的正数').toBe(true)
+    // 实测裁切量 2.08px + 环外扩 2.29px ⇒ 净空至少 4px 才能整圈可见；取 ≥ 6px 留亚像素余量
+    expect(pad, '滚动净空须覆盖实测裁切量（至少 6px）').toBeGreaterThanOrEqual(6)
+    expect(decl(padRule!.body, 'scroll-padding-bottom'), '净空用 px 而非比例').toContain('px')
+    expect(padRule!.head, '净空规则须限定在蒸汽梦核式作用域').toContain('.issue-widget-synthwave')
+  })
+
+  it('③ 新规则不放开共享层的高度与滚动约束', () => {
+    for (const rule of rules()) {
+      if (!rule.head.includes('.issue-widget-panel')) continue
+      expect(decl(rule.body, 'max-height'), `面板不得放开高度：${rule.head}`).not.toBe('none')
+      expect(decl(rule.body, 'overflow'), `面板不得放开滚动：${rule.head}`).not.toBe('visible')
+      expect(decl(rule.body, 'overflow-y'), `面板不得放开滚动：${rule.head}`).not.toBe('visible')
+    }
+  })
+})

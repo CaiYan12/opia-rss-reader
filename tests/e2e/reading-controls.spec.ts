@@ -5799,3 +5799,541 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await panel.screenshot({ path: testInfo.outputPath('synthwave-reduce-focus-panel.png') })
   })
 })
+
+test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  /** 小组件常驻判定的几何读数（口径按验证指南「截图、焦点与几何」逐项标明）：
+   *  - `room` 与 `IssueWidget.measure()` 同源：`.view-scroll` 右缘（border box）减正文列右缘；
+   *  - `scrollbar` 是滚动条实际占用的布局宽（`offsetWidth − clientWidth`）。headless 用覆盖式
+   *    滚动条（恒 0），真实 Electron 为 8px —— 两个环境的 `room` 不可互相外推，本组只证明
+   *    渲染层判定与遮挡关系，真实几何以 `.scratch/.../evidence/07` 的隐藏 Electron 记录为准；
+   *  - `panelWidth` 是面板布局宽（`offsetWidth`，含边框），收起态的 `scale(0.96)` 只缩绘制盒。 */
+  const readFit = (reader: Locator): Promise<{
+    viewportWidth: number
+    scrollbar: number
+    viewRight: number
+    scrollPortRight: number
+    columnRight: number
+    room: number
+    panelWidth: number
+    panelLeft: number
+    panelRight: number
+    panelRectWidth: number
+    threshold: number
+    expanded: boolean
+    variant: string | null
+    coversScrollbar: boolean
+    gapPort: number
+    capsuleWidth: number | null
+    capsuleInViewport: boolean | null
+    panelScrollOverflowX: number
+    padInline: [string, string]
+    scrollbarGutter: string
+    scrollPaddingBottom: string
+  }> =>
+    reader.evaluate((el) => {
+      const view = el.querySelector('.view-scroll') as HTMLElement
+      const column = el.querySelector('.juya-issue, .reader-body') as HTMLElement
+      const panel = el.querySelector('.issue-widget-panel') as HTMLElement
+      const root = panel.closest('.issue-widget') as HTMLElement
+      const capsule = el.querySelector('.issue-widget-capsule') as HTMLElement | null
+      const num = (value: string): number => Number.parseFloat(value) || 0
+      const viewBox = view.getBoundingClientRect()
+      const columnBox = column.getBoundingClientRect()
+      const rootBox = root.getBoundingClientRect()
+      const style = getComputedStyle(panel)
+      const inset = num(getComputedStyle(root).right)
+      const scrollbar = view.offsetWidth - view.clientWidth
+      const scrollPortRight = viewBox.right - scrollbar
+      const panelWidth = panel.offsetWidth
+      const panelLeft = rootBox.left + panel.offsetLeft
+      const panelRight = panelLeft + panelWidth
+      const capsuleBox = capsule ? capsule.getBoundingClientRect() : null
+      return {
+        viewportWidth: innerWidth,
+        scrollbar,
+        viewRight: viewBox.right,
+        scrollPortRight,
+        columnRight: columnBox.right,
+        room: viewBox.right - columnBox.right,
+        panelWidth,
+        panelLeft,
+        panelRight,
+        panelRectWidth: panel.getBoundingClientRect().width,
+        threshold: panelWidth + inset + 16,
+        expanded: root.getAttribute('data-expanded') === 'true',
+        variant: root.getAttribute('data-issue-widget-variant'),
+        coversScrollbar: panelRight > scrollPortRight + 0.01,
+        gapPort: scrollPortRight - panelRight,
+        capsuleWidth: capsule ? capsule.offsetWidth : null,
+        capsuleInViewport: capsuleBox
+          ? capsuleBox.left >= -0.01 && capsuleBox.right <= innerWidth + 0.01 &&
+            capsuleBox.top >= -0.01 && capsuleBox.bottom <= innerHeight + 0.01
+          : null,
+        panelScrollOverflowX: panel.scrollWidth - panel.clientWidth,
+        padInline: [style.paddingLeft, style.paddingRight],
+        scrollbarGutter: style.scrollbarGutter,
+        scrollPaddingBottom: style.scrollPaddingBottom
+      }
+    })
+
+  /** 日历的横向几何：网格与翻月键相对面板滚动口（已扣两侧滚动条槽）的位置。 */
+  const readCalendarGeometry = (panel: Locator): Promise<{
+    gridWidth: number
+    gridLeft: number
+    gridRight: number
+    gutter: number
+    minCell: number
+    tracks: number
+    rows: number
+    prevLeft: number
+    nextRight: number
+    scrolls: boolean
+    leftOffset: number
+  }> =>
+    panel.evaluate((el) => {
+      const grid = el.querySelector('.issue-calendar-grid') as HTMLElement
+      const days = [...grid.querySelectorAll('.issue-calendar-day')] as HTMLElement[]
+      const navs = [...el.querySelectorAll('.issue-calendar-nav')] as HTMLElement[]
+      const num = (value: string): number => Number.parseFloat(value) || 0
+      const style = getComputedStyle(el)
+      const border = num(style.borderLeftWidth)
+      const box = el.getBoundingClientRect()
+      const gutter = el.offsetWidth - el.clientWidth - 2 * border
+      const contentLeft = box.left + border + gutter / 2
+      const gridBox = grid.getBoundingClientRect()
+      return {
+        gridWidth: gridBox.width,
+        gridLeft: gridBox.left,
+        gridRight: gridBox.right,
+        gutter,
+        minCell: Math.min(...days.map((day) => day.getBoundingClientRect().width)),
+        tracks: getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length,
+        rows: new Set(days.map((day) => Math.round(day.getBoundingClientRect().top))).size,
+        prevLeft: navs[0]!.getBoundingClientRect().left,
+        nextRight: navs[1]!.getBoundingClientRect().right,
+        scrolls: el.scrollHeight > el.clientHeight,
+        // 网格左缘相对滚动口内沿的偏移，翻月键左缘应与之同轴
+        leftOffset: gridBox.left - contentLeft
+      }
+    })
+
+  const evidenceDir = '.scratch/evidence/07'
+
+  test('常驻阈值两侧样本与 measure() 判定一致：常驻时给正文与滚动口留出空间', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-synthwave')
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    mkdirSync(evidenceDir, { recursive: true })
+    const report: Array<Record<string, unknown>> = []
+
+    // 宽窗：判定成立 → 常驻；面板整体在正文列右缘之外，且不压滚动口
+    const wide = await readFit(reader)
+    expect(wide.variant).toBe('synthwave-light')
+    expect(wide.expanded, '宽窗应常驻').toBe(true)
+    expect(wide.panelWidth).toBe(224)
+    expect(wide.room).toBeGreaterThanOrEqual(wide.threshold)
+    expect(wide.gapPort, '面板右缘与滚动口之间应有 INSET 净空').toBeGreaterThanOrEqual(11.5)
+    expect(wide.coversScrollbar, '常驻面板不得压住滚动条').toBe(false)
+    expect(wide.panelScrollOverflowX, '常驻面板不得横向溢出').toBeLessThanOrEqual(0)
+    report.push({ sample: 'wide-1600', ...wide })
+
+    // 逐级收窄到阈值以下：判定转为临时，胶囊出现、仍在视口内
+    const samples: Array<{ width: number; fit: typeof wide }> = []
+    for (const width of [1400, 1320, 1280, 1260, 1240, 1180]) {
+      await page.setViewportSize({ width, height: 900 })
+      await page.waitForTimeout(220)
+      const fit = await readFit(reader)
+      samples.push({ width, fit })
+      report.push({ sample: `width-${width}`, ...fit })
+      // 判定与实测余量必须一致：room >= threshold ⇔ 常驻
+      expect(fit.room >= fit.threshold, `width=${width} 的判定应与实测余量一致`).toBe(fit.expanded)
+      // 常驻与临时两种状态下，面板右缘都不得压住滚动口，也不得越出视口
+      expect(fit.coversScrollbar, `width=${width} 面板不得压住滚动条`).toBe(false)
+      expect(fit.panelRight, `width=${width} 面板不得越出视口`).toBeLessThanOrEqual(
+        fit.viewportWidth + 0.5
+      )
+    }
+    // 阈值两侧都取到样本：至少一个常驻、至少一个临时
+    expect(samples.some((s) => s.fit.expanded), '应有常驻样本').toBe(true)
+    expect(samples.some((s) => !s.fit.expanded), '应有临时展开样本').toBe(true)
+    // 临时的样本里胶囊必须完整在视口内（入口可点）
+    for (const sample of samples.filter((s) => !s.fit.expanded)) {
+      expect(sample.fit.capsuleInViewport, `width=${sample.width} 收起入口应在视口内`).toBe(true)
+    }
+    await expect(capsule).toBeVisible()
+    writeFileSync(
+      `${evidenceDir}/headless-threshold.json`,
+      JSON.stringify(report, null, 2),
+      'utf-8'
+    )
+  })
+
+  test('窗口尺寸、内容缩放与单开形态变化后重新判定，窄窗开合只改临时状态', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-synthwave')
+    const collapse = reader
+      .getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+      .getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+    const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+    const expandWrites = (): Promise<boolean[]> =>
+      page.evaluate(() =>
+        (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+          .filter(([kind]) => kind === 'settingsSet')
+          .map(([, patch]) => patch.issueWidgetExpanded)
+          .filter((value): value is boolean => typeof value === 'boolean')
+      )
+
+    // 宽窗常驻；窗口收窄 → 临时；放大内容区 → 更早退为临时；复位后恢复常驻
+    const wide = await readFit(reader)
+    expect(wide.expanded).toBe(true)
+    expect(wide.room).toBeGreaterThanOrEqual(wide.threshold)
+
+    await page.setViewportSize({ width: 1180, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const narrow = await readFit(reader)
+    expect(narrow.room).toBeLessThan(narrow.threshold)
+    expect(narrow.capsuleInViewport).toBe(true)
+
+    // 窄窗开合只改临时状态：不写常驻偏好
+    await page.evaluate(() => {
+      (window as unknown as { __stubCalls: unknown[][] }).__stubCalls.length = 0
+    })
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(collapse).toBeFocused()
+    await collapse.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+    expect(await expandWrites(), '窄窗开合不得写入常驻偏好').toEqual([])
+
+    // 回到宽窗恢复常驻（已保存偏好仍是展开）
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+
+    // 内容区缩放到 200%：正文列变宽挤占右侧留白 → 退为临时；复位后恢复常驻
+    for (let step = 0; step < 20; step += 1) await page.getByTitle('放大').click()
+    await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('200%')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const zoomed = await readFit(reader)
+    expect(zoomed.room).toBeLessThan(zoomed.threshold)
+    await page.getByTitle('重置为 100%').click()
+    await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('100%')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+
+    // 单开时钟在 1280 窗按实测 160px 常驻；切到单开日历按实测 210px 重新判定
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+    await calendarSwitch.check()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    const calendarOnly = await readFit(reader)
+    expect(calendarOnly.panelWidth, '单开日历面板宽度应随内衬口径收拢').toBeLessThan(224)
+    expect(calendarOnly.room >= calendarOnly.threshold).toBe(calendarOnly.expanded)
+    expect(calendarOnly.coversScrollbar).toBe(false)
+  })
+
+  test('窄窗临时展开可覆盖正文，入口与面板在视口内，正文滚动条仍可用', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 721 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    // 8/27 必须是可打开的期号（换期触发收起的样本），故显式给出这篇文章。
+    const earlier = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-27/',
+      link: 'https://daily.juya.uk/issues/2026-08-27/',
+      title: '2026-08-27',
+      pubDate: '2026-08-27T08:00:00Z'
+    })
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), earlier],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-synthwave')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    // 窄窗默认收起，入口在视口内
+    const base = await readFit(reader)
+    expect(base.expanded).toBe(false)
+    expect(base.capsuleInViewport, '窄窗收起入口应在可用视口内').toBe(true)
+
+    // 临时展开：允许覆盖正文，面板整体仍在视口内、不压滚动条
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(collapse).toBeFocused()
+    const open = await readFit(reader)
+    expect(open.panelLeft, '窄窗临时展开允许覆盖正文').toBeLessThan(open.columnRight + 16)
+    expect(open.coversScrollbar, '临时展开也不得压住正文滚动条').toBe(false)
+    expect(open.panelRight).toBeLessThanOrEqual(open.viewportWidth + 0.5)
+    await expect(panel).toBeInViewport({ ratio: 1 })
+
+    // 面板覆盖正文时正文仍可滚动（滚动条占位真实、scrollTop 可推进）
+    const body = await reader.evaluate((el) => {
+      const view = el.querySelector('.view-scroll') as HTMLElement
+      const before = view.scrollTop
+      view.scrollTop = before + 420
+      return {
+        before,
+        after: view.scrollTop,
+        range: view.scrollHeight - view.clientHeight,
+        scrollbarWidth: view.offsetWidth - view.clientWidth
+      }
+    })
+    expect(body.range, '正文应有可滚动范围').toBeGreaterThan(0)
+    expect(body.after, '面板覆盖时正文滚动条仍可用').toBeGreaterThan(body.before)
+
+    // Esc 收起并交回焦点
+    await page.keyboard.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+
+    // 点击外部落起
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await reader.locator('.juya-masthead h1').click({ force: true })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+
+    // 换期后收起，焦点回入口
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await panel.getByRole('button', { name: '2026年8月27日', exact: true }).press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+  })
+
+  test('较矮窗口浏览六周月：键盘可滚至最后一个可聚焦日期并完整看见焦点外框', async ({ page }) => {
+    // 窗口高度取产品最小高（480）附近。六周 2026-08 在此时面板产生纵向溢出，
+    // 末行焦点环必须整圈落在面板可视区内（真实 Electron 实测曾裁掉 2.08px，票 07 已修）。
+    // 8/31 必须是可打开的期号（末行可聚焦样本），故显式给出这篇文章。
+    const endOfAugust = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-08-31/',
+      link: 'https://daily.juya.uk/issues/2026-08-31/',
+      title: '2026-08-31',
+      pubDate: '2026-08-31T08:00:00Z'
+    })
+    for (const height of [520, 481, 460]) {
+      await page.setViewportSize({ width: 1600, height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, 'default', {
+        articles: [juyaArticle(), endOfAugust],
+        settings: {
+          themeMode: 'light',
+          juyaLightStyleId: 'synthwave',
+          juyaDarkStyleId: 'synthwave',
+          readingWidgets: {
+            ...widgets,
+            clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+            calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-synthwave')
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+      const calendar = panel.getByRole('group', { name: /期号日历/ })
+      const grid = calendar.locator('.issue-calendar-grid')
+      const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+      const lastKey = calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+
+      if ((await root.getAttribute('data-expanded')) === 'false') {
+        await reader.getByRole('button', { name: '展开阅读小组件' }).press('Enter')
+        await expect(collapse).toBeFocused()
+      }
+      await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+      expect(
+        await grid.locator('.issue-calendar-day').evaluateAll(
+          (days) => new Set(days.map((day) => Math.round(day.getBoundingClientRect().top))).size
+        ),
+        '2026-08 应为六周'
+      ).toBe(6)
+
+      // 真实键盘：收起键 → 下个月 → 8/28 → 8/31（禁用/无期号的日子被跳过）
+      await panel.evaluate((el) => {
+        el.scrollTop = 0
+      })
+      await collapse.focus()
+      for (let step = 0; step < 8; step += 1) {
+        await page.keyboard.press('Tab')
+        if (await lastKey.evaluate((el) => el === document.activeElement)) break
+      }
+      await expect(lastKey).toBeFocused()
+      expect(await lastKey.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
+      await expect(lastKey).toHaveCSS('outline-style', 'solid')
+
+      const fit = await readRingFit(lastKey)
+      expect(fit.inside, `height=${height} 末行焦点环应整圈在面板可视区内`).toEqual({
+        left: true,
+        right: true,
+        top: true,
+        bottom: true
+      })
+      expect(fit.gap.bottom, `height=${height} 环外缘下方应有滚动净空`).toBeGreaterThanOrEqual(0)
+      await expect(panel).toBeInViewport({ ratio: 1 })
+    }
+  })
+
+  test('六周与五周月份相互翻动时日期列不横向位移（滚动条槽稳定预留）', async ({ page }) => {
+    // 六周月份溢出、五周月份不溢出：面板宽度恒定，若不预留滚动条槽，网格宽会随
+    // 「是否出现滚动条」跳一个滚动条宽（渲染层 headless 覆盖式滚动条恒 0，看不到跳变；
+    // 真实 Electron 经典 8px 滚动条下实测跳 8px，票 07 用 stable both-edges 修掉）。
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), september],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: { ...widgets, calendar: { ...widgets.calendar, weekStartsOn: 'monday' } }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+
+    const august = await readCalendarGeometry(panel)
+    expect(august.rows, '2026-08 应为六周').toBe(6)
+    expect(august.tracks, '七列').toBe(7)
+
+    await calendar.getByRole('button', { name: '下个月' }).click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    const sep = await readCalendarGeometry(panel)
+    expect(sep.rows, '2026-09 应为五周').toBe(5)
+
+    // 网格宽度、左缘与翻月键位置都不随月份周数变化
+    expect(sep.gridWidth, '五周月网格宽度不得变化').toBeCloseTo(august.gridWidth, 1)
+    expect(sep.gridLeft, '五周月网格左缘不得位移').toBeCloseTo(august.gridLeft, 1)
+    expect(sep.prevLeft, '翻月键左缘不得位移').toBeCloseTo(august.prevLeft, 1)
+    expect(sep.nextRight, '翻月键右缘不得位移').toBeCloseTo(august.nextRight, 1)
+    // 槽稳定预留：两侧对称，且不因是否溢出而变
+    expect(sep.gutter, '滚动条槽宽不得随溢出变化').toBeCloseTo(august.gutter, 1)
+    // 含日历的面板预留对称槽（不论当前是否溢出）
+    const gutterCss = await panel.evaluate((el) => getComputedStyle(el).scrollbarGutter)
+    expect(gutterCss, '含日历的面板须预留对称滚动条槽').toBe('stable both-edges')
+
+    // 翻回八月：几何复原
+    await calendar.getByRole('button', { name: '上个月' }).click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    const back = await readCalendarGeometry(panel)
+    expect(back.gridWidth).toBeCloseTo(august.gridWidth, 1)
+    expect(back.gridLeft).toBeCloseTo(august.gridLeft, 1)
+    expect(back.nextRight).toBeCloseTo(august.nextRight, 1)
+    // 翻月键与七列网格同轴（左右两端），翻月前后都成立
+    expect(august.prevLeft, '翻月键左缘与网格左缘同轴').toBeCloseTo(august.gridLeft, 0)
+    expect(august.nextRight, '翻月键右缘与网格右缘同轴').toBeCloseTo(august.gridRight, 0)
+    expect(sep.prevLeft).toBeCloseTo(sep.gridLeft, 0)
+    expect(sep.nextRight).toBeCloseTo(sep.gridRight, 0)
+    expect(august.minCell, '七列可点面积不得低于 24px').toBeGreaterThanOrEqual(24)
+  })
+
+  test('暗侧与亮侧占用逐项一致；收起与展开的判定口径同一', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'system',
+        juyaLightStyleId: 'synthwave',
+        juyaDarkStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+          calendar: { ...widgets.calendar, weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-synthwave')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+
+    const light = await readFit(reader)
+    expect(light.variant).toBe('synthwave-light')
+    const lightCal = await readCalendarGeometry(panel)
+
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
+    await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
+    const dark = await readFit(reader)
+    expect(dark.variant).toBe('synthwave-dark')
+    const darkCal = await readCalendarGeometry(panel)
+
+    // 玻璃染色与内描边不改变几何：占用逐项相同
+    expect(dark.panelWidth).toBe(light.panelWidth)
+    expect(dark.room).toBe(light.room)
+    expect(dark.threshold).toBe(light.threshold)
+    expect(dark.expanded).toBe(light.expanded)
+    expect(darkCal.gridWidth).toBeCloseTo(lightCal.gridWidth, 1)
+    expect(darkCal.gutter).toBeCloseTo(lightCal.gutter, 1)
+
+    // 收起态：判定仍读面板布局宽（scale 只缩绘制盒），可见占用换成胶囊
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    const collapsed = await readFit(reader)
+    expect(collapsed.panelWidth, '收起态判定宽仍是面板布局宽').toBe(light.panelWidth)
+    expect(collapsed.panelRectWidth, '绘制盒被 scale(0.96) 缩小').toBeLessThan(collapsed.panelWidth)
+    expect(collapsed.capsuleWidth, '可见占用是胶囊本身').toBeLessThan(light.panelWidth)
+    await expect(capsule).toBeVisible()
+  })
+})

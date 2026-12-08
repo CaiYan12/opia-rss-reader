@@ -91,11 +91,12 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
   const utc = `UTC${offset < 0 ? '−' : '+'}${Math.floor(Math.abs(offset) / 60)}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`
   const seconds = showSeconds ? String(now.getSeconds()).padStart(2, '0') : ''
   if (synthwave) {
-    const description = `${text}${seconds ? `:${seconds}` : ''}${period ? ` ${period}` : ''}`
+    const readoutParts = [`${text}${seconds ? `:${seconds}` : ''}`, period, settings.showZone ? `${zone} ${utc}` : '']
+    const readout = readoutParts.filter(Boolean).join(' ')
     return (
       <div className="issue-clock issue-clock-instrument" data-synthwave-clock="true" role="group" aria-label="本地时钟">
-        <span className="sr-only">{description}</span>
-        <div className="issue-clock-face">
+        <span className="sr-only">{readout}</span>
+        <div className="issue-clock-face" aria-hidden="true">
           <time dateTime={now.toISOString()} aria-hidden="true" className="issue-clock-time">
             <span className="issue-clock-hours">{text}</span>
             {(period || seconds) && (

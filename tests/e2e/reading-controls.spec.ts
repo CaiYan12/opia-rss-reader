@@ -4169,7 +4169,9 @@ test.describe('蒸汽梦核式本地时钟仪表', () => {
 
     await page.evaluate(() => document.fonts.ready)
     await expect(clock).toHaveAttribute('data-synthwave-clock', 'true')
-    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:05 PM`)
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:05 PM Asia/Shanghai UTC+8`)
+    await expect(readout).toHaveAccessibleName('本地时钟')
+    await expect(clock.locator('.issue-clock-face')).toHaveAttribute('aria-hidden', 'true')
     await expect(clock.locator('.issue-clock-zone')).toHaveText('Asia/Shanghai · UTC+8')
     await expect(clock.locator('.issue-clock-hours')).toHaveText('01:04')
     await expect(clock.locator('.issue-clock-side')).toHaveText(':05 PM')
@@ -4220,14 +4222,14 @@ test.describe('蒸汽梦核式本地时钟仪表', () => {
     await clock.screenshot({ path: testInfo.outputPath('synthwave-light-clock.png') })
 
     await page.clock.runFor(1_000)
-    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:06 PM`)
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:06 PM Asia/Shanghai UTC+8`)
     const second = await clock.evaluate((element) => {
       const rect = element.querySelector('.issue-clock-hours')!.getBoundingClientRect()
       return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
     })
     expect(second).toEqual({ left: layout.hours.left, top: layout.hours.top, width: layout.hours.width, height: layout.hours.height })
     await page.clock.runFor(9_000)
-    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:15 PM`)
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:15 PM Asia/Shanghai UTC+8`)
     expect(await clock.evaluate((element) => {
       const rect = element.querySelector('.issue-clock-hours')!.getBoundingClientRect()
       return { left: rect.left, top: rect.top, width: rect.width, height: rect.height }
@@ -4242,6 +4244,7 @@ test.describe('蒸汽梦核式本地时钟仪表', () => {
     await expect(clock.locator('.issue-clock-hours')).toHaveText('13:04')
     await expect(clock.locator('.issue-clock-side')).toHaveCount(0)
     await expect(clock.locator('.issue-clock-zone')).toHaveCount(0)
+    await expect(readout).not.toHaveAttribute('aria-describedby')
     await expect(clock).toHaveAccessibleName('本地时钟')
     const compact = await clock.evaluate((element) => {
       const face = element.querySelector('.issue-clock-face')!.getBoundingClientRect()
@@ -4287,7 +4290,8 @@ test.describe('蒸汽梦核式本地时钟仪表', () => {
     const clock = panel.locator('.issue-clock')
     const readout = panel.getByRole('group', { name: '本地时钟', exact: true })
     await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
-    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:05 PM`)
+    await expect(readout).toMatchAriaSnapshot(`- group "本地时钟": 01:04:05 PM Asia/Shanghai UTC+8`)
+    await expect(clock.locator('.issue-clock-face')).toHaveAttribute('aria-hidden', 'true')
     await expect(clock.locator('.issue-clock-hours')).toHaveCSS('color', 'rgb(248, 233, 255)')
     await expect(clock.locator('.issue-clock-side')).toHaveText(':05 PM')
     await expect(clock.locator('.issue-clock-zone')).toHaveText('Asia/Shanghai · UTC+8')

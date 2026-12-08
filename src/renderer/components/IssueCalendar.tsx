@@ -63,7 +63,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
     (synthwave ? ' issue-calendar-nav-synth' : '')
 
   return (
-    <div role="group" aria-label={`期号日历 ${month.label}`} className={`issue-calendar${y2k ? ' issue-calendar-y2k' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}`}>
+    <div role="group" aria-label={`期号日历 ${month.label}`} className={`issue-calendar${y2k ? ' issue-calendar-y2k' : synthwave ? '' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}`}>
       <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
           onClick={() => setBrowsedMonth(month.month - 1)}>

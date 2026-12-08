@@ -4397,6 +4397,12 @@
   --jysw-w-clock-rule: rgba(139, 40, 87, 0.3);
   --jysw-w-clock-glow: rgba(122, 23, 87, 0.22);
   --jysw-w-clock-digits: 'Bahnschrift', 'Oxanium', 'Segoe UI', sans-serif;
+  --jysw-w-cal-well: rgba(255, 246, 234, 0.78);
+  --jysw-w-cal-rule: rgba(139, 40, 87, 0.28);
+  --jysw-w-cal-muted: #7d3f63;
+  --jysw-w-cal-current: #8b2857;
+  --jysw-w-cal-current-ink: #fff4fb;
+  --jysw-w-cal-today: #d9660f;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] {
@@ -4413,6 +4419,12 @@
   --jysw-w-clock-rule: rgba(255, 195, 232, 0.34);
   --jysw-w-clock-glow: rgba(255, 120, 206, 0.48);
   --jysw-w-clock-digits: 'Bahnschrift', 'Oxanium', 'Segoe UI', sans-serif;
+  --jysw-w-cal-well: rgba(28, 11, 44, 0.62);
+  --jysw-w-cal-rule: rgba(255, 195, 232, 0.26);
+  --jysw-w-cal-muted: #cfb0e2;
+  --jysw-w-cal-current: #ff4fb0;
+  --jysw-w-cal-current-ink: #1a0620;
+  --jysw-w-cal-today: #ffb03a;
 }
 
 .issue-widget-synthwave .issue-widget-panel {
@@ -4544,6 +4556,221 @@
   letter-spacing: 0.055em;
   line-height: 1.15;
   white-space: nowrap;
+}
+
+/* 期号日历（票 04）：沿用时钟的等宽字位与左轴内边距，七列固定列宽 ——
+   五周月与六周月切换时列宽不重排，日期格是方形键面而不是行内文字。
+   日期状态全部由已有 aria 属性承载（aria-pressed 当前期号 / aria-current 今天），
+   无期号格只靠类名区分：不新增 DOM 属性，也不改可访问语义。 */
+.issue-widget-synthwave .issue-calendar {
+  position: relative;
+  z-index: 1;
+  display: grid;
+  gap: 0.12rem;
+  padding: 0.4rem 0.6rem 0.35rem;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 月份居中、翻月键成对分列两端（首列 auto / 末列 auto），
+   末键右缘因此与下方日期网格右缘同轴。 */
+.issue-widget-synthwave .issue-calendar-header {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  column-gap: 0.4rem;
+  padding-bottom: 0.22rem;
+  border-bottom: 1px solid var(--jysw-w-cal-rule);
+}
+
+/* 方形浅凹键槽：与钟面同族的井底色与细描边，两端各守一边。 */
+.issue-widget-synthwave .issue-calendar-nav {
+  width: 1.5rem;
+  height: 1.5rem;
+  color: var(--jysw-w-clock-muted);
+  border: 1px solid var(--jysw-w-cal-rule);
+  border-radius: 5px;
+  background-color: var(--jysw-w-cal-well);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  transition: color 120ms ease, border-color 120ms ease;
+}
+
+.issue-widget-synthwave .issue-calendar-nav:first-child {
+  justify-self: start;
+}
+
+.issue-widget-synthwave .issue-calendar-nav:last-child {
+  justify-self: end;
+}
+
+/* 边界月禁用：只退暗，不 display:none —— 键位占位不变，月份标题不会随禁用左右跳。
+   尺寸在基础规则里写死，禁用态一件尺寸属性都不碰。 */
+.issue-widget-synthwave .issue-calendar-nav:disabled {
+  opacity: 0.34;
+}
+
+@media (hover: hover) {
+  .issue-widget-synthwave .issue-calendar-nav:not(:disabled):hover {
+    color: var(--jysw-w-clock);
+    border-color: var(--jysw-w-cal-current);
+  }
+}
+
+/* 月份读数：数字为主、年份为辅，月份在前（与钟面主读数同一层级逻辑）。 */
+.issue-widget-synthwave .issue-calendar-month {
+  display: flex;
+  align-items: baseline;
+  justify-content: center;
+  min-width: 0;
+  color: var(--jysw-w-clock);
+  font-family: var(--jysw-w-clock-digits);
+}
+
+.issue-widget-synthwave .issue-calendar-month-imprint {
+  display: flex;
+  align-items: baseline;
+  gap: 0.3rem;
+  line-height: 1;
+}
+
+.issue-widget-synthwave .issue-calendar-month-number {
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+}
+
+.issue-widget-synthwave .issue-calendar-month-unit {
+  font-size: 0.66rem;
+  font-weight: 650;
+  opacity: 0.82;
+}
+
+.issue-widget-synthwave .issue-calendar-year {
+  color: var(--jysw-w-clock-muted);
+  font-size: 0.62rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+/* 月份数字与其单位同轴（imprint 的第一层包裹是裸 span） */
+.issue-widget-synthwave .issue-calendar-month-imprint > span:first-child {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 0.08rem;
+}
+
+/* 与网格自带 gap 分工：行距只走容器 gap。基础层的 space-y-1 在 IssueCalendar 里
+   对 synthwave 变体不挂（组件侧按变体分支），这里不再需要清 margin。 */
+
+/* 七列固定轨道：minmax(0, 1fr) 让长数字也不撑破列宽，
+   行距只走 gap-y，横向上永远等分。 */
+.issue-widget-synthwave .issue-calendar-grid {
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  column-gap: 0;
+  row-gap: 0.12rem;
+}
+
+.issue-widget-synthwave .issue-calendar-weekday {
+  color: var(--jysw-w-cal-muted);
+  font-family: var(--jysw-w-clock-digits);
+  font-size: 0.6rem;
+  font-weight: 650;
+  letter-spacing: 0.04em;
+  line-height: 1.4;
+}
+
+/* 方形日期格：高度由宽度推导，五/六周只增加行数。 */
+.issue-widget-synthwave .issue-calendar-day {
+  position: relative;
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  height: auto;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  font-family: var(--jysw-w-clock-digits);
+  font-size: 0.68rem;
+  font-weight: 600;
+  line-height: 1;
+}
+
+/* 无期号：实字但压暗到次要级，读得出日期、看得出没有当期内容。 */
+.issue-widget-synthwave .issue-calendar-day-synth:not(button) {
+  color: var(--jysw-w-cal-muted);
+  background-color: transparent;
+  opacity: 0.72;
+}
+
+/* 有期号：可点键面 + 底部短刻痕（刻痕是「本期有内容」的形状提示，
+   与当前期号的实色键面、今天的暖色角点互不占位）。 */
+.issue-widget-synthwave button.issue-calendar-day-synth {
+  color: var(--jysw-w-clock);
+  background-color: var(--jysw-w-cal-well);
+  border-color: var(--jysw-w-cal-rule);
+  cursor: pointer;
+}
+
+.issue-widget-synthwave button.issue-calendar-day-synth::after {
+  content: '';
+  position: absolute;
+  inset: auto auto 2px 50%;
+  width: 0.6rem;
+  height: 1px;
+  background-color: currentColor;
+  opacity: 0.55;
+  transform: translateX(-50%);
+  pointer-events: none;
+}
+
+@media (hover: hover) {
+  .issue-widget-synthwave button.issue-calendar-day-synth:hover {
+    border-color: var(--jysw-w-cal-current);
+  }
+}
+
+/* 当前期号：主题色键面，文字反白；底部刻痕保留但转为反白字色。 */
+.issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'] {
+  color: var(--jysw-w-cal-current-ink);
+  background-color: var(--jysw-w-cal-current);
+  border-color: var(--jysw-w-cal-current);
+}
+
+.issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true']::after {
+  background-color: var(--jysw-w-cal-current-ink);
+  opacity: 0.9;
+}
+
+/* 今天：右上角暖色小角块（无期号格也带，因为「今天」与「有期号」是两件事）。
+   角点放在 ::before，与键面/刻痕互不覆盖；当前期号且是今天时两标记同时成立。 */
+.issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']::before {
+  content: '';
+  position: absolute;
+  inset: 1px 1px auto auto;
+  width: 5px;
+  height: 5px;
+  border-radius: 1px;
+  background-color: var(--jysw-w-cal-today);
+  pointer-events: none;
+}
+
+.issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date'] {
+  box-shadow: inset 0 0 0 1px var(--jysw-w-cal-today);
+}
+
+/* 键盘焦点：外框独立于键面与角点，不靠颜色变化示意。 */
+.issue-widget-synthwave .issue-calendar-day-synth:focus-visible {
+  outline: 2px solid var(--jysw-w-clock);
+  outline-offset: 1px;
+}
+
+/* 空月旁注：落在网格之外（React 结构保证），主题色小字，不占日期格。 */
+.issue-widget-synthwave .issue-calendar-empty-synth {
+  margin: 0.1rem 0 0;
+  padding: 0 0.6rem;
+  color: var(--jysw-w-cal-muted);
+  font-family: var(--jysw-w-clock-digits);
+  font-size: 0.64rem;
+  font-weight: 600;
+  letter-spacing: 0.05em;
+  line-height: 1.3;
 }
 /* 夜空 + 扫描线（#36，2026-10-22）：挂在场景层自身，随内容固定；
    首个背景层绘制在最上层（扫描线压在渐变之上），落日与网格是 DOM 子层，画在其上。 */

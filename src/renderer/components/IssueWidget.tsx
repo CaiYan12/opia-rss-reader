@@ -70,6 +70,15 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   if (y2k && widgets.clock.enabled) {
     capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
   }
+  // 蒸汽梦核式（票 06）：短签按已开启的内容收窄，悬停标题跟着说明展开后能看到什么；
+  // 可访问名称仍走 aria-label「展开阅读小组件」，只有 title 随形态变化。
+  if (synthwave) {
+    if (widgets.clock.enabled) {
+      capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
+    } else {
+      capsuleTitle = '展开期号日历'
+    }
+  }
 
   useLayoutEffect(() => {
     const view = scroller.current
@@ -81,10 +90,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       if (!column.isConnected) return
       const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
       // The collapsed panel still has a layout box. Its transition scales only the painted box.
-      // 千禧网页式、波普式与 90 年代报刊式的面板都会随单开收拢，实测宽度必须与 y2k 同口径
-      // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08）；
+      // 千禧网页式、波普式、90 年代报刊式与蒸汽梦核式的面板都会随单开收拢，实测宽度必须同口径
+      // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08；
+      // 蒸汽梦核式双开 224 / 单开日历 194 / 单开时钟随内容，票 06）；
       // 其余变体仍按共享常量判宽，保持原有行为。
-      const panelWidth = y2k || pop || newsprint ? surface.offsetWidth : WIDTH
+      const panelWidth = y2k || pop || newsprint || synthwave ? surface.offsetWidth : WIDTH
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
       // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
       const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
@@ -100,24 +110,24 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     const resize = new ResizeObserver(measure)
     resize.observe(view)
     resize.observe(column)
-    // 报刊式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并观察，
-    // 否则收起态下不会重新判定（票 08）。
-    if (y2k || pop || newsprint) resize.observe(surface, { box: 'border-box' })
+    // 报刊式与蒸汽梦核式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并
+    // 观察，否则收起态下不会重新判定（报刊式票 08；蒸汽梦核式票 06）。
+    if (y2k || pop || newsprint || synthwave) resize.observe(surface, { box: 'border-box' })
     return () => resize.disconnect()
-  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, newsprint, zoom])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, newsprint, synthwave, zoom])
 
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return
     const target = expanded ? collapse : capsule
     const expected = expanded ? 'panel' : 'capsule'
     if (expected === focusTarget.current) {
-      // 展开后回到面板顶部：波普式与报刊式的单开收拢会改变面板高度，收起时的滚动位置在
-      // 再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
-      if (expanded && (y2k || pop || newsprint) && panel.current) panel.current.scrollTop = 0
+      // 展开后回到面板顶部：波普式、报刊式与蒸汽梦核式的单开收拢会改变面板高度，收起时的
+      // 滚动位置在再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
+      if (expanded && (y2k || pop || newsprint || synthwave) && panel.current) panel.current.scrollTop = 0
       target.current?.focus({ preventScroll: true })
       focusTarget.current = null
     }
-  }, [active, expanded, y2k, pop, newsprint])
+  }, [active, expanded, y2k, pop, newsprint, synthwave])
 
   useEffect(() => {
     if (!active || wide || !expanded) return
@@ -162,8 +172,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       data-expanded={expanded}
       data-pointer-fold={folio && pointerFold ? true : undefined}
       data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave ? variantId : undefined}
-      data-clock-only={(y2k || pop || newsprint) && clockOnly ? true : undefined}
-      data-calendar-only={(pop || newsprint) && calendarOnly ? true : undefined}
+      data-clock-only={(y2k || pop || newsprint || synthwave) && clockOnly ? true : undefined}
+      data-calendar-only={(pop || newsprint || synthwave) && calendarOnly ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           focusTarget.current = null
@@ -223,7 +233,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           title={capsuleTitle}
           className={
             'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
-            (folio || y2k || newsprint ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+            (folio || y2k || newsprint || synthwave ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
           }
           onClick={(event) => setExpanded(true, event.detail > 0)}
         >
@@ -238,6 +248,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           ) : newsprint ? (
             // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
             // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。
+            widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />
+          ) : synthwave ? (
+            // 蒸汽梦核式（票 06）：短签沿用同一片玻璃——双开是时分（上面的 compact 读数）
+            // 加小月历符号，单开时钟只留读数，单开日历只留符号，与报刊式同一条语义。
             widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />
           ) : y2k || pop ? (
             // 波普式的票根在只开日历时换成日历符号（DESIGN.md「波普艺术式 · pop」的

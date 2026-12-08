@@ -1,5 +1,5 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
-import { writeFileSync } from 'node:fs'
+import { mkdirSync, writeFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
@@ -4893,5 +4893,411 @@ test.describe('蒸汽梦核式期号日历', () => {
 
     await panel.screenshot({ path: '.scratch/evidence/04/calendar-dark.png' })
     await panel.screenshot({ path: '.scratch/evidence/04/calendar-empty-month-light.png' })
+  })
+})
+
+test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  /** 四种形态的实测占用（口径按验证指南「截图、焦点与几何」）：
+   *  - width/height 一律取布局值 `offsetWidth` / `offsetHeight`：收起态的
+   *    `transform: scale(0.96)` 只缩放绘制盒，`getBoundingClientRect()` 的绘制宽
+   *    会停在起点或被过渡中断，不能当布局宽；
+   *  - anchorRight 是面板布局右缘（相对视口）：根节点没有 transform，
+   *    用 `rootRect.right` 反推面板布局右缘，避免读到缩放后的绘制盒；
+   *  - threshold 是 IssueWidget.measure() 的判定式：面板布局宽 + INSET 12 + GUTTER 16。
+   *    这是票 07 算常驻阈值要用的数。 */
+  const readOccupancy = (reader: Locator): Promise<{
+    form: string
+    content: string
+    variant: string | null
+    expanded: boolean
+    width: number
+    height: number
+    decisionWidth: number
+    rootWidth: number
+    anchorRight: number
+    panelLeft: number
+    panelScrollOverflow: number
+    gridTracks: number
+    threshold: number
+    inset: number
+    gutter: number
+  }> =>
+    reader.evaluate((el) => {
+      const root = el.querySelector('.issue-widget') as HTMLElement
+      const panel = el.querySelector('.issue-widget-panel') as HTMLElement
+      const grid = el.querySelector('.issue-calendar-grid') as HTMLElement | null
+      const caps = el.querySelector('.issue-widget-capsule') as HTMLElement | null
+      const rootStyle = getComputedStyle(root)
+      const rootRect = root.getBoundingClientRect()
+      const inset = Number.parseFloat(rootStyle.right) || 0
+      const gutter = 16
+      const expanded = root.getAttribute('data-expanded') === 'true'
+      const clockOnly = root.getAttribute('data-clock-only') === 'true'
+      const calendarOnly = root.getAttribute('data-calendar-only') === 'true'
+      // 面板的 offsetParent 就是根节点（根为 absolute），故布局右缘可由根布局盒反推。
+      const layoutRight = rootRect.left + panel.offsetLeft + panel.offsetWidth
+      const collapsed = !expanded && caps !== null
+      // 收起态：可见占用是胶囊本身；常驻判定用的仍是面板布局宽（收起只是把绘制盒
+      // scale 掉，布局盒不动），两个数分开报，票 07 各取所需。
+      const visibleWidth = collapsed ? caps!.offsetWidth : panel.offsetWidth
+      const visibleHeight = collapsed ? caps!.offsetHeight : panel.offsetHeight
+      return {
+        form: collapsed ? 'capsule' : clockOnly ? 'clock-only' : calendarOnly ? 'calendar-only' : 'combined',
+        content: clockOnly ? 'clock' : calendarOnly ? 'calendar' : 'both',
+        variant: root.getAttribute('data-issue-widget-variant'),
+        expanded,
+        width: visibleWidth,
+        height: visibleHeight,
+        decisionWidth: panel.offsetWidth,
+        rootWidth: root.offsetWidth,
+        anchorRight: Math.round(layoutRight * 100) / 100,
+        panelLeft: Math.round((rootRect.left + panel.offsetLeft) * 100) / 100,
+        panelScrollOverflow: panel.scrollWidth - panel.clientWidth,
+        gridTracks: grid ? getComputedStyle(grid).gridTemplateColumns.split(' ').filter(Boolean).length : 0,
+        threshold: panel.offsetWidth + inset + gutter,
+        inset,
+        gutter
+      }
+    })
+
+  const evidenceDir = '.scratch/evidence/06'
+
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`蒸汽梦核式 ${themeMode} 侧四种形态占用实测，外壳收拢而右缘不动`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'synthwave',
+          juyaDarkStyleId: 'synthwave',
+          readingWidgets: {
+            ...widgets,
+            clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+            calendar: { ...widgets.calendar, initialMonth: 'issue', weekStartsOn: 'monday' }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const variant = `synthwave-${themeMode}`
+      const root = reader.locator('.issue-widget-synthwave')
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+      const calendar = panel.getByRole('group', { name: /期号日历/ })
+      const grid = calendar.locator('.issue-calendar-grid')
+      const prev = calendar.getByRole('button', { name: '上个月' })
+      const next = calendar.getByRole('button', { name: '下个月' })
+      const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+      const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+      const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+
+      mkdirSync(evidenceDir, { recursive: true })
+      const report: Array<Record<string, unknown>> = []
+
+      // ---- 双开基准：224px 根宽，亮暗同属一片玻璃
+      await expect(root).toHaveAttribute('data-issue-widget-variant', variant)
+      await expect(root).not.toHaveAttribute('data-clock-only')
+      await expect(root).not.toHaveAttribute('data-calendar-only')
+      const combined = await readOccupancy(reader)
+      expect(combined.form).toBe('combined')
+      expect(combined.width).toBe(224)
+      expect(combined.decisionWidth).toBe(224)
+      expect(combined.gridTracks).toBe(7)
+      report.push(combined)
+      await panel.screenshot({ path: `${evidenceDir}/${themeMode}-combined.png` })
+
+      // ---- 单开时钟：外壳随读数收拢，右缘不动，主读数仍舒展排得开
+      await openSettings(page)
+      await calendarSwitch.uncheck()
+      await settingsTab.click()
+      await expect(root).toHaveAttribute('data-clock-only', 'true')
+      await expect(root).not.toHaveAttribute('data-calendar-only')
+      await expect(calendar).toHaveCount(0)
+      const clockOnly = await readOccupancy(reader)
+      expect(clockOnly.form).toBe('clock-only')
+      expect(clockOnly.width, '单开时钟应明显窄于双开').toBeLessThan(224)
+      expect(clockOnly.width, '单开时钟仍容得下 2.25rem 主读数与钟面内衬').toBeGreaterThan(150)
+      expect(clockOnly.anchorRight, '收拢后右缘不动').toBeCloseTo(combined.anchorRight, 0)
+      expect(clockOnly.panelScrollOverflow, '单开时钟不得横向溢出').toBeLessThanOrEqual(0)
+      // 主读数的实际排版宽仍是单行，没有被换行挤成两段
+      const readoutLines = await panel.locator('.issue-clock-hours').evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { height: el.getBoundingClientRect().height, fontSize: Number.parseFloat(style.fontSize) }
+      })
+      expect(readoutLines.height, '主读数应仍是单行（行高不超过 1.6 倍字号）').toBeLessThan(
+        readoutLines.fontSize * 1.6
+      )
+      report.push(clockOnly)
+      await panel.screenshot({ path: `${evidenceDir}/${themeMode}-clock-only.png` })
+
+      // 单开时钟收起：短签只剩时分（没有月历符号），占用单独记一笔
+      await collapse.press('Enter')
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(capsule.getByRole('time')).toHaveText(/13:04/)
+      await expect(capsule.locator('svg')).toHaveCount(0)
+      const capsuleClockOnly = await readOccupancy(reader)
+      expect(capsuleClockOnly.form).toBe('capsule')
+      expect(capsuleClockOnly.width, '单开时钟的短签窄于双开短签').toBeLessThan(62)
+      report.push(capsuleClockOnly)
+      await capsule.screenshot({ path: `${evidenceDir}/${themeMode}-capsule-clock-only.png` })
+      await capsule.press('Enter')
+      await expect(collapse).toBeFocused()
+
+      // ---- 单开日历：容得下完整七列与翻月键，网格有下限
+      await openSettings(page)
+      await clockSwitch.uncheck()
+      await calendarSwitch.check()
+      await settingsTab.click()
+      await expect(root).toHaveAttribute('data-calendar-only', 'true')
+      const calendarOnly = await readOccupancy(reader)
+      expect(calendarOnly.form).toBe('calendar-only')
+      expect(calendarOnly.width, '单开日历不得宽于双开').toBeLessThanOrEqual(224)
+      expect(calendarOnly.gridTracks).toBe(7)
+      const gridBox = (await grid.boundingBox())!
+      expect(gridBox.width, '七列网格下限 168px').toBeGreaterThanOrEqual(168)
+      const columnWidth = gridBox.width / 7
+      expect(columnWidth, '每列可点面积不小于 24px').toBeGreaterThanOrEqual(24)
+      const prevBox = (await prev.boundingBox())!
+      const nextBox = (await next.boundingBox())!
+      expect(prevBox.x, '翻月键左缘与网格左缘同轴').toBeCloseTo(gridBox.x, 0)
+      expect(nextBox.x + nextBox.width, '翻月键右缘与网格右缘同轴').toBeCloseTo(
+        gridBox.x + gridBox.width,
+        0
+      )
+      expect(calendarOnly.panelScrollOverflow, '单开日历不得横向溢出').toBeLessThanOrEqual(0)
+      expect(calendarOnly.anchorRight).toBeCloseTo(combined.anchorRight, 0)
+      report.push(calendarOnly)
+      await panel.screenshot({ path: `${evidenceDir}/${themeMode}-calendar-only.png` })
+
+      // 单开日历收起：短签只剩月历符号，不读时分
+      await collapse.press('Enter')
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(capsule.getByRole('time')).toHaveCount(0)
+      await expect(capsule.locator('svg')).toHaveCount(1)
+      const capsuleCalendarOnly = await readOccupancy(reader)
+      expect(capsuleCalendarOnly.form).toBe('capsule')
+      expect(capsuleCalendarOnly.width).toBeLessThan(62)
+      report.push(capsuleCalendarOnly)
+      await capsule.screenshot({ path: `${evidenceDir}/${themeMode}-capsule-calendar-only.png` })
+      await capsule.press('Enter')
+      await expect(collapse).toBeFocused()
+
+      // ---- 收起胶囊：保留玻璃入口，双开＝时分 + 小月历符号
+      await openSettings(page)
+      await clockSwitch.check()
+      await settingsTab.click()
+      await expect(root).toHaveAttribute('data-issue-widget-variant', variant)
+      await collapse.press('Enter')
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(capsule).toBeFocused()
+      await expect(capsule).toHaveAttribute('aria-expanded', 'false')
+      await expect(capsule).toHaveAccessibleName('展开阅读小组件')
+      await expect(capsule.getByRole('time')).toHaveText(/13:04/)
+      await expect(capsule.locator('svg')).toHaveCount(1)
+      await expect(capsule.locator('svg')).toHaveAttribute('aria-hidden', 'true')
+      // 玻璃入口：透明底 + 同族渐变 + 内描边，不是实心胶囊
+      expect(await capsule.evaluate((el) => getComputedStyle(el).backgroundColor)).toBe(
+        'rgba(0, 0, 0, 0)'
+      )
+      expect(await capsule.evaluate((el) => getComputedStyle(el).backgroundImage)).toContain(
+        'linear-gradient'
+      )
+      const capsuleShadow = await capsule.evaluate((el) => getComputedStyle(el).boxShadow)
+      expect(capsuleShadow).toContain('inset')
+      // 收起态面板退出 Tab 路径
+      await page.keyboard.press('Tab')
+      await expect(capsule).not.toBeFocused()
+      expect(
+        await page.evaluate(() => document.activeElement?.closest('.issue-widget-panel') === null)
+      ).toBe(true)
+      const capsuleOccupancy = await readOccupancy(reader)
+      expect(capsuleOccupancy.form).toBe('capsule')
+      expect(capsuleOccupancy.width, '收起态可见占用是胶囊本身，不是整块面板').toBeLessThan(224)
+      expect(capsuleOccupancy.height).toBeLessThan(combined.height)
+      expect(capsuleOccupancy.anchorRight, '胶囊右缘仍钉在同一处').toBeCloseTo(combined.anchorRight, 0)
+      expect(
+        capsuleOccupancy.decisionWidth,
+        '常驻判定读的仍是面板布局宽（收起只缩绘制盒）'
+      ).toBe(224)
+      report.push(capsuleOccupancy)
+      await capsule.screenshot({ path: `${evidenceDir}/${themeMode}-capsule.png` })
+
+      writeFileSync(
+        `${evidenceDir}/${themeMode}-occupancy.json`,
+        JSON.stringify(report, null, 2),
+        'utf-8'
+      )
+    })
+  }
+
+  test('收起入口按已开启内容收窄，可访问名称清楚，重新展开保留已翻月份', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const september = juyaArticle({
+      guid: 'https://daily.juya.uk/issues/2026-09-02/',
+      link: 'https://daily.juya.uk/issues/2026-09-02/',
+      title: '2026-09-02',
+      pubDate: '2026-09-02T08:00:00Z'
+    })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), september],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+          calendar: { ...widgets.calendar, initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-synthwave')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+    const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+    const panelId = await panel.getAttribute('id')
+
+    // 双开收起：时分 + 小月历符号，aria 关系不变
+    await collapse.press('Enter')
+    await expect(capsule).toBeFocused()
+    expect(await capsule.getAttribute('aria-controls')).toBe(panelId)
+    await expect(capsule).toHaveAccessibleName('展开阅读小组件')
+    await expect(capsule).toHaveAttribute('title', '展开本地时钟和期号日历')
+    await expect(capsule.getByRole('time')).toHaveText(/13:04/)
+    await expect(capsule.locator('svg')).toHaveCount(1)
+
+    // 单开时钟收起：只留时分，没有月历符号，标题说明只看时钟
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await openSettings(page)
+    await calendarSwitch.uncheck()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-clock-only', 'true')
+    await collapse.press('Enter')
+    await expect(capsule).toBeVisible()
+    await expect(capsule.getByRole('time')).toHaveText(/13:04/)
+    await expect(capsule.locator('svg')).toHaveCount(0)
+    await expect(capsule).toHaveAttribute('title', '展开本地时钟')
+
+    // 单开日历收起：只留符号，不读出时分，标题说明只看日历
+    await capsule.press('Enter')
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    await calendarSwitch.check()
+    await settingsTab.click()
+    await expect(root).toHaveAttribute('data-calendar-only', 'true')
+    await collapse.press('Enter')
+    await expect(capsule).toBeVisible()
+    await expect(capsule.getByRole('time')).toHaveCount(0)
+    await expect(capsule.locator('svg')).toHaveCount(1)
+    expect(await capsule.getAttribute('aria-describedby')).toBeNull()
+    await expect(capsule).toHaveAttribute('title', '展开期号日历')
+    await expect(capsule).toHaveAccessibleName('展开阅读小组件')
+
+    // 重新展开保留已翻月份：翻到 9 月 → 收起 → 再展开仍是 9 月，焦点回到收起键
+    await capsule.press('Enter')
+    await openSettings(page)
+    await clockSwitch.check()
+    await settingsTab.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await collapse.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+    await capsule.press('Enter')
+    await expect(collapse).toBeFocused()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+  })
+
+  test('总开关与分项开关作用于对应内容，重新启用保留已有偏好', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...DEFAULT_SETTINGS.readingWidgets,
+          clock: { ...DEFAULT_SETTINGS.readingWidgets.clock, hourCycle: '12h', showSeconds: true, showZone: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const master = page.getByRole('switch', { name: '启用阅读小组件' })
+    const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
+    const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+    const clock = panel.getByRole('group', { name: '本地时钟' })
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+
+    // 总开关关闭：浮窗整体退出，收起入口一并消失
+    await openSettings(page)
+    await master.uncheck()
+    await settingsTab.click()
+    await expect(panel).toHaveCount(0)
+    await expect(capsule).toHaveCount(0)
+
+    // 重新启用：时钟偏好（12 小时制 + 秒数）仍在
+    await openSettings(page)
+    await master.check()
+    await settingsTab.click()
+    await expect(panel).toBeVisible()
+    await expect(clock).toBeVisible()
+    await expect(calendar).toBeVisible()
+    await expect(panel.getByText('PM', { exact: true })).toBeVisible()
+
+    // 分项开关：关掉时钟只剩日历，时钟的分项偏好仍在设置里
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    await settingsTab.click()
+    await expect(clock).toHaveCount(0)
+    await expect(calendar).toBeVisible()
+    await expect(reader.locator('.issue-widget-synthwave')).toHaveAttribute('data-calendar-only', 'true')
+    // 重新启用时钟：12 小时制与秒数一起回来（分项偏好没被关掉开关重置）
+    await openSettings(page)
+    await clockSwitch.check()
+    await settingsTab.click()
+    await expect(clock).toBeVisible()
+    await expect(panel.getByText('PM', { exact: true })).toBeVisible()
+    await expect(panel.locator('.issue-clock-seconds')).toBeVisible()
+    await openSettings(page)
+    await expect(page.getByRole('switch', { name: '显示秒数' })).toBeChecked()
+
+    // 两个分项都关：浮窗整体退出（与共享契约一致），重新启用后形态回双开
+    await openSettings(page)
+    await clockSwitch.uncheck()
+    await calendarSwitch.uncheck()
+    await settingsTab.click()
+    await expect(panel).toHaveCount(0)
+    await expect(reader.locator('.issue-widget-synthwave')).toHaveCount(0)
+    await openSettings(page)
+    await clockSwitch.check()
+    await calendarSwitch.check()
+    await settingsTab.click()
+    await expect(reader.locator('.issue-widget-synthwave')).toHaveAttribute(
+      'data-issue-widget-variant',
+      'synthwave-light'
+    )
+    await expect(calendar).toBeVisible()
   })
 })

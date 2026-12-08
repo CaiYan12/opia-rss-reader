@@ -4411,6 +4411,16 @@
   --jysw-w-cal-today-on-key: #ffd7a3;
   --jysw-w-cal-current: #8b2857;
   --jysw-w-cal-current-ink: #fff4fb;
+  /* 浅凹键（票 05）：亮侧键槽承接日光 —— 键面比面板亮一档，上缘一道纯白内高光、
+     下缘一道品红内暗缝，读作「嵌进玻璃的一小块受光面」。
+     悬停把键面推到接近纯白（指针所及才接光，外壳不动）；
+     按下换成深品红键面 + 反白符号，靠内阴影加深读出下沉，不用位移（外壳与日期列保持稳定）。 */
+  --jysw-w-key-face: rgba(255, 250, 241, 0.9);
+  --jysw-w-key-edge: rgba(255, 255, 255, 0.96);
+  --jysw-w-key-shade: rgba(139, 40, 87, 0.36);
+  --jysw-w-key-hover: rgba(255, 255, 255, 0.99);
+  --jysw-w-key-press: rgba(122, 36, 78, 0.78);
+  --jysw-w-key-press-ink: #fff4fb;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] {
@@ -4438,6 +4448,16 @@
   --jysw-w-cal-today-on-key: #3d0a1e;
   --jysw-w-cal-current: #ff4fb0;
   --jysw-w-cal-current-ink: #1a0620;
+  /* 浅凹键（票 05）：暗侧键槽留在暗处，只沿上缘留一道细反光 ——
+     键面比面板再深一档（读作凹进去），高光是低透品白（不是纯白，否则在暗玻璃上读成凸起的塑料键），
+     下缘暗缝换成近黑的紫，把键槽「挖」出来的厚度交代清楚。
+     悬停只提亮上缘反光与字色，键面仅微亮；按下换成亮品红键面 + 深字，与当前期号键面区分（后者是实色块）。 */
+  --jysw-w-key-face: rgba(29, 12, 46, 0.82);
+  --jysw-w-key-edge: rgba(255, 183, 232, 0.5);
+  --jysw-w-key-shade: rgba(10, 3, 20, 0.72);
+  --jysw-w-key-hover: rgba(46, 19, 70, 0.9);
+  --jysw-w-key-press: rgba(255, 79, 176, 0.86);
+  --jysw-w-key-press-ink: #1a0620;
 }
 
 .issue-widget-synthwave .issue-widget-panel {
@@ -4595,16 +4615,23 @@
   border-bottom: 1px solid var(--jysw-w-cal-rule);
 }
 
-/* 方形浅凹键槽：与钟面同族的井底色与细描边，两端各守一边。 */
+/* 方形浅凹键槽（票 04 起形，票 05 补材质与反馈）：与钟面同族的键面，两端各守一边。
+   浅凹的出处是三件事，缺一件就退回「贴上去的方片」：
+   ① 键面走 --jysw-w-key-face（亮侧比面板亮一档 / 暗侧比面板深一档）；
+   ② 内阴影上缘一道 1px 高光（亮侧纯白，暗侧低透品白）——亮侧读作「接到日光」，
+      暗侧读作「沟槽里留着的一道细反光」；
+   ③ 内阴影下缘一道 1px 暗缝，把键槽的厚度交代出来。
+   尺寸写死在这里；禁用/悬停/按下/焦点一律不碰尺寸与显示（键位占位不变，月份标题不跳）。 */
 .issue-widget-synthwave .issue-calendar-nav {
   width: 1.5rem;
   height: 1.5rem;
   color: var(--jysw-w-clock-muted);
   border: 1px solid var(--jysw-w-cal-rule);
   border-radius: 5px;
-  background-color: var(--jysw-w-cal-well);
-  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  transition: color 120ms ease, border-color 120ms ease;
+  background-color: var(--jysw-w-key-face);
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-key-edge),
+    inset 0 -1px 0 var(--jysw-w-key-shade);
 }
 
 .issue-widget-synthwave .issue-calendar-nav:first-child {
@@ -4621,11 +4648,36 @@
   opacity: 0.34;
 }
 
-@media (hover: hover) {
-  .issue-widget-synthwave .issue-calendar-nav:not(:disabled):hover {
-    color: var(--jysw-w-clock);
-    border-color: var(--jysw-w-cal-current);
-  }
+/* 悬停终态（票 05）：写在两个动效媒体块之外 —— 减少动效时同样是可辨的静态终态，
+   不靠过渡也能看出「指针落在这一枚键上」。只有指针所及的键换键面，外壳与日期列不动。
+   选择器带 `:not(:disabled)`：禁用键 hover 时必须保持退暗的键面（票 04 复审可延后项 1
+   的键面闪失就出在这里，票 04 的 Tailwind 工具类 disabled:hover:bg-transparent 已在组件侧摘掉）。 */
+.issue-widget-synthwave .issue-calendar-nav:not(:disabled):hover {
+  color: var(--jysw-w-clock);
+  border-color: var(--jysw-w-key-shade);
+  background-color: var(--jysw-w-key-hover);
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-key-edge),
+    inset 0 -2px 2px -1px var(--jysw-w-key-shade);
+}
+
+/* 按下（票 05）：键面换成按压色 + 内阴影加深，读作「就地沉下去」。
+   不写任何 transform / 尺寸属性 —— 下沉感只由键面与内阴影给出，键位与外壳纹丝不动，
+   因此按下不会带动月份标题或日期列。 */
+.issue-widget-synthwave .issue-calendar-nav:not(:disabled):active {
+  color: var(--jysw-w-key-press-ink);
+  border-color: var(--jysw-w-key-press);
+  background-color: var(--jysw-w-key-press);
+  box-shadow:
+    inset 0 2px 3px -1px var(--jysw-w-key-shade),
+    inset 0 -1px 0 var(--jysw-w-key-edge);
+}
+
+/* 键盘焦点（票 05）：外框独立于键面与日期状态标记，只用上线，不靠背景变化示意 ——
+   焦点与悬停/按下是三种不同的事实，视觉上不互相顶替。 */
+.issue-widget-synthwave .issue-calendar-nav:focus-visible {
+  outline: 2px solid var(--jysw-w-clock);
+  outline-offset: 1px;
 }
 
 /* 月份读数：数字为主、年份为辅，月份在前（与钟面主读数同一层级逻辑）。 */
@@ -4735,10 +4787,18 @@
   pointer-events: none;
 }
 
-@media (hover: hover) {
-  .issue-widget-synthwave button.issue-calendar-day-synth:hover {
-    border-color: var(--jysw-w-cal-current);
-  }
+/* 可操作日期的悬停与按下（票 05）：与翻月键同一套键面 token，同样写在动效媒体块之外。
+   排除 [aria-pressed='true']：当前期号是实色块，不参与悬停/按下改键面（否则会把「我在读这一期」
+   与「指针在这一格上」两件事混成一种颜色）；它只保留外框与内描边的身份标记。 */
+.issue-widget-synthwave button.issue-calendar-day-synth:hover:not([aria-pressed='true']) {
+  border-color: var(--jysw-w-key-shade);
+  background-color: var(--jysw-w-key-hover);
+}
+
+.issue-widget-synthwave button.issue-calendar-day-synth:not([aria-pressed='true']):active {
+  color: var(--jysw-w-key-press-ink);
+  border-color: var(--jysw-w-key-press);
+  background-color: var(--jysw-w-key-press);
 }
 
 /* 当前期号：主题色键面，文字反白；底部刻痕保留但转为反白字色。 */
@@ -4792,6 +4852,84 @@
   font-weight: 600;
   letter-spacing: 0.05em;
   line-height: 1.3;
+}
+
+/* ---- 收起键与局部动效（票 05）----
+   收起键在面板上缘（组件结构已有：`.issue-widget-controls` 是面板第一行、按钮在右端），
+   这里只给它一枚与翻月键同族但**形状不同**的横向键：宽 > 高、圆角更大 ——
+   翻月键是日历标题行两端的方形浅凹键，收起键是外壳上缘的横向胶囊；
+   两者位置（日历标题行 vs 面板头）与形状（方形 vs 横向）同时区分用途，不靠图标辨认。
+   键位尺寸直接写在规则里（不像翻月键那样依赖共享的 size-7）：蒸汽梦核式不挂那一族工具类。 */
+.issue-widget-synthwave .issue-widget-collapse-synth {
+  /* 高度与共享 size-7 同值（1.75rem）：换上横向键后，面板头那一行的高度不变，
+     既有的开合几何与焦点环位置不受影响，命中面积也不缩小；宽度拉到 2:1 读出横向键形。 */
+  width: 3.5rem;
+  height: 1.75rem;
+  padding: 0;
+  color: var(--jysw-w-clock-muted);
+  border: 1px solid var(--jysw-w-cal-rule);
+  border-radius: 999px;
+  background-color: var(--jysw-w-key-face);
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-key-edge),
+    inset 0 -1px 0 var(--jysw-w-key-shade);
+}
+
+/* 横向符号：图标压成一道短横线（只取水平方向，竖直方向不留高度），
+   与翻月键的尖角箭头一眼区分。形状由 CSS 给出，不改图标组件。 */
+.issue-widget-synthwave .issue-widget-collapse-synth svg {
+  width: 0.9rem;
+  height: 0.9rem;
+  stroke-width: 2.6;
+}
+
+.issue-widget-synthwave .issue-widget-collapse-synth:hover {
+  color: var(--jysw-w-clock);
+  border-color: var(--jysw-w-key-shade);
+  background-color: var(--jysw-w-key-hover);
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-key-edge),
+    inset 0 -2px 2px -1px var(--jysw-w-key-shade);
+}
+
+.issue-widget-synthwave .issue-widget-collapse-synth:active {
+  color: var(--jysw-w-key-press-ink);
+  border-color: var(--jysw-w-key-press);
+  background-color: var(--jysw-w-key-press);
+  box-shadow:
+    inset 0 2px 3px -1px var(--jysw-w-key-shade),
+    inset 0 -1px 0 var(--jysw-w-key-edge);
+}
+
+.issue-widget-synthwave .issue-widget-controls button:focus-visible {
+  outline: 2px solid var(--jysw-w-clock);
+  outline-offset: 2px;
+}
+
+/* 过渡只在无偏好块内声明（与 folio / newsprint / pop 同口径）：
+   减少动效时下面 reduce 块显式复位，不依赖 src/renderer/styles/index.css 的全局
+   `* { transition: none !important }` —— 票 04 复审可延后项 5 点的就是这个隐性依赖。
+   过渡只涉及颜色与内阴影（都属绘制，不触发布局），因此按键反馈不会带动外壳与日期列。 */
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-synthwave .issue-calendar-nav,
+  .issue-widget-synthwave .issue-widget-collapse-synth,
+  .issue-widget-synthwave button.issue-calendar-day-synth {
+    transition:
+      background-color 120ms ease,
+      border-color 120ms ease,
+      color 120ms ease,
+      box-shadow 120ms ease;
+  }
+}
+
+/* 减少动效：过渡显式归零。悬停/按下/焦点的终态都写在块外，因此静态外观仍然完整可辨，
+   操作路径（点击、Tab、Enter）与焦点环一件不减 —— 只是不再有渐变过程。 */
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-synthwave .issue-calendar-nav,
+  .issue-widget-synthwave .issue-widget-collapse-synth,
+  .issue-widget-synthwave button.issue-calendar-day-synth {
+    transition: none;
+  }
 }
 /* 夜空 + 扫描线（#36，2026-10-22）：挂在场景层自身，随内容固定；
    首个背景层绘制在最上层（扫描线压在渐变之上），落日与网格是 DOM 子层，画在其上。 */

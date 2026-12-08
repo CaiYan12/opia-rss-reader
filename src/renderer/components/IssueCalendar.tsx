@@ -58,8 +58,12 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   // 蒸汽梦核式复用定制排版分支（月份数字/年份印记、无 Tailwind 主题类），
   // 但保留独立钩子类，既有七套风格取值不变。
   const synthwaveCal = synthwave || custom
+  // 票 05：蒸汽梦核式的键态由 juya.css 全权定义。共享的 hover:bg-chip / disabled:hover:bg-transparent
+  // 是 Tailwind 工具类，在产物里排在 juya.css 之后：启用键悬停被刷成中性灰，禁用键悬停时键面
+  // 直接变 transparent（票 04 复审可延后项 1）。这里让 synthwave 也走「不挂工具类」的分支，
+  // 与四套定制风格同口径，键态只留一个来源。
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
-    (custom ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
+    (custom || synthwave ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
     (synthwave ? ' issue-calendar-nav-synth' : '')
 
   return (

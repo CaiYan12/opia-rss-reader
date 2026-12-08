@@ -195,9 +195,15 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
         <div className="issue-widget-controls mb-1 flex items-center justify-between gap-2">
           {!folio && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
+          {/* 票 05：蒸汽梦核式收起键是外壳上缘的横向键，键位与键态都由 juya.css 定义；
+              共享的 rounded-full hover:bg-chip 是 Tailwind 工具类，产物里排在 juya.css 之后，
+              会把键面刷成中性灰，故该变体不挂它（与翻月键同一口径）。 */}
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
             aria-controls={panelId} aria-expanded={true}
-            className="grid size-7 place-items-center rounded-full hover:bg-chip" onClick={(event) => setExpanded(false, event.detail > 0)}>
+            className={
+              'grid place-items-center' + (synthwave ? ' issue-widget-collapse-synth' : ' size-7 rounded-full hover:bg-chip')
+            }
+            onClick={(event) => setExpanded(false, event.detail > 0)}>
             {folio ? <FoldVertical size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
           </button>
         </div>

@@ -8455,3 +8455,109 @@ describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
     }
   })
 })
+
+describe('synthwave 阅读小组件单开与收起守卫（票 06）', () => {
+  /** 蒸汽梦核式段（段头 → 下一段「暗夜精修式」段头）：单开与收起规则必须落在此区间。 */
+  const synthSection = (): string => css.slice(css.indexOf('蒸汽梦核式'), css.indexOf('暗夜精修式'))
+  /** 剥注释后的段内代码：注释里叙述旧实现不算实现。 */
+  const code = (): string => synthSection().replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = (): Array<{ head: string; body: string }> =>
+    [...code().matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({
+      head: match[1]!.trim(),
+      body: match[2]!
+    }))
+
+  it('① 两种单开都随内容收拢：宽度收到内容、右缘不动，且不放开高度与滚动', () => {
+    const panelRules = rules().filter((rule) => rule.head.includes('.issue-widget-panel'))
+    for (const attr of ['[data-clock-only]', '[data-calendar-only]']) {
+      const collapse = panelRules.find(
+        (rule) => rule.head.includes(attr) && decl(rule.body, 'width') === 'fit-content'
+      )
+      expect(collapse, `${attr} 单开应有收拢规则`).toBeTruthy()
+      expect(collapse!.head, `${attr} 收拢规则必须限定在蒸汽梦核式作用域内`).toContain(
+        '.issue-widget-synthwave'
+      )
+      expect(decl(collapse!.body, 'max-width'), `${attr} 收拢不得越过根宽`).toBe('100%')
+      expect(decl(collapse!.body, 'margin-inline-start'), `${attr} 右缘应不动`).toBe('auto')
+      expect(decl(collapse!.body, 'max-height'), `${attr} 不得放开面板高度`).not.toBe('none')
+      expect(decl(collapse!.body, 'overflow'), `${attr} 不得放开滚动`).not.toBe('visible')
+      expect(decl(collapse!.body, 'overflow-y'), `${attr} 不得放开滚动`).not.toBe('visible')
+    }
+    // 单开时钟按内容舒展，但仍给一道低于双开宽度的下限：纯 fit-content 会收到约 108px，
+    // 主读数顶满内衬；下限只保证读数两侧有呼吸位，不得回到双开的 224。
+    const clockOnlyPanel = rules().find(
+      (rule) =>
+        rule.head.includes('[data-clock-only]') &&
+        rule.head.includes('.issue-widget-panel') &&
+        decl(rule.body, 'min-inline-size') !== ''
+    )
+    expect(clockOnlyPanel, '单开时钟应有宽度下限').toBeTruthy()
+    const clockFloor = Number.parseFloat(decl(clockOnlyPanel!.body, 'min-inline-size'))
+    expect(clockFloor, '单开时钟下限应低于双开根宽').toBeLessThan(224)
+    expect(clockFloor, '单开时钟下限应明显窄于双开（至少窄 32px）').toBeLessThanOrEqual(192)
+  })
+
+  it('② 单开日历保住七列可点面积：网格下限 ≥ 7 × 24px，面板下限容得下网格与内衬', () => {
+    const section = rules()
+    const gridFloor = section.find(
+      (rule) =>
+        rule.head.includes('[data-calendar-only]') && rule.head.includes('.issue-calendar-grid')
+    )
+    expect(gridFloor, '单开日历应有网格下限').toBeTruthy()
+    expect(
+      Number.parseFloat(decl(gridFloor!.body, 'min-inline-size')),
+      '七列日期格下限不得低于 7 × 24px'
+    ).toBeGreaterThanOrEqual(168)
+
+    const panelFloor = section.find(
+      (rule) =>
+        rule.head.includes('[data-calendar-only]') &&
+        rule.head.includes('.issue-widget-panel') &&
+        decl(rule.body, 'min-inline-size') !== ''
+    )
+    expect(panelFloor, '单开日历面板应有下限').toBeTruthy()
+    const floor = decl(panelFloor!.body, 'min-inline-size')
+    expect(floor, '面板下限应写成网格下限加内衬的 calc').toContain('calc(')
+    expect(floor, '面板下限必须引用七列下限 168px').toContain('168px')
+  })
+
+  it('③ 收起入口沿用嵌入玻璃的材质：透明底 + 同族渐变 + 内描边，无外投影', () => {
+    const capsule = ruleBySelector(code(), '.issue-widget-synthwave .issue-widget-capsule')
+    expect(capsule, '收起入口应有独立规则').not.toBe('')
+    expect(decl(capsule, 'background-color'), '玻璃底必须透明，不能退回实色卡面').toBe('transparent')
+    expect(decl(capsule, 'background-image'), '玻璃染色沿用面板同族渐变').toContain('linear-gradient')
+    expect(decl(capsule, 'border-color'), '接缝与面板同一枚 token').toContain('--jysw-w-seam')
+    const shadow = decl(capsule, 'box-shadow')
+    expect(shadow, '玻璃边缘用内描边').toContain('inset')
+    expect(shadow, '收纳入口不得带外投影').not.toMatch(/(?:^|,)\s*0\s+\d+px/)
+
+    // 暗侧的折射高光与内描边另有覆盖，不能只有亮侧一套
+    const dark = ruleBySelector(
+      code(),
+      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-capsule"
+    )
+    expect(dark, '暗侧收起入口应有材质覆盖').not.toBe('')
+    expect(decl(dark, 'background-image')).toContain('linear-gradient')
+
+    // 收起读数沿用仪表数字字体（只经 token，不写死字族）
+    const capsuleTime = ruleBySelector(code(), '.issue-widget-synthwave .issue-widget-capsule time')
+    expect(capsuleTime, '收起读数应有字体规则').not.toBe('')
+    expect(decl(capsuleTime, 'font-family'), '收起读数沿用仪表数字 token').toContain(
+      '--jysw-w-clock-digits'
+    )
+  })
+
+  it('④ 新增规则全部限定在蒸汽梦核式作用域，不泄漏到其它风格与通用阅读', () => {
+    const heads = [...code().matchAll(/([^{}]+)\{/g)]
+      .map((match) => match[1]!.trim())
+      .filter((head) => head.includes('.issue-widget-capsule') && !head.startsWith('@'))
+    expect(heads.length, '收起入口规则必须落在蒸汽梦核式段内').toBeGreaterThan(0)
+    for (const head of heads) {
+      for (const selector of head.split(',').map((part) => part.trim()).filter(Boolean)) {
+        expect(selector, `收起入口规则必须限定 synthwave 作用域：${selector}`).toContain(
+          '.issue-widget-synthwave'
+        )
+      }
+    }
+  })
+})

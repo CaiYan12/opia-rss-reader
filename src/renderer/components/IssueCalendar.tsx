@@ -97,7 +97,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           const isToday = key === today
           const current = key === currentDate
           const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
-          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k ? '' : ' h-6 rounded') +
+          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k || synthwave ? '' : ' h-6 rounded') +
             (synthwave ? ' issue-calendar-day-synth' : '')
           if (!target) return (
             <span key={key} style={style} title={`${label} · 无期号`}

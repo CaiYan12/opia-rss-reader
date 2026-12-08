@@ -4441,13 +4441,15 @@ test.describe('蒸汽梦核式期号日历', () => {
     })
 
   /** 七列轨道 + 每个日期格的实测宽度（五周/六周对比用同一份读数） */
-  const readGrid = (grid: Locator): Promise<{ tracks: string[]; cellWidths: number[] }> =>
-    grid.evaluate((el) => ({
-      tracks: getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean),
-      cellWidths: [...el.querySelectorAll('.issue-calendar-day')].map(
-        (cell) => cell.getBoundingClientRect().width
-      )
-    }))
+  const readGrid = (grid: Locator): Promise<{ tracks: string[]; cellWidths: number[]; cellHeights: number[] }> =>
+    grid.evaluate((el) => {
+      const cells = [...el.querySelectorAll('.issue-calendar-day')] as HTMLElement[]
+      return {
+        tracks: getComputedStyle(el).gridTemplateColumns.split(' ').filter(Boolean),
+        cellWidths: cells.map((cell) => cell.getBoundingClientRect().width),
+        cellHeights: cells.map((cell) => cell.getBoundingClientRect().height)
+      }
+    })
 
   test('七列等宽不随周数重排，当前期号/今天/无期号三类标记各自可辨', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
@@ -4498,6 +4500,10 @@ test.describe('蒸汽梦核式期号日历', () => {
     // 所以按极差断言，不按字符串相等 —— 真正的重排会差一个数量级以上。
     const spread = (widths: number[]): number => Math.max(...widths) - Math.min(...widths)
     expect(spread(august.cellWidths), '七列日期格等宽（极差 < 0.1px）').toBeLessThan(0.1)
+    // 方形键面：高度跟随列宽（不是 base 层固定的 24px 行高）。
+    for (const [index, height] of august.cellHeights.entries()) {
+      expect(height, `第 ${index + 1} 格的宽高比应为 1:1`).toBeCloseTo(august.cellWidths[index]!, 1)
+    }
 
     // 翻月键与网格左右两端同轴，月份居中
     const gridBox = (await grid.boundingBox())!

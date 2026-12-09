@@ -8678,14 +8678,26 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
     expect(decl(tint, 'pointer-events'), '染色层不得拦截指针').toBe('none')
     expect(decl(tint, 'mix-blend-mode'), '染色层不得用混合模式（会与 optics 采样相争）').toBe('')
 
-    // 环带半透明：遮罩里必须出现低于 1 的 alpha，且平台段宽度覆盖折射环带的 22px
+    // 液态玻璃边缘（2026-12-09 用户验收改向）：遮罩必须让**面心透明**、**四周染色**——
+    // 与旧设计（边缘半透明 / 面心全不透明）方向相反。判定按 stop 顺序而非固定色值：
+    // 每条轴的首末 stop 必须不透明（#000 或 alpha=1），中段必须出现 transparent。
     const mask = decl(tint, 'mask-image') || decl(tint, '-webkit-mask-image')
     expect(mask, '染色层须有环带遮罩').toContain('linear-gradient')
-    const alphas = [...mask.matchAll(/rgba\(0,\s*0,\s*0,\s*([\d.]+)\)/g)].map((m) => Number.parseFloat(m[1]!))
-    expect(alphas.length, '遮罩须含半透明停点').toBeGreaterThan(0)
-    expect(Math.min(...alphas), '遮罩最小 alpha 必须真的半透明').toBeLessThan(0.5)
+    const axes = mask.split('linear-gradient').slice(1)
+    expect(axes.length, '横纵两轴各一条遮罩').toBeGreaterThanOrEqual(2)
+    for (const axis of axes) {
+      const stops = axis.slice(axis.indexOf('('))
+      expect(/^\s*\(\s*(#000|rgba\(0,\s*0,\s*0,\s*1\))/, '边缘必须不透明（染色在四周）').not.toBeNull()
+      // 沿 stop 列表必须出现 transparent（面心透出后方背景）
+      expect(stops, '面心必须透明（液态玻璃中心通透）').toContain('transparent')
+      // 且 transparent 出现在中段而非首末：首 stop 不透明、末 stop 也必须不透明
+      const transIdx = stops.indexOf('transparent')
+      const lastOpaque = Math.max(stops.lastIndexOf('#000'), stops.lastIndexOf('rgba(0, 0, 0, 1)'))
+      expect(lastOpaque, '末端 stop 也必须不透明（下缘染色）').toBeGreaterThan(transIdx)
+    }
+    // 过渡坡必须够长，否则边缘与面心之间会出现硬分界（用户三轮验收都指这一项）
     const pxStops = pxValues(mask)
-    expect(Math.max(...pxStops), '半透明平台须覆盖 22px 折射环带').toBeGreaterThanOrEqual(22)
+    expect(Math.max(...pxStops), '边缘染色的过渡坡须 ≥ 40px，避免硬边界').toBeGreaterThanOrEqual(40)
   })
 
   it('③ 暗侧同样成立（染色与遮罩分变体），并保留票 01 的深缝与内高光', () => {

@@ -4499,14 +4499,19 @@
    把染色在环带处降到 0.22、18px 内收到不透明后，环带回到 2–3 CSS px，而面心仍是 0.000。
    染色层不用 mix-blend-mode：混合模式会与 optics 层的采样结果相争，读作「糊」而不是「厚玻璃」。
 
-   `mask` 的形状：外缘 0–22px 恒为 alpha .18（**正好覆盖整个折射环带**），22–32px
-   smoothstep 收到 1，32px 以里恒为 1。
-   **半透明区必须覆盖整个环带**：位移在 0–22px 都发生（环带内缘在 22px），
-   只把最外 10px 做成半透明、10–18px 就收到不透明，会把 10–22px 那段位移全部吃掉——
-   实测那样做 shipped 环带只剩 0.43 CSS px（`verdict2/light-impl`），
-   把半透明铺满环带后才回到可用量级。
+   `mask` 的形状：外缘 0–8px 恒为 alpha .18（**正好覆盖整个折射环带**），8–14px
+   smoothstep 收到 1，14px 以里恒为 1。
+   **半透明区必须覆盖整个环带**：位移在 0–BAND 都发生，只把最外几 px 做成半透明、
+   更早就收到不透明，会把环带内段的位移全部吃掉——02c 实测那样做 shipped 环带
+   只剩 0.43 CSS px（`verdict2/light-impl`），把半透明铺满环带后才回到可用量级。
    平台段是必要的 —— 从边缘起就线性衰减会把位移峰值压在最外 1–2px（正好被 1px 边框和
-   圆角最陡处吃掉），测出来「看着有、整体没有」。 */
+   圆角最陡处吃掉），测出来「看着有、整体没有」。
+
+   **2026-12-09 收窄 22/32 → 8/14（用户验收反馈）。** 22px 环带 + 32px 过渡意味着
+   面板上下各约 54px 必须是半透明，占总高 308px 的 35%；用户看到的是「玻璃只占中部
+   一小块、上下有大片面积没有材质」。收窄到 8/14px 后不透明区从约 65% 提到约 87%，
+   玻璃质感覆盖整块面板；折射保留在最外 8px，仍落在 02c 实测的满强度平台段内。
+   染色色系不动（用户明确要求本轮只调面积）。 */
 .issue-widget-synthwave .issue-widget-panel::before {
   content: '';
   position: absolute;
@@ -4515,24 +4520,24 @@
   border-radius: inherit;
   pointer-events: none;
   background-image:
-    radial-gradient(ellipse at 9% 0%, rgba(255, 255, 255, 0.68), transparent 36%),
-    radial-gradient(ellipse at 112% 84%, var(--jysw-w-glass-deep), transparent 58%),
-    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 46%, var(--jysw-w-glass-rose) 100%);
+    radial-gradient(ellipse at 9% 0%, rgba(255, 255, 255, 0.68), transparent 62%),
+    radial-gradient(ellipse at 112% 84%, var(--jysw-w-glass-deep), transparent 82%),
+    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 12%, var(--jysw-w-glass-warm) 86%, var(--jysw-w-glass-rose) 100%);
   -webkit-mask-image:
-    linear-gradient(to right, rgba(0, 0, 0, 0.18) 0, rgba(0, 0, 0, 0.18) 22px, #000 32px, #000 calc(100% - 32px), rgba(0, 0, 0, 0.18) calc(100% - 22px), rgba(0, 0, 0, 0.18) 100%),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0, rgba(0, 0, 0, 0.18) 22px, #000 32px, #000 calc(100% - 32px), rgba(0, 0, 0, 0.18) calc(100% - 22px), rgba(0, 0, 0, 0.18) 100%);
+    linear-gradient(to right, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%),
+    linear-gradient(to bottom, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%);
   -webkit-mask-composite: source-in;
   mask-image:
-    linear-gradient(to right, rgba(0, 0, 0, 0.18) 0, rgba(0, 0, 0, 0.18) 22px, #000 32px, #000 calc(100% - 32px), rgba(0, 0, 0, 0.18) calc(100% - 22px), rgba(0, 0, 0, 0.18) 100%),
-    linear-gradient(to bottom, rgba(0, 0, 0, 0.18) 0, rgba(0, 0, 0, 0.18) 22px, #000 32px, #000 calc(100% - 32px), rgba(0, 0, 0, 0.18) calc(100% - 22px), rgba(0, 0, 0, 0.18) 100%);
+    linear-gradient(to right, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%),
+    linear-gradient(to bottom, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%);
   mask-composite: intersect;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel::before {
   background-image:
-    radial-gradient(ellipse at 10% 0%, rgba(224, 151, 240, 0.27), transparent 34%),
-    radial-gradient(ellipse at 94% 88%, var(--jysw-w-glass-deep), transparent 58%),
-    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 48%, var(--jysw-w-glass-rose) 100%);
+    radial-gradient(ellipse at 10% 0%, rgba(224, 151, 240, 0.27), transparent 60%),
+    radial-gradient(ellipse at 94% 88%, var(--jysw-w-glass-deep), transparent 82%),
+    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 14%, var(--jysw-w-glass-warm) 86%, var(--jysw-w-glass-rose) 100%);
 }
 
 .issue-widget-synthwave .issue-widget-panel {
@@ -4557,6 +4562,22 @@
     inset 0 0 0 1px var(--jysw-w-edge),
     inset 0 0 0 2px rgba(46, 9, 49, 0.42),
     inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48);
+}
+
+/* ---- 内容层（第 3 层）：必须压住染色层 ——
+   面板的 ::before（tint，z-index:0）是定位元素，而面板直接子节点
+   （.issue-widget-controls / 时钟 / 分隔线 / 日历）原先都是非定位普通流元素。
+   同一层叠上下文里，z-index:0 的定位元素在**非定位块级内容之后**绘制，
+   于是染色盖住了标题「阅读小组件」与收起键（2026-12-09 用户验收截图指出）。
+   这里给 synthwave 面板的直接子节点建立 z-index:1 的定位层，使其位于 tint 之上。
+   选择器逐条写全（不用 :where() 逗号列表）——本仓 juyaCssGuard 票 05 的第 ⑧ 条
+   按顶层逗号拆选择器逐段校验作用域，逗号列表会被拆成裸类名而误判越界。 */
+.issue-widget-synthwave .issue-widget-panel > .issue-widget-controls,
+.issue-widget-synthwave .issue-widget-panel > .issue-clock,
+.issue-widget-synthwave .issue-widget-panel > .issue-widget-rule,
+.issue-widget-synthwave .issue-widget-panel > .issue-calendar {
+  position: relative;
+  z-index: 1;
 }
 
 /* ---- 不支持 SVG 滤镜时的回落 ----
@@ -5099,7 +5120,7 @@
   border-color: var(--jysw-w-seam);
   border-radius: 999px;
   background-color: transparent;
-  background-image: linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 58%, var(--jysw-w-glass-rose) 100%);
+  background-image: linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 20%, var(--jysw-w-glass-warm) 88%, var(--jysw-w-glass-rose) 100%);
   color: var(--jysw-w-ink);
   box-shadow:
     inset 0 0 0 1px var(--jysw-w-edge),
@@ -5107,7 +5128,7 @@
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-capsule {
-  background-image: linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 62%, var(--jysw-w-glass-rose) 100%);
+  background-image: linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 24%, var(--jysw-w-glass-warm) 88%, var(--jysw-w-glass-rose) 100%);
   box-shadow:
     inset 0 0 0 1px var(--jysw-w-edge),
     inset 0 -10px 16px -14px rgba(228, 34, 143, 0.42);

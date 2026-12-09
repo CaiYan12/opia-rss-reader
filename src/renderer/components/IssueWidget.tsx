@@ -1,10 +1,18 @@
-import { useEffect, useId, useLayoutEffect, useRef, useState, type RefObject } from 'react'
+import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
+import { createPortal } from 'react-dom'
 import { CalendarDays, ChevronDown, Ellipsis, FoldVertical, Minus } from 'lucide-react'
 import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
 import { IssueClock } from './IssueClock'
+import {
+  REFRACTION_BAND,
+  REFRACTION_PLATEAU,
+  REFRACTION_SCALE,
+  buildSynthwaveRefractionMap,
+  refractionFilterId
+} from './issueWidgetRefraction'
 
 const WIDTH = 224
 const INSET = 12
@@ -55,6 +63,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const capsule = useRef<HTMLButtonElement>(null)
   const collapse = useRef<HTMLButtonElement>(null)
   const focusTarget = useRef<'panel' | 'capsule' | null>(null)
+  // 票 02 四层架构：optics 层的位移贴图与几何随面板实测尺寸重建。
+  const [refractionMap, setRefractionMap] = useState('')
+  const [refractionSize, setRefractionSize] = useState<{ width: number; height: number; radius: number } | null>(null)
+  const rawId = useId()
+  const refractFilterId = useMemo(() => refractionFilterId(rawId), [rawId])
   const expanded = wide ? preferred : temporary
   const folio = variantId === 'folio-light' || variantId === 'folio-dark'
   const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
@@ -116,6 +129,48 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     return () => resize.disconnect()
   }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, newsprint, synthwave, zoom])
 
+  // 票 02 四层架构的 optics 层：位移贴图必须随面板**实际尺寸**重建。
+  //
+  // 固定尺寸贴图会让环带在宽窄形态间各向异性变形（单开 160px / 双开 224px 的环带比例不同，
+  // 角部圆角也不一样），实测表现为「胖端头、细长边」。这里用 ResizeObserver 监听面板
+  // border-box，从 offsetWidth / offsetHeight 与计算后的 border-radius 重建 PNG。
+  //
+  // 只在 synthwave 且展开时挂：收起态面板 `visibility: hidden` 但仍有布局框，
+  // 重建出的贴图会在下次展开时复用，不必在此提前算。
+  useEffect(() => {
+    if (!synthwave) {
+      setRefractionMap('')
+      setRefractionSize(null)
+      return
+    }
+    const surface = panel.current
+    if (!surface) return
+    // 尺寸一律取**布局框**（offsetWidth/offsetHeight），不能用 getBoundingClientRect：
+    // 收起态面板带 `transform: scale(0.96)`，getBoundingClientRect 会返回缩放后的绘制框，
+    // 实测把 224×293 读成 215.04×295.6，于是位移贴图与 optics 层都比面板小一圈，
+    // 环带整段落空。offset* 不含 transform，正是滤镜坐标空间（元素局部坐标）。
+    //
+    // **不做 rAF 去抖**：隐藏窗口里 rAF 会被节流甚至不推进，实测 optics 层停在挂载首帧的
+    // 308px 高（面板稳定值 293），环带整段落在玻璃之外。ResizeObserver 回调本身已脱离布局
+    // 阶段，同步重建不会有读写抖动；面板每次尺寸变化只多发一次 setState（同值不重渲染）。
+    const rebuild = (): void => {
+      const width = surface.offsetWidth
+      const height = surface.offsetHeight
+      if (width < 12 || height < 12) return
+      const radius = Number.parseFloat(getComputedStyle(surface).borderTopLeftRadius) || 16
+      setRefractionSize((prev) =>
+        prev && prev.width === width && prev.height === height && prev.radius === radius
+          ? prev
+          : { width, height, radius }
+      )
+      setRefractionMap(buildSynthwaveRefractionMap(width, height, radius, REFRACTION_BAND, REFRACTION_PLATEAU))
+    }
+    rebuild()
+    const observer = new ResizeObserver(rebuild)
+    observer.observe(surface, { box: 'border-box' })
+    return () => observer.disconnect()
+  }, [synthwave, variantId, expanded, widgets.clock.enabled, widgets.calendar.enabled])
+
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return
     const target = expanded ? collapse : capsule
@@ -165,7 +220,50 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   }
 
   return (
-    <div
+    <>
+      {/* 票 02 四层架构 —— 位移滤镜定义。
+          `url(#…)` 是文档级片段引用，定义必须与浮窗 DOM 位置解耦；id 由 useId 派生，
+          多 Tab 同时挂载时各自一份、互不覆盖。
+
+          **三处必须写死，缺一不可（上一轮就死在这里）：**
+          ① `filterUnits="objectBoundingBox"` —— 写 `userSpaceOnUse` 配 `width/height="100%"`
+             会把滤镜区域算成空集，滤镜静默不生效（不染色、位移恒 0、截图逐字节相同）；
+          ② `color-interpolation-filters="sRGB"` —— 线性 RGB 会让 128 漂移，整个背景滑动；
+          ③ `feImage` 用内联 data-URL PNG —— 外部 href / DOM 引用式 href 静默失效。 */}
+      {synthwave && refractionMap &&
+        createPortal(
+          <svg className="issue-widget-refraction-definition" aria-hidden="true" focusable="false">
+            <filter
+              id={refractFilterId}
+              x="0"
+              y="0"
+              width="100%"
+              height="100%"
+              filterUnits="objectBoundingBox"
+              primitiveUnits="userSpaceOnUse"
+              colorInterpolationFilters="sRGB"
+            >
+              <feImage
+                href={refractionMap}
+                x="0"
+                y="0"
+                width={refractionSize ? refractionSize.width : '100%'}
+                height={refractionSize ? refractionSize.height : '100%'}
+                preserveAspectRatio="none"
+                result="map"
+              />
+              <feDisplacementMap
+                in="SourceGraphic"
+                in2="map"
+                scale={REFRACTION_SCALE}
+                xChannelSelector="R"
+                yChannelSelector="G"
+              />
+            </filter>
+          </svg>,
+          document.body
+        )}
+      <div
       ref={root}
       className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}${newsprint ? ' issue-widget-newsprint' : ''}${synthwave ? ' issue-widget-synthwave' : ''}`}
       style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
@@ -185,6 +283,23 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         setExpanded(false)
       }}
     >
+      {/* 票 02 四层架构（z 序自下而上：optics 0 → tint 1 → shine 2 → content 3）。
+          **optics 必须是面板的兄弟，不能是子节点**：面板自带 `isolation: isolate`，
+          是独立的后景根，它的后代采样不到阅读背景（02c step1c 实测：面板子节点三种写法
+          全为 0.00 CSS px，同一贴图放兄弟位置读到满值）。 */}
+      {synthwave && refractionMap && refractionSize && (
+        <span
+          aria-hidden="true"
+          className="issue-widget-optics"
+          data-issue-widget-variant={variantId}
+          style={{
+            width: refractionSize.width,
+            height: refractionSize.height,
+            backdropFilter: `url(#${refractFilterId}) blur(2px) saturate(1.15)`,
+            WebkitBackdropFilter: `url(#${refractFilterId}) blur(2px) saturate(1.15)`
+          }}
+        />
+      )}
       <div
         ref={panel}
         id={panelId}
@@ -266,6 +381,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           ) : <Ellipsis size={16} aria-hidden="true" />}
         </button>
       )}
-    </div>
+      </div>
+    </>
   )
 }

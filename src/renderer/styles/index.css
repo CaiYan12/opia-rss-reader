@@ -38,6 +38,23 @@
   pointer-events: none;
 }
 
+/* 蒸汽梦核式（票 02）的折射滤镜定义 SVG：组件把它 portal 到 `document.body`（`url(#…)` 是
+   文档级片段引用，定义必须与浮窗 DOM 位置解耦），因此它是 body 的直接子元素、挂不到任何
+   `.issue-widget-*` 作用域下。**它必须不占布局**：SVG 不写宽高属性时按默认 300×150 参与布局，
+   排在 #root 之后会把文档撑高 150px —— 窗口于是多出一条外层滚动条，滚到底时标题栏与标签栏
+   被一起滚出视口（2026-12-09 用户前台验收指出）。
+   滤镜按 id 引用，定义元素自身尺寸与滤镜区域无关（`filterUnits="objectBoundingBox"` 相对的是
+   引用它的 optics 层），零尺寸即可。 */
+.issue-widget-refraction-definition {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
 .issue-widget-panel {
   max-height: 100%;
   overflow-y: auto;

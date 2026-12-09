@@ -4491,6 +4491,34 @@
   background: rgba(0, 0, 0, 0.001);
 }
 
+/* 收起态：optics 必须跟着面板一起消失。
+   面板收起时是 `position: absolute; opacity: 0; visibility: hidden`（仍占原位），短签因此回到
+   根节点顶部；而 optics 的尺寸是内联写死的展开面板 border-box、又是 `z-index: 0` 的定位元素，
+   定位元素画在静态流内容之上 —— 于是整片折射层盖在收起后的短签上（2026-12-09 用户验收指出，
+   亮暗两侧都有）。终态写在媒体块外，两种动效偏好都生效。 */
+.issue-widget-synthwave[data-expanded='false'] .issue-widget-optics {
+  opacity: 0;
+  visibility: hidden;
+}
+
+/* 开合过渡与面板同口径（面板的过渡在 styles/index.css）：收起时先淡出 160ms 再转
+   visibility: hidden，展开时一起淡入。过渡只声明在无偏好块内，减少动效时显式归零。 */
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-synthwave .issue-widget-optics {
+    transition: opacity 160ms var(--ease-out, ease-out), visibility 0s;
+  }
+
+  .issue-widget-synthwave[data-expanded='false'] .issue-widget-optics {
+    transition-delay: 0s, 160ms;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-synthwave .issue-widget-optics {
+    transition: none;
+  }
+}
+
 /* ---- tint 层（第 1 层）：染色与深色内嵌接缝 ----
    票 01 把染色直接写在面板的 background-image 上；票 02 把它移到面板的 ::before，
    以便**只**在环带处做半透明遮罩，让 optics 层的位移透出来，而面心仍完整不透明。

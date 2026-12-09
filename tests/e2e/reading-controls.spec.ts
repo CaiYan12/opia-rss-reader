@@ -122,13 +122,14 @@ test.describe('Y2K 仅时钟', () => {
     expect(await mainDigits.boundingBox()).toEqual(digitsBox)
     expect(await panel.boundingBox()).toEqual(panelBox)
 
-    const styleTrigger = page.getByText('亮色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
-    await styleTrigger.click()
-    await page.locator('.menu-pop').getByText('蒸汽梦核式', { exact: true }).click()
-    const darkTrigger = page.getByText('暗色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
-    await darkTrigger.click()
-    await page.locator('.menu-pop').getByText('蒸汽梦核式', { exact: true }).click()
-    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    // 翻转系统主题到暗侧（测试钩子）。
+    // 53140ccc 曾把这里换成「在设置里把亮、暗风格都切到蒸汽梦核式」，但那段从没跑通：
+    // 它没先打开设置面板（触发器不在 DOM 里，click 等到超时），而且把两种风格都切走后，
+    // 下一行的 `[data-juya-variant="y2k-dark"]` 断言必然对不上 —— 本用例验的是同一套 Y2K
+    // 小组件在暗侧的读数与键态，不是换风格（2026-12-09 复现并还原）。
+    await page.evaluate(() => {
+      window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
+    })
     await expect(reader.locator('[data-juya-variant="y2k-dark"]')).toBeVisible()
     await expect(litSegment).not.toHaveCSS('background-color', lightInk)
     await expect(readout).toMatchAriaSnapshot(`- time: 01:04:06 PM`)
@@ -697,6 +698,24 @@ for (const themeMode of ['light', 'dark'] as const) {
     expect(filterDef!.colorInterpolation, '必须显式 sRGB，否则 128 中性点漂移').toBe('sRGB')
     expect(filterDef!.hrefIsDataUrl, 'feImage 必须内联 data URL（外部 / DOM 引用式会静默失效）').toBe(true)
     expect(filterDef!.opticsIsPanelSibling, 'optics 必须是面板的兄弟（面板是后景根，子节点采样不到背景）').toBe(true)
+    // 滤镜定义 SVG 被 portal 到 document.body，**不得占布局**：SVG 不写宽高属性时按默认 300×150
+    // 排在 #root 之后，把文档撑高 150px —— 窗口多出一条外层滚动条，滚到底时标题栏与标签栏被
+    // 一起滚出视口（2026-12-09 用户前台验收指出）。样式在 styles/index.css。
+    const definitionBox = await page.evaluate(() => {
+      const svg = document.querySelector('.issue-widget-refraction-definition')
+      const box = svg?.getBoundingClientRect()
+      const de = document.documentElement
+      return {
+        found: Boolean(svg),
+        width: box?.width ?? -1,
+        height: box?.height ?? -1,
+        docOverflow: de.scrollHeight - de.clientHeight
+      }
+    })
+    expect(definitionBox.found, '滤镜定义 SVG 必须存在').toBe(true)
+    expect(definitionBox.width, '滤镜定义不得占宽度').toBe(0)
+    expect(definitionBox.height, '滤镜定义不得占高度').toBe(0)
+    expect(definitionBox.docOverflow, '窗口不得出现外层滚动（标题栏与标签栏会被滚出视口）').toBeLessThanOrEqual(0)
     await expect(panel.locator('.issue-widget-glass-surface')).toHaveCSS('background-image', /linear-gradient/)
     await page.screenshot({ path: testInfo.outputPath(`${themeMode}-page.png`), fullPage: true })
     await panel.screenshot({ path: testInfo.outputPath(`${themeMode}-panel.png`) })

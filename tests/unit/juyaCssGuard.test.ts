@@ -8659,6 +8659,14 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
     expect(decl(optics, 'pointer-events'), 'optics 层不得拦截指针').toBe('none')
     expect(decl(optics, 'z-index'), 'optics 层位于栈底').toBe('0')
 
+    // 收起态：optics 的尺寸是内联写死的展开面板 border-box，且是 z-index: 0 的定位元素；
+    // 面板收起后转 absolute + visibility: hidden，短签回到根节点顶部，定位元素画在静态流之上 ——
+    // 不隐藏就会整片盖住短签（2026-12-09 用户验收指出，亮暗两侧都有）。
+    const collapsed = ruleBy(".issue-widget-synthwave[data-expanded='false'] .issue-widget-optics")
+    expect(collapsed, '收起态必须有 optics 层的隐藏规则').not.toBe('')
+    expect(decl(collapsed, 'visibility'), '收起态 optics 须 visibility: hidden').toBe('hidden')
+    expect(decl(collapsed, 'opacity'), '收起态 optics 须淡出到 0').toBe('0')
+
     // 反向：**小组件元素**不得再挂 backdrop-filter 或 url() 滤镜
     // （`.juya-entry` 等页面级规则有自己的毛玻璃，不属于本票作用域，故按选择器收窄；
     //  @supports / @media 块头是条件包裹，不是元素规则本身，也跳过）

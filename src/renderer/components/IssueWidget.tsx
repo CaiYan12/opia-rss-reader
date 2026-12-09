@@ -135,8 +135,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   // 角部圆角也不一样），实测表现为「胖端头、细长边」。这里用 ResizeObserver 监听面板
   // border-box，从 offsetWidth / offsetHeight 与计算后的 border-radius 重建 PNG。
   //
-  // 只在 synthwave 且展开时挂：收起态面板 `visibility: hidden` 但仍有布局框，
-  // 重建出的贴图会在下次展开时复用，不必在此提前算。
+  // 只在 synthwave 挂；收起态面板 `visibility: hidden` 但仍有布局框，贴图尺寸因此不必在此提前算，
+  // 展开时 ResizeObserver 会按实测尺寸重建。收起态下 optics 层**仍挂载**，由 juya.css 的
+  // `[data-expanded='false']` 规则与面板同步隐藏 —— 它是内联写死展开尺寸的定位元素，
+  // 不隐藏会整片盖住收起后的短签。
   useEffect(() => {
     if (!synthwave) {
       setRefractionMap('')

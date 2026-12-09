@@ -8573,30 +8573,40 @@ describe('synthwave 阅读小组件占用与焦点边界守卫（票 07）', () 
       body: match[2]!
     }))
 
-  it('① 含日历时预留对称滚动条槽：五周／六周月份切换时七列宽度不变（票 07 真实 Electron 实测 8px 跳变）', () => {
-    // 真实 Electron（经典 8px 滚动条）实测：未预留槽时，六周月份面板溢出 → gutter 7.86px、
-    // 网格 180.57px；翻到五周月份溢出消失 → gutter −0.14px、网格 188.57px。
-    // 面板宽度不变，网格因此横向跳 8px，翻月键右缘同步跳 8px。修法沿用报刊式先例：
-    // 含日历时 `scrollbar-gutter: stable both-edges`，两侧各留半槽，内容盒宽度不随溢出变化。
-    const gutterRule = rules().find((rule) => {
-      const head = rule.head
-      return (
-        head.includes('.issue-widget-panel') &&
-        (head.includes(':has(') || head.includes('issue-calendar')) &&
-        decl(rule.body, 'scrollbar-gutter') !== ''
-      )
-    })
-    expect(gutterRule, '含日历的面板须预留滚动条槽（否则五／六周切换跳 8px）').toBeTruthy()
-    expect(decl(gutterRule!.body, 'scrollbar-gutter'), '槽须稳定预留').toContain('stable')
-    expect(decl(gutterRule!.body, 'scrollbar-gutter'), '槽须两侧对称（左右各半）').toContain(
-      'both-edges'
+  it('① 面板不得预留滚动条槽、也不得画占位滚动条：染色层铺 padding box，槽会让染色够不到 border（票 07 修订）', () => {
+    // 票 07 曾用 `scrollbar-gutter: stable both-edges` 消除五／六周切换的 8px 跳变
+    // （未预留时：六周溢出 gutter 7.86px／网格 180.57px，五周 gutter −0.14px／网格 188.57px）。
+    // 2026-12-09 用户验收指出两处缺陷：槽落在边框与 padding box 之间，而染色层 ::before
+    // 定位在 padding box 上，面板左右因此各露出一条约 8px 未染色竖带，右侧还画出滚动条轨道。
+    // 改为 `scrollbar-width: none` 后不再有占位滚动条，内容盒宽度恒定，
+    // 票 07 要防的跳变由「根本不出现滚动条」保证，不再需要靠预留槽。
+    const panelRule = rules().find(
+      (rule) => rule.head === '.issue-widget-synthwave .issue-widget-panel'
     )
-    // 槽占的宽度必须由内衬补偿，否则七列可点面积被槽吃掉一半
-    expect(decl(gutterRule!.body, 'padding-inline'), '预留槽时须同步收窄横向内衬').not.toBe('')
-    // 只对含日历的双开/单开日历生效：单开时钟没有网格，不应额外吃宽度
-    expect(gutterRule!.head, '槽规则须限定在蒸汽梦核式作用域').toContain('.issue-widget-synthwave')
-    const heads = gutterRule!.head.split(',').map((s) => s.trim())
-    for (const head of heads) expect(head).toContain('.issue-widget-synthwave')
+    expect(panelRule, '蒸汽梦核式面板基础规则应存在').toBeTruthy()
+    expect(decl(panelRule!.body, 'scrollbar-width'), '面板不得画占位滚动条').toBe('none')
+
+    const gutterRules = rules().filter(
+      (rule) =>
+        rule.head.includes('.issue-widget-panel') && decl(rule.body, 'scrollbar-gutter') !== ''
+    )
+    expect(
+      gutterRules.map((rule) => rule.head),
+      '蒸汽梦核式面板不得再预留滚动条槽'
+    ).toEqual([])
+
+    // 槽原先占的宽度必须交还给内衬，否则七列可点面积被槽吃掉一半
+    const calendarPanel = rules().find(
+      (rule) =>
+        rule.head.includes('.issue-widget-panel') &&
+        rule.head.includes(':has(') &&
+        decl(rule.body, 'padding-inline') !== ''
+    )
+    expect(calendarPanel, '含日历的面板须显式给横向内衬').toBeTruthy()
+    expect(
+      decl(calendarPanel!.body, 'padding-inline'),
+      '内衬须把原先由槽占掉的 8px 补回来，内容盒宽度才与改动前一致'
+    ).toContain('8px')
   })
 
   it('② 末行焦点滚动净空：面板底部留出比焦点环更宽的距离（票 07 实测 481px 高窗口被裁 2.08px）', () => {

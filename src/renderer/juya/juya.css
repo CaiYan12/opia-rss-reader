@@ -4524,13 +4524,13 @@
     radial-gradient(ellipse at 112% 84%, var(--jysw-w-glass-deep), transparent 82%),
     linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 12%, var(--jysw-w-glass-warm) 86%, var(--jysw-w-glass-rose) 100%);
   -webkit-mask-image:
-    linear-gradient(to right, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%),
-    linear-gradient(to bottom, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%);
-  -webkit-mask-composite: source-in;
+    linear-gradient(to right, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%),
+    linear-gradient(to bottom, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%);
+  -webkit-mask-composite: source-over;
   mask-image:
-    linear-gradient(to right, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%),
-    linear-gradient(to bottom, #000 0, #000 8px, transparent 54px, transparent calc(100% - 54px), #000 calc(100% - 8px), #000 100%);
-  mask-composite: intersect;
+    linear-gradient(to right, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%),
+    linear-gradient(to bottom, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%);
+  mask-composite: add;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel::before {
@@ -4545,6 +4545,11 @@
   z-index: 1;
   isolation: isolate;
   overflow-x: hidden;
+  /* 面板永远不画滚动条。染色层 ::before 铺的是 padding box，而滚动条与滚动条槽落在
+     边框与 padding box 之间 —— 只要面板出现占位滚动条（或预留槽），染色就够不到 border，
+     面板左右会各露出一条没染色的竖带（2026-12-09 用户截图指出）。滚动手势与
+     scroll-padding-bottom 不受影响，溢出内容仍可滚。 */
+  scrollbar-width: none;
   border: 1px solid var(--jysw-w-seam);
   border-radius: 16px;
   color: var(--jysw-w-ink);
@@ -5081,23 +5086,19 @@
    两处都只影响蒸汽梦核式：共享层继续负责高度与滚动（max-height: 100% / overflow-y: auto），
    这里不碰 max-height / overflow。 */
 
-/* 含日历的面板预留对称滚动条槽。
-   **为什么必须**：真实 Electron 用经典 8px 滚动条（全局 `::-webkit-scrollbar` 的
-   `width: 8px`，见 `src/renderer/styles/index.css`），
-   票 07 隐藏窗口实测（1600 宽、六周 2026-08）—— **修前**：六周月份溢出使面板
-   `gutter = 7.86px`、七列网格 180.57px；翻到五周月份溢出消失，`gutter = −0.14px`、
-   网格回到 188.57px。面板宽度恒定 224px，网格因此横向跳 **8px**，翻月键右缘同步跳 8px，
-   违反 SPEC「月份区、星期和日期列保持对齐」。
-   headless Chromium 用覆盖式滚动条（槽宽恒 0）看不到这个跳变，故**此条只能由真实 Electron
-   证明**（见 docs/agents/verification.md「与滚动条、视口边缘相关的几何」）。
-   修法沿用 90 年代报刊式先例（票 06）：`stable both-edges` 两侧各留半槽，内容盒宽度不随
-   「有／无溢出」变化；横向内衬同步收窄，把内衬让给槽的一半后仍留视觉间距。
-   修后实测：双开七列 181.68px（每列 25.95px）、单开日历七列 168px（每列 24.00px，
-   正好压在 168px 网格下限上、仍满足「不小于 24px」），五／六周切换 gridWidthDelta = 0。
-   只在含日历时生效：单开时钟没有网格，不额外吃宽度。 */
+/* 含日历的面板：不再预留滚动条槽。
+   **为什么改**（2026-12-09 用户验收指出两处缺陷）：票 07 曾用 `scrollbar-gutter: stable
+   both-edges` 预留对称槽来消除五／六周切换的 8px 跳变，但槽落在边框与 padding box 之间，
+   而染色层 ::before 定位在 padding box 上 —— 于是面板左右各露出一条约 8px、没被染色覆盖的
+   竖带（左缘透出下层、右缘是滚动条轨道本身），染色玻璃的左右边界够不到容器 border。
+   面板改为 `scrollbar-width: none`（见上方基础规则）后不再有占位滚动条，槽随之失去意义：
+   内容盒宽度不再随「有／无溢出」变化，票 07 要防的 8px 跳变由「根本不出现滚动条」保证，
+   不再需要靠预留槽。
+   **内衬为什么是 calc(0.3rem + 8px)**：把原先由槽占掉的 8px 交还给内衬，内容盒宽度与
+   改动前逐像素相同（224 − 2×边框 − 2×8 槽 − 2×0.3rem ＝ 224 − 2×边框 − 2×(0.3rem+8px)），
+   七列网格、翻月键与日期列的既有几何（票 04／07 实测值）不因本次修复而变。 */
 .issue-widget-synthwave .issue-widget-panel:has(> .issue-calendar) {
-  padding-inline: 0.3rem;
-  scrollbar-gutter: stable both-edges;
+  padding-inline: calc(0.3rem + 8px);
 }
 
 /* 末行焦点的滚动净空。

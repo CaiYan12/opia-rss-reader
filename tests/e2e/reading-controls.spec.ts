@@ -6259,10 +6259,13 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     }
   })
 
-  test('六周与五周月份相互翻动时日期列不横向位移（滚动条槽稳定预留）', async ({ page }) => {
-    // 六周月份溢出、五周月份不溢出：面板宽度恒定，若不预留滚动条槽，网格宽会随
+  test('六周与五周月份相互翻动时日期列不横向位移（面板不画滚动条，故无槽可跳）', async ({ page }) => {
+    // 六周月份溢出、五周月份不溢出：面板宽度恒定，若面板画占位滚动条，网格宽会随
     // 「是否出现滚动条」跳一个滚动条宽（渲染层 headless 覆盖式滚动条恒 0，看不到跳变；
-    // 真实 Electron 经典 8px 滚动条下实测跳 8px，票 07 用 stable both-edges 修掉）。
+    // 真实 Electron 经典 8px 滚动条下实测跳 8px）。
+    // 2026-12-09 起面板改为 `scrollbar-width: none`：不再有占位滚动条，也不再预留槽
+    // （槽落在边框与 padding box 之间，会让铺在 padding box 上的染色层够不到 border，
+    // 面板左右露出未染色竖带）。跳变由「根本不出现滚动条」保证。
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
@@ -6299,11 +6302,18 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     expect(sep.gridLeft, '五周月网格左缘不得位移').toBeCloseTo(august.gridLeft, 1)
     expect(sep.prevLeft, '翻月键左缘不得位移').toBeCloseTo(august.prevLeft, 1)
     expect(sep.nextRight, '翻月键右缘不得位移').toBeCloseTo(august.nextRight, 1)
-    // 槽稳定预留：两侧对称，且不因是否溢出而变
+    // 不预留槽：两侧对称，且不因是否溢出而变
     expect(sep.gutter, '滚动条槽宽不得随溢出变化').toBeCloseTo(august.gutter, 1)
-    // 含日历的面板预留对称槽（不论当前是否溢出）
-    const gutterCss = await panel.evaluate((el) => getComputedStyle(el).scrollbarGutter)
-    expect(gutterCss, '含日历的面板须预留对称滚动条槽').toBe('stable both-edges')
+    // 面板既不预留槽、也不画占位滚动条 —— 染色层因此能铺满 padding box 一直到 border
+    expect(
+      await panel.evaluate((el) => getComputedStyle(el).scrollbarGutter),
+      '含日历的面板不得预留滚动条槽'
+    ).toBe('auto')
+    expect(
+      await panel.evaluate((el) => getComputedStyle(el).scrollbarWidth),
+      '面板不得画占位滚动条'
+    ).toBe('none')
+    expect(august.gutter, '无槽时 padding box 应一直铺到 border 内缘').toBeCloseTo(0, 1)
 
     // 翻回八月：几何复原
     await calendar.getByRole('button', { name: '上个月' }).click()

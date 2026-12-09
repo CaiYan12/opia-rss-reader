@@ -669,6 +669,34 @@ for (const themeMode of ['light', 'dark'] as const) {
     await expect
       .poll(() => panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
       .toMatch(/linear-gradient/)
+    // 票 02：optics 层必须与面板**布局框**同尺寸同位置。尺寸由 ResizeObserver 从
+    // offsetWidth/offsetHeight 重建 —— 曾用 rAF 去抖，隐藏窗口里 rAF 不推进，
+    // optics 停在挂载首帧的 308px 而面板稳定在 293px，环带整段落在玻璃之外。
+    await expect
+      .poll(() => panel.evaluate((element) => {
+        const optics = element.parentElement!.querySelector('.issue-widget-optics') as HTMLElement
+        if (!optics) return null
+        const a = optics.getBoundingClientRect()
+        const b = element.getBoundingClientRect()
+        return `${Math.abs(a.width - b.width) < 0.5 && Math.abs(a.height - b.height) < 0.5 && Math.abs(a.top - b.top) < 0.5}`
+      }))
+      .toBe('true')
+    // 三处硬约束（上一轮就死在这里，必须写死）
+    const filterDef = await panel.evaluate((element) => {
+      const def = document.querySelector('.issue-widget-refraction-definition filter')
+      if (!def) return null
+      return {
+        filterUnits: def.getAttribute('filterUnits'),
+        colorInterpolation: def.getAttribute('color-interpolation-filters'),
+        hrefIsDataUrl: /^data:image\/png;base64,/.test(def.querySelector('feImage')?.getAttribute('href') ?? ''),
+        opticsIsPanelSibling: element.parentElement!.querySelector('.issue-widget-optics')!.parentElement === element.parentElement
+      }
+    })
+    expect(filterDef, '位移滤镜定义必须存在').not.toBeNull()
+    expect(filterDef!.filterUnits, 'filterUnits 必须是 objectBoundingBox（userSpaceOnUse + 100% 会静默失效）').toBe('objectBoundingBox')
+    expect(filterDef!.colorInterpolation, '必须显式 sRGB，否则 128 中性点漂移').toBe('sRGB')
+    expect(filterDef!.hrefIsDataUrl, 'feImage 必须内联 data URL（外部 / DOM 引用式会静默失效）').toBe(true)
+    expect(filterDef!.opticsIsPanelSibling, 'optics 必须是面板的兄弟（面板是后景根，子节点采样不到背景）').toBe(true)
     await expect(panel.locator('.issue-widget-glass-surface')).toHaveCSS('background-image', /linear-gradient/)
     await page.screenshot({ path: testInfo.outputPath(`${themeMode}-page.png`), fullPage: true })
     await panel.screenshot({ path: testInfo.outputPath(`${themeMode}-panel.png`) })

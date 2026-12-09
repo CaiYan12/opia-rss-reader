@@ -149,8 +149,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     // 收起态面板带 `transform: scale(0.96)`，getBoundingClientRect 会返回缩放后的绘制框，
     // 实测把 224×293 读成 215.04×295.6，于是位移贴图与 optics 层都比面板小一圈，
     // 环带整段落空。offset* 不含 transform，正是滤镜坐标空间（元素局部坐标）。
-    // rAF 去抖是为了避开「日历挂载前的高度还没定」那一两帧——ResizeObserver 会随后补发。
-    let frame = 0
+    //
+    // **不做 rAF 去抖**：隐藏窗口里 rAF 会被节流甚至不推进，实测 optics 层停在挂载首帧的
+    // 308px 高（面板稳定值 293），环带整段落在玻璃之外。ResizeObserver 回调本身已脱离布局
+    // 阶段，同步重建不会有读写抖动；面板每次尺寸变化只多发一次 setState（同值不重渲染）。
     const rebuild = (): void => {
       const width = surface.offsetWidth
       const height = surface.offsetHeight
@@ -163,18 +165,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       )
       setRefractionMap(buildSynthwaveRefractionMap(width, height, radius, REFRACTION_BAND, REFRACTION_PLATEAU))
     }
-    const schedule = (): void => {
-      if (frame) cancelAnimationFrame(frame)
-      frame = requestAnimationFrame(() => { frame = 0; rebuild() })
-    }
     rebuild()
-    schedule()
-    const observer = new ResizeObserver(schedule)
+    const observer = new ResizeObserver(rebuild)
     observer.observe(surface, { box: 'border-box' })
-    return () => {
-      if (frame) cancelAnimationFrame(frame)
-      observer.disconnect()
-    }
+    return () => observer.disconnect()
   }, [synthwave, variantId, expanded, widgets.clock.enabled, widgets.calendar.enabled])
 
   useLayoutEffect(() => {

@@ -8696,26 +8696,29 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
     expect(decl(tint, 'pointer-events'), '染色层不得拦截指针').toBe('none')
     expect(decl(tint, 'mix-blend-mode'), '染色层不得用混合模式（会与 optics 采样相争）').toBe('')
 
-    // 液态玻璃边缘（2026-12-09 用户验收改向）：遮罩必须让**面心透明**、**四周染色**——
-    // 与旧设计（边缘半透明 / 面心全不透明）方向相反。判定按 stop 顺序而非固定色值：
-    // 每条轴的首末 stop 必须不透明（#000 或 alpha=1），中段必须出现 transparent。
-    const mask = decl(tint, 'mask-image') || decl(tint, '-webkit-mask-image')
-    expect(mask, '染色层须有环带遮罩').toContain('linear-gradient')
-    const axes = mask.split('linear-gradient').slice(1)
-    expect(axes.length, '横纵两轴各一条遮罩').toBeGreaterThanOrEqual(2)
-    for (const axis of axes) {
+    // 亮侧（基础规则）：**不做环带遮罩**，整片均匀半透明。环带是内缩的矩形 alpha 台阶，
+    // 2026-12-09 用户两轮验收都指出它读作「主矩形里套了个子矩形」而不是高光；
+    // 玻璃边缘改由迎光边的镜面高光与 optics 层的位移表达。
+    expect(decl(tint, 'mask-image'), '亮侧不得做环带遮罩').toBe('none')
+    const lightOpacity = Number.parseFloat(decl(tint, 'opacity'))
+    expect(lightOpacity, '亮侧染色须整片半透明，位移才透得出来').toBeGreaterThan(0.4)
+    expect(lightOpacity, '亮侧染色须够实，读数区底色才稳定').toBeLessThan(0.9)
+
+    // 暗侧：保持 2026-12-09 用户已认可的「面心透明、四周 64px 染色」，两条遮罩分变体写
+    const darkTintMask = ruleBy(
+      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel::before"
+    )
+    const darkMask =
+      decl(darkTintMask, 'mask-image') || decl(darkTintMask, '-webkit-mask-image')
+    expect(darkMask, '暗侧染色层须有环带遮罩').toContain('linear-gradient')
+    for (const axis of darkMask.split('linear-gradient').slice(1)) {
       const stops = axis.slice(axis.indexOf('('))
-      expect(/^\s*\(\s*(#000|rgba\(0,\s*0,\s*0,\s*1\))/, '边缘必须不透明（染色在四周）').not.toBeNull()
-      // 沿 stop 列表必须出现 transparent（面心透出后方背景）
-      expect(stops, '面心必须透明（液态玻璃中心通透）').toContain('transparent')
-      // 且 transparent 出现在中段而非首末：首 stop 不透明、末 stop 也必须不透明
-      const transIdx = stops.indexOf('transparent')
-      const lastOpaque = Math.max(stops.lastIndexOf('#000'), stops.lastIndexOf('rgba(0, 0, 0, 1)'))
-      expect(lastOpaque, '末端 stop 也必须不透明（下缘染色）').toBeGreaterThan(transIdx)
+      expect(stops, '暗侧面心必须透明').toContain('transparent')
+      expect(
+        Math.max(...pxValues(stops)),
+        '暗侧边缘染色的过渡坡须 ≥ 40px，避免硬边界'
+      ).toBeGreaterThanOrEqual(40)
     }
-    // 过渡坡必须够长，否则边缘与面心之间会出现硬分界（用户三轮验收都指这一项）
-    const pxStops = pxValues(mask)
-    expect(Math.max(...pxStops), '边缘染色的过渡坡须 ≥ 40px，避免硬边界').toBeGreaterThanOrEqual(40)
   })
 
   it('③ 暗侧同样成立（染色与遮罩分变体），并保留票 01 的深缝与内高光', () => {

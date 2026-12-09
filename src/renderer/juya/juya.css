@@ -4519,27 +4519,24 @@
   }
 }
 
-/* ---- tint 层（第 1 层）：染色与深色内嵌接缝 ----
+/* ---- tint 层（第 1 层）：染色 ----
    票 01 把染色直接写在面板的 background-image 上；票 02 把它移到面板的 ::before，
-   以便**只**在环带处做半透明遮罩，让 optics 层的位移透出来，而面心仍完整不透明。
+   让 optics 层的位移能透出来。染色层不用 mix-blend-mode：混合模式会与 optics 层的
+   采样结果相争，读作「糊」而不是「厚玻璃」。
 
-   **为什么必须这样做**（02c 实测）：面板染色 alpha 0.91 时，环带位移被压到 0.6–1.3 CSS px；
-   把染色在环带处降到 0.22、18px 内收到不透明后，环带回到 2–3 CSS px，而面心仍是 0.000。
-   染色层不用 mix-blend-mode：混合模式会与 optics 层的采样结果相争，读作「糊」而不是「厚玻璃」。
+   **亮侧：整片均匀半透明，不做环带遮罩（2026-12-09）。**
+   环带方案（外缘低 alpha、面心不透明）在亮侧试过两轮：无论过渡坡是 14px 还是更宽，
+   它都是一圈内缩的矩形 alpha 台阶 —— 用户验收两次指出读作「主矩形里套了个子矩形，
+   子矩形只是做了个柔化边缘的处理」，而不是高光。真正的玻璃边缘不靠「边缘比面心更透」
+   来表达，而靠迎光边的镜面高光（见面板 box-shadow）与 optics 层的位移。
+   因此亮侧取消遮罩，用 `opacity` 让整片均匀半透明：面心与边缘同一档透明度，
+   不存在可分辨的内缩矩形；近三成后方画面透出来，边缘位移仍可见。
 
-   `mask` 的形状：外缘 0–8px 恒为 alpha .18（**正好覆盖整个折射环带**），8–14px
-   smoothstep 收到 1，14px 以里恒为 1。
-   **半透明区必须覆盖整个环带**：位移在 0–BAND 都发生，只把最外几 px 做成半透明、
-   更早就收到不透明，会把环带内段的位移全部吃掉——02c 实测那样做 shipped 环带
-   只剩 0.43 CSS px（`verdict2/light-impl`），把半透明铺满环带后才回到可用量级。
-   平台段是必要的 —— 从边缘起就线性衰减会把位移峰值压在最外 1–2px（正好被 1px 边框和
-   圆角最陡处吃掉），测出来「看着有、整体没有」。
+   **暗侧保持面心透明、四周 64px 染色**（用户已认可），遮罩写在暗侧规则里，与亮侧互不牵连。
 
-   **2026-12-09 收窄 22/32 → 8/14（用户验收反馈）。** 22px 环带 + 32px 过渡意味着
-   面板上下各约 54px 必须是半透明，占总高 308px 的 35%；用户看到的是「玻璃只占中部
-   一小块、上下有大片面积没有材质」。收窄到 8/14px 后不透明区从约 65% 提到约 87%，
-   玻璃质感覆盖整块面板；折射保留在最外 8px，仍落在 02c 实测的满强度平台段内。
-   染色色系不动（用户明确要求本轮只调面积）。 */
+   历史（保留备查）：02c 实测面板染色 alpha 0.91 时环带位移被压到 0.6–1.3 CSS px，
+   降到 0.22 后回到 2–3 CSS px；遮罩反转成「外圈 64px 不透明 / 面心透明」时，
+   红色染色层取证实测证明折射被整圈盖死。 */
 .issue-widget-synthwave .issue-widget-panel::before {
   content: '';
   position: absolute;
@@ -4548,9 +4545,26 @@
   border-radius: inherit;
   pointer-events: none;
   background-image:
-    radial-gradient(ellipse at 9% 0%, rgba(255, 255, 255, 0.68), transparent 62%),
+    radial-gradient(ellipse at 50% -6%, rgba(255, 255, 255, 0.16), transparent 58%),
     radial-gradient(ellipse at 112% 84%, var(--jysw-w-glass-deep), transparent 82%),
     linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 12%, var(--jysw-w-glass-warm) 86%, var(--jysw-w-glass-rose) 100%);
+  -webkit-mask-image: none;
+  mask-image: none;
+  /* 整片均匀半透明：不做「边缘更透、面心更实」的环带。环带是内缩的矩形 alpha 台阶，
+     无论怎么柔化都读作「主矩形里套了个子矩形」；真正的玻璃边缘靠迎光边的镜面高光
+     与 optics 层的位移来表达。透明度取 0.72 —— 够实，读数区底色稳定；
+     又留出近三成后方画面，让边缘位移透得出来。 */
+  opacity: 0.72;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel::before {
+  background-image:
+    radial-gradient(ellipse at 10% 0%, rgba(224, 151, 240, 0.27), transparent 60%),
+    radial-gradient(ellipse at 94% 88%, var(--jysw-w-glass-deep), transparent 82%),
+    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 14%, var(--jysw-w-glass-warm) 86%, var(--jysw-w-glass-rose) 100%);
+  /* 暗侧保持 2026-12-09 用户已认可的外观：面心透明、四周 64px 染色。
+     亮侧本轮取消遮罩、改为整片均匀半透明（见上方基础规则），遮罩因此只在暗侧写，
+     两条互不牵连。 */
   -webkit-mask-image:
     linear-gradient(to right, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%),
     linear-gradient(to bottom, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%);
@@ -4559,13 +4573,7 @@
     linear-gradient(to right, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%),
     linear-gradient(to bottom, #000 0, transparent 64px, transparent calc(100% - 64px), #000 100%);
   mask-composite: add;
-}
-
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel::before {
-  background-image:
-    radial-gradient(ellipse at 10% 0%, rgba(224, 151, 240, 0.27), transparent 60%),
-    radial-gradient(ellipse at 94% 88%, var(--jysw-w-glass-deep), transparent 82%),
-    linear-gradient(145deg, var(--jysw-w-glass-thin) 0%, var(--jysw-w-glass-warm) 14%, var(--jysw-w-glass-warm) 86%, var(--jysw-w-glass-rose) 100%);
+  box-shadow: none;
 }
 
 .issue-widget-synthwave .issue-widget-panel {
@@ -4583,9 +4591,15 @@
   color: var(--jysw-w-ink);
   background-color: transparent;
   background-image: none;
+  /* 暗缝内侧的局部高光按光源方向分边：上缘迎光最亮，两侧次之，下缘背光最弱
+     （Frutiger Aero 窗框与 Liquid Glass 的边高光都是这个分布）。柔光也只贴迎光的两条边，
+     不用一圈均匀的内缘辉光 —— 内阴影跟着盒子走，均匀一圈会读成「主矩形里套了个子矩形」。
+     暗侧另有自己的 box-shadow 覆盖，不受此条影响。 */
   box-shadow:
-    inset 0 0 0 1px var(--jysw-w-edge),
-    inset 0 0 0 2px rgba(255, 255, 255, 0.15),
+    inset 0 1px 0 var(--jysw-w-edge),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.55),
+    inset -1px 0 0 rgba(255, 255, 255, 0.55),
     inset 0 -18px 30px -25px var(--jysw-w-seam);
 }
 
@@ -4642,6 +4656,17 @@
   background-size: 100% 4px, 100% 100%;
   opacity: 0.7;
   mix-blend-mode: screen;
+}
+
+/* 亮侧镜面高光：顶缘一条**有清晰下边界**的光泽带。
+   Frutiger Aero 的窗玻璃就是这种硬边光泽 —— 柔光渐变读作「边缘做了柔化处理」，
+   不是高光（2026-12-09 用户验收指出）。光泽带只压亮侧；暗侧沿用既有扫描线与斜向反光。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-widget-glass-surface {
+  background-image:
+    repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.09) 0 1px, transparent 1px 4px),
+    linear-gradient(112deg, transparent 10%, rgba(255, 255, 255, 0.34) 17%, transparent 26%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0.26) 8px, rgba(255, 255, 255, 0) 9px);
+  background-size: 100% 4px, 100% 100%, 100% 100%;
 }
 
 .issue-widget-synthwave .issue-widget-glass-surface::after {

@@ -663,11 +663,16 @@ for (const themeMode of ['light', 'dark'] as const) {
     await expect(reader.locator(`[data-juya-variant="${variant}"]`).first()).toBeVisible()
     await expect(root).toHaveAttribute('data-issue-widget-variant', variant)
     await expect(panel).toHaveCSS('border-top-width', '1px')
-    await expect(panel).toHaveCSS('background-image', /linear-gradient/)
+    // 票 02 四层架构：染色从面板 background-image 拆到面板 ::before（tint 层），
+    // 面板自身 background-image 置 none，才能让下方 optics 层的位移透出来。
+    await expect(panel).toHaveCSS('background-image', 'none')
+    await expect
+      .poll(() => panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+      .toMatch(/linear-gradient/)
     await expect(panel.locator('.issue-widget-glass-surface')).toHaveCSS('background-image', /linear-gradient/)
     await page.screenshot({ path: testInfo.outputPath(`${themeMode}-page.png`), fullPage: true })
     await panel.screenshot({ path: testInfo.outputPath(`${themeMode}-panel.png`) })
-    const synthwaveSurface = await panel.evaluate((element) => getComputedStyle(element).backgroundImage)
+    const synthwaveSurface = await panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage)
 
     const currentIssue = panel.getByRole('button', { name: '2026年8月28日' })
     await currentIssue.focus()
@@ -700,14 +705,18 @@ for (const themeMode of ['light', 'dark'] as const) {
     }
     await choose(themeMode === 'light' ? '纸感精读式' : '暗夜精修式')
     await expect(root).toHaveCount(0)
-    await expect(panel).not.toHaveCSS('background-image', synthwaveSurface)
+    await expect
+      .poll(() => panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+      .not.toBe(synthwaveSurface)
     await choose('关闭（使用通用样式）')
     await expect(reader.locator('.reader-body')).toBeVisible()
     await expect(root).toHaveCount(0)
     await expect(panel).toHaveCSS('background-image', 'none')
     await choose('蒸汽梦核式')
     await expect(root).toHaveAttribute('data-issue-widget-variant', variant)
-    await expect(panel).toHaveCSS('background-image', synthwaveSurface)
+    await expect
+      .poll(() => panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+      .toBe(synthwaveSurface)
   })
 }
 

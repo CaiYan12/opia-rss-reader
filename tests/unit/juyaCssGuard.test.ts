@@ -8627,3 +8627,102 @@ describe('synthwave 阅读小组件占用与焦点边界守卫（票 07）', () 
     }
   })
 })
+
+describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
+  /** 蒸汽梦核式段（段头 → 下一段「暗夜精修式」段头）。 */
+  const synthSection = (): string => css.slice(css.indexOf('蒸汽梦核式'), css.indexOf('暗夜精修式'))
+  const code = (): string => synthSection().replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = (): Array<{ head: string; body: string }> =>
+    [...code().matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({
+      head: match[1]!.trim(),
+      body: match[2]!
+    }))
+  const ruleBy = (selector: string): string =>
+    rules().find((rule) => rule.head === selector)?.body ?? ''
+
+  it('① optics 层是唯一承担 backdrop-filter 的层，且定位圆角与面板一致', () => {
+    // 四层架构里只有第 0 层（optics）允许 backdrop-filter；内容层绝不进入任何滤镜，
+    // 否则读数会跟着背景一起位移（票 02 硬判据「前景文字不位移」）。
+    const optics = ruleBy('.issue-widget-synthwave .issue-widget-optics')
+    expect(optics, 'optics 层规则必须存在').not.toBe('')
+    expect(decl(optics, 'position'), 'optics 层须绝对定位在面板布局框内').toBe('absolute')
+    expect(decl(optics, 'pointer-events'), 'optics 层不得拦截指针').toBe('none')
+    expect(decl(optics, 'z-index'), 'optics 层位于栈底').toBe('0')
+
+    // 反向：**小组件元素**不得再挂 backdrop-filter 或 url() 滤镜
+    // （`.juya-entry` 等页面级规则有自己的毛玻璃，不属于本票作用域，故按选择器收窄；
+    //  @supports / @media 块头是条件包裹，不是元素规则本身，也跳过）
+    for (const rule of rules()) {
+      if (rule.head.startsWith('@')) continue
+      if (!rule.head.includes('.issue-widget')) continue
+      if (rule.head.includes('.issue-widget-optics')) continue
+      const bf = decl(rule.body, 'backdrop-filter')
+      expect(bf, `小组件内只有 optics 层可承担 backdrop-filter：${rule.head}`).toBe('')
+      const filter = decl(rule.body, 'filter')
+      expect(filter.startsWith('url('), `不得对自身像素套 url() 滤镜：${rule.head}`).toBe(false)
+    }
+  })
+
+  it('② 染色已从面板 background-image 拆到 ::before，且环带处做半透明遮罩', () => {
+    // 票 02 的核心结构改造：面板自身 background-image 必须是 none，染色落在 ::before，
+    // 否则位移会被 alpha .91 的静态染色连同估计一起吃掉（实测环带只剩 0.4–1.3 CSS px）。
+    const panelRules = rules().filter((rule) => rule.head === '.issue-widget-synthwave .issue-widget-panel')
+    expect(panelRules.length, '面板基础规则必须存在').toBeGreaterThan(0)
+    const panelBody = ruleBy('.issue-widget-synthwave .issue-widget-panel')
+    expect(decl(panelBody, 'background-image'), '面板自身不再画染色').toBe('none')
+    expect(decl(panelBody, 'isolation'), '面板仍是后景根，optics 才必须是兄弟').toBe('isolate')
+
+    const tint = ruleBy('.issue-widget-synthwave .issue-widget-panel::before')
+    expect(tint, '染色层 ::before 规则必须存在').not.toBe('')
+    expect(decl(tint, 'background-image'), '染色落在独立的 ::before 层').toContain('linear-gradient')
+    expect(decl(tint, 'pointer-events'), '染色层不得拦截指针').toBe('none')
+    expect(decl(tint, 'mix-blend-mode'), '染色层不得用混合模式（会与 optics 采样相争）').toBe('')
+
+    // 环带半透明：遮罩里必须出现低于 1 的 alpha，且平台段宽度覆盖折射环带的 22px
+    const mask = decl(tint, 'mask-image') || decl(tint, '-webkit-mask-image')
+    expect(mask, '染色层须有环带遮罩').toContain('linear-gradient')
+    const alphas = [...mask.matchAll(/rgba\(0,\s*0,\s*0,\s*([\d.]+)\)/g)].map((m) => Number.parseFloat(m[1]!))
+    expect(alphas.length, '遮罩须含半透明停点').toBeGreaterThan(0)
+    expect(Math.min(...alphas), '遮罩最小 alpha 必须真的半透明').toBeLessThan(0.5)
+    const pxStops = pxValues(mask)
+    expect(Math.max(...pxStops), '半透明平台须覆盖 22px 折射环带').toBeGreaterThanOrEqual(22)
+  })
+
+  it('③ 暗侧同样成立（染色与遮罩分变体），并保留票 01 的深缝与内高光', () => {
+    const darkTint = ruleBy(".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel::before")
+    expect(darkTint, '暗侧染色层规则必须存在').not.toBe('')
+    expect(decl(darkTint, 'background-image'), '暗侧染色同样落在 ::before').toContain('linear-gradient')
+    const darkPanel = ruleBy(".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel")
+    expect(decl(darkPanel, 'background-image'), '暗侧面板同样不再画染色').toBe('none')
+    // 票 01 材质语言：深色内嵌接缝 + 内侧高光仍在面板本身上。
+    // 接缝写在亮侧基础规则里（暗侧只换 --jysw-w-seam 这枚 token 并覆盖 box-shadow），
+    // 所以两条规则各断言它负责的那一半，而不是要求每条都写全。
+    const lightPanel = ruleBy('.issue-widget-synthwave .issue-widget-panel')
+    expect(decl(lightPanel, 'border'), '接缝须保留在面板自身').toContain('var(--jysw-w-seam)')
+    expect(decl(lightPanel, 'box-shadow'), '亮侧内侧高光须保留').toContain('inset')
+    expect(decl(darkPanel, 'box-shadow'), '暗侧内侧高光须保留').toContain('inset')
+    // 暗侧接缝靠 token 分变体：两套 --jysw-w-seam 都必须存在且不同
+    const lightSeam = css.match(/\.issue-widget-synthwave\[data-issue-widget-variant='synthwave-light'\] \{[^}]*--jysw-w-seam:\s*([^;]+);/)?.[1]
+    const darkSeam = css.match(/\.issue-widget-synthwave\[data-issue-widget-variant='synthwave-dark'\] \{[^}]*--jysw-w-seam:\s*([^;]+);/)?.[1]
+    expect(lightSeam, '亮侧接缝 token 必须存在').toBeTruthy()
+    expect(darkSeam, '暗侧接缝 token 必须存在').toBeTruthy()
+    expect(lightSeam).not.toBe(darkSeam)
+  })
+
+  it('④ 内容层高于 shine 与 tint：读数和图标不进入滤镜', () => {
+    const clock = ruleBy('.issue-widget-synthwave .issue-clock[data-synthwave-clock]')
+    const calendar = ruleBy('.issue-widget-synthwave .issue-calendar')
+    for (const [name, body] of [['时钟', clock], ['日历', calendar]] as const) {
+      expect(body, `${name}规则必须存在`).not.toBe('')
+      expect(Number.parseInt(decl(body, 'z-index') || '0', 10), `${name}须压在染色与高光之上`).toBeGreaterThan(0)
+      expect(decl(body, 'backdrop-filter'), `${name}不得进入 backdrop-filter`).toBe('')
+    }
+  })
+
+  it('⑤ 引擎不支持 url() 滤镜时有纯 blur + 染色的回落', () => {
+    const fallback = rules().find((rule) => rule.head.includes('@supports not (backdrop-filter: url('))
+    expect(fallback, '须提供 @supports 回落').toBeTruthy()
+    // 回落里把遮罩去掉，环带读作实色厚玻璃边，而不是「一块没渲染完的洞」
+    expect(fallback!.body, '回落须取消环带遮罩').toContain('mask-image: none')
+  })
+})

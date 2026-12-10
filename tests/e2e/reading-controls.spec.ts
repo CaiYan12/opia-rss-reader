@@ -4600,7 +4600,7 @@ test.describe('蒸汽梦核式期号日历', () => {
 
   /** 从元素截图里取「今天角点中心像素」与其「格底像素」，返回实测对比度。
    *  折角固定在右上角（顶到外缘、11×11），刻痕在底部中间，两者不重叠，
-   *  所以左下角内 3px 是干净衬底。 */
+   *  在左下侧取样，避开圆角、内描边、居中的日期数字和刻痕。 */
   const sampleCornerContrast = async (
     page: Page,
     day: Locator
@@ -4613,7 +4613,7 @@ test.describe('蒸汽梦核式期号日历', () => {
     }
     const hex = (rgb: number): string => `#${rgb.toString(16).padStart(6, '0')}`
     const corner = at(png.width - 4, 4)
-    const base = at(3, png.height - 4)
+    const base = at(6, png.height - 7)
     return { corner: hex(corner), base: hex(base), ratio: contrastRatio(corner, base) }
   }
 
@@ -4667,17 +4667,25 @@ test.describe('蒸汽梦核式期号日历', () => {
     // 所以按极差断言，不按字符串相等 —— 真正的重排会差一个数量级以上。
     const spread = (widths: number[]): number => Math.max(...widths) - Math.min(...widths)
     expect(spread(august.cellWidths), '七列日期格等宽（极差 < 0.1px）').toBeLessThan(0.1)
-    // 方形键面：高度跟随列宽（不是 base 层固定的 24px 行高）。
     for (const [index, height] of august.cellHeights.entries()) {
-      expect(height, `第 ${index + 1} 格的宽高比应为 1:1`).toBeCloseTo(august.cellWidths[index]!, 1)
+      expect(august.cellWidths[index]! / height).toBeCloseTo(1.07, 2)
     }
 
-    // 翻月键与网格左右两端同轴，月份居中
+    // B 玻璃栏与网格同宽，两枚键在栏内对称内嵌。
     const gridBox = (await grid.boundingBox())!
     const prevBox = (await prev.boundingBox())!
     const nextBox = (await next.boundingBox())!
-    expect(prevBox.x).toBeCloseTo(gridBox.x, 0)
-    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width, 0)
+    const band = calendar.locator('.issue-calendar-header')
+    const bandBox = (await band.boundingBox())!
+    expect(bandBox.x).toBeCloseTo(gridBox.x, 1)
+    expect(bandBox.width).toBeCloseTo(gridBox.width, 1)
+    expect(bandBox.y + bandBox.height).toBeLessThan(gridBox.y)
+    expect(prevBox.x - bandBox.x).toBeCloseTo(3, 1)
+    expect(bandBox.x + bandBox.width - nextBox.x - nextBox.width).toBeCloseTo(3, 1)
+    await expect(band).toHaveCSS('backdrop-filter', 'blur(8px) saturate(1.16)')
+    for (const key of [prev, next]) {
+      expect(await key.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+    }
     // 禁用键只退暗、不消失：本用例起点即首月（prev 禁用）
     await expect(prev).toBeDisabled()
     expect(await prev.evaluate((el) => (el as HTMLElement).offsetWidth)).toBeGreaterThan(0)
@@ -4710,6 +4718,25 @@ test.describe('蒸汽梦核式期号日历', () => {
       right: -1
     })
     expect(todayMarkers.borderColor, '未选中的今天整格描边取今天色').toBe(todayMarkers.cornerColor)
+
+    // 真实指针按住时同时匹配 hover 和 active，检查凸起阴影确实被按压态替换。
+    await expect(today).toHaveCSS('backdrop-filter', 'blur(7px) saturate(1.08)')
+    await today.hover()
+    await expect(today).toHaveCSS('border-color', todayMarkers.cornerColor)
+    const hoverShadow = await today.evaluate(el => getComputedStyle(el).boxShadow)
+    await page.mouse.down()
+    try {
+      await expectTranslation(today, 0, 1)
+      const downShadow = await today.evaluate(el => getComputedStyle(el).boxShadow)
+      expect(downShadow).not.toBe(hoverShadow)
+      expect(downShadow).toMatch(/0px 2px 4px 0px inset/)
+      expect(await today.evaluate(el => getComputedStyle(el).borderColor)).toBe(todayMarkers.cornerColor)
+    } finally {
+      await page.mouse.move(0, 0)
+      await page.mouse.up()
+    }
+    await expectTranslation(today, 0, 0)
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
 
     // ③ 无期号：普通 span、不可操作、无刻痕无角点、字色比可打开的格更淡（语义，不钉色值）
     await expect(blank).toHaveCount(1)
@@ -5126,11 +5153,9 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       expect(columnWidth, '每列可点面积不小于 24px').toBeGreaterThanOrEqual(24)
       const prevBox = (await prev.boundingBox())!
       const nextBox = (await next.boundingBox())!
-      expect(prevBox.x, '翻月键左缘与网格左缘同轴').toBeCloseTo(gridBox.x, 0)
-      expect(nextBox.x + nextBox.width, '翻月键右缘与网格右缘同轴').toBeCloseTo(
-        gridBox.x + gridBox.width,
-        0
-      )
+      const navInset = themeMode === 'light' ? 3 : 0
+      expect(prevBox.x - gridBox.x).toBeCloseTo(navInset, 1)
+      expect(gridBox.x + gridBox.width - nextBox.x - nextBox.width).toBeCloseTo(navInset, 1)
       expect(calendarOnly.panelScrollOverflow, '单开日历不得横向溢出').toBeLessThanOrEqual(0)
       expect(calendarOnly.anchorRight).toBeCloseTo(combined.anchorRight, 0)
       report.push(calendarOnly)
@@ -5482,7 +5507,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     })
   ]
 
-  test('亮侧浅凹键：悬停/按下/焦点三态可辨，外壳与日期列不动，禁用键 hover 仍留键面', async ({ page }, testInfo) => {
+  test('亮侧连体玻璃翻月键：悬停/按下/焦点三态可辨，外壳与日期列不动，禁用键 hover 仍留键面', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
     const widgets = DEFAULT_SETTINGS.readingWidgets
@@ -5514,10 +5539,10 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await expect(prev).toBeEnabled()
     await expect(next).toBeEnabled()
 
-    // ① 静止态就是浅凹键：键面不是透明的，浅凹由内阴影（上缘高光 + 下缘暗缝）给出，
-    //    而不是外阴影（外阴影会读成凸起）。
+    // ① 静止键面借连体栏透光，渐变与内阴影描出轮廓。
     const rest = await restKey(next)
-    expect(rest.background).not.toBe('rgba(0, 0, 0, 0)')
+    await expect(next).toHaveCSS('background-image', /linear-gradient/)
+    expect(rest.background).toBe('rgba(0, 0, 0, 0)')
     expect(rest.boxShadow, '浅凹必须用内阴影').toContain('inset')
     // 亮侧「接到日光」：键面读作受光面（近白）。面板底是渐变，无法直接比，
     // 故用键面自身亮度作受光判据，暗侧用例再用同一函数反证「留在暗处」。
@@ -5530,9 +5555,6 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
       }
       return 0.2126 * channel(Number(m[1])) + 0.7152 * channel(Number(m[2])) + 0.0722 * channel(Number(m[3]))
     }
-    // 键面带 alpha，衬底是玻璃面板的渐变，无法直接比 —— 用「键面自身是否近白」作受光判据：
-    // 亮侧键面亮度必须显著高于暗侧键面亮度（下面暗侧用例反证），这里锁住「不透明底色 + 高亮度」。
-    expect(luminance(rest.background), '亮侧键面读作受光面（近白）').toBeGreaterThan(0.85)
 
     // ② 外壳与日期列的稳定基线
     const shellBefore = await readShellStability(panel, grid)
@@ -5575,11 +5597,8 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const octoberGrid = (await grid.boundingBox())!
     const octoberPrev = (await prev.boundingBox())!
     const octoberNext = (await next.boundingBox())!
-    expect(octoberPrev.x, '翻月后左键仍与网格左缘同轴').toBeCloseTo(octoberGrid.x, 0)
-    expect(
-      octoberNext.x + octoberNext.width,
-      '翻月后右键仍与网格右缘同轴'
-    ).toBeCloseTo(octoberGrid.x + octoberGrid.width, 0)
+    expect(octoberPrev.x - octoberGrid.x).toBeCloseTo(3, 1)
+    expect(octoberGrid.x + octoberGrid.width - octoberNext.x - octoberNext.width).toBeCloseTo(3, 1)
     expect(octoberPrev.width, '翻月后键位宽度不变').toBeCloseTo(rest.width, 1)
     expect(octoberPrev.height).toBeCloseTo(rest.height, 1)
     // 换月后立刻可继续操作（没有「等动画跑完」的窗口）
@@ -5866,8 +5885,8 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const gridBox = (await grid.boundingBox())!
     const prevBox = (await prev.boundingBox())!
     const nextBox = (await next.boundingBox())!
-    expect(prevBox.x).toBeCloseTo(gridBox.x, 0)
-    expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width, 0)
+    expect(prevBox.x - gridBox.x).toBeCloseTo(3, 1)
+    expect(gridBox.x + gridBox.width - nextBox.x - nextBox.width).toBeCloseTo(3, 1)
     expect(prevBox.width).toBeCloseTo(nextBox.width, 1)
 
     // ⑦ 存证：减少动效下的静态终态（悬停 + 焦点）—— 与亮侧启用键同一套键态
@@ -6456,15 +6475,15 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     expect(back.gridWidth).toBeCloseTo(august.gridWidth, 1)
     expect(back.gridLeft).toBeCloseTo(august.gridLeft, 1)
     expect(back.nextRight).toBeCloseTo(august.nextRight, 1)
-    // 翻月键与七列网格同轴（左右两端），翻月前后都成立
-    expect(august.prevLeft, '翻月键左缘与网格左缘同轴').toBeCloseTo(august.gridLeft, 0)
-    expect(august.nextRight, '翻月键右缘与网格右缘同轴').toBeCloseTo(august.gridRight, 0)
-    expect(sep.prevLeft).toBeCloseTo(sep.gridLeft, 0)
-    expect(sep.nextRight).toBeCloseTo(sep.gridRight, 0)
+    // 翻月前后，两端翻月键都保持内嵌且对称。
+    for (const month of [august, sep]) {
+      expect(month.prevLeft - month.gridLeft).toBeCloseTo(3, 1)
+      expect(month.gridRight - month.nextRight).toBeCloseTo(3, 1)
+    }
     expect(august.minCell, '七列可点面积不得低于 24px').toBeGreaterThanOrEqual(24)
   })
 
-  test('暗侧与亮侧占用逐项一致；收起与展开的判定口径同一', async ({ page }) => {
+  test('暗侧与亮侧外壳占用一致；收起与展开的判定口径同一', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
@@ -6500,12 +6519,12 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     expect(dark.variant).toBe('synthwave-dark')
     const darkCal = await readCalendarGeometry(panel)
 
-    // 玻璃染色与内描边不改变几何：占用逐项相同
+    // 亮侧为日期键留缝而加宽内网格，外壳占用与暗侧一致。
     expect(dark.panelWidth).toBe(light.panelWidth)
     expect(dark.room).toBe(light.room)
     expect(dark.threshold).toBe(light.threshold)
     expect(dark.expanded).toBe(light.expanded)
-    expect(darkCal.gridWidth).toBeCloseTo(lightCal.gridWidth, 1)
+    expect(lightCal.gridWidth - darkCal.gridWidth).toBeCloseTo(8, 1)
     expect(darkCal.gutter).toBeCloseTo(lightCal.gutter, 1)
 
     // 收起态：判定仍读面板布局宽（scale 只缩绘制盒），可见占用换成胶囊

@@ -4387,7 +4387,7 @@
    3 content  面板里的标签、读数、图标、焦点环 —— 不进任何 filter / backdrop-filter
    2 shine    .issue-widget-glass-surface（Fresnel 边高光 + 扫描线）
    1 tint     .issue-widget-panel 自身的 background-image / box-shadow（染色与接缝）
-   0 optics   .issue-widget-optics —— 唯一承担 backdrop-filter 的层
+   0 optics   .issue-widget-optics —— 唯一承担背景折射的层，亮侧 A+B 日历另有局部模糊
    ```
    **optics 为什么必须落在面板上、而 tint 留在面板自身**：
    - optics 是面板的**兄弟**，采样真实阅读背景（面板自带 `isolation: isolate`，
@@ -4428,26 +4428,24 @@
   --jysw-w-cal-today-on-key: #ffb3e0;
   --jysw-w-cal-current: #8b2857;
   --jysw-w-cal-current-ink: #fff4fb;
-  /* A 型半透明磨砂日期键与 B 型连体月份栏（2026-12-10，仅亮侧）。
-     粉橙取自面板与日间场景；左上反光只照到键面的一部分，下缘浅粉微渐变与
-     2px 薄底边分开交代厚度。磨砂感由半透明面与面板已有 optics 层共同承担，
-     日期键不另设 backdrop-filter（票 02 限定 optics 为唯一滤镜层）。 */
-  --jysw-w-cal-reflect: rgba(255, 253, 241, 0.72);
-  --jysw-w-cal-reflect-mid: rgba(255, 248, 226, 0.23);
-  --jysw-w-cal-key-warm: rgba(255, 246, 230, 0.5);
-  --jysw-w-cal-key-blush: rgba(255, 231, 211, 0.43);
-  --jysw-w-cal-key-rose: rgba(239, 170, 196, 0.48);
-  --jysw-w-cal-key-rule: rgba(169, 88, 117, 0.42);
-  --jysw-w-cal-key-highlight: rgba(255, 254, 240, 0.96);
-  --jysw-w-cal-key-cast: rgba(136, 41, 85, 0.17);
-  --jysw-w-cal-key-press: rgba(204, 98, 147, 0.31);
-  --jysw-w-cal-key-press-shade: rgba(141, 36, 93, 0.44);
-  --jysw-w-cal-band-reflect: rgba(255, 254, 242, 0.58);
-  --jysw-w-cal-band-warm: rgba(255, 239, 215, 0.5);
-  --jysw-w-cal-band-rose: rgba(239, 173, 196, 0.34);
-  --jysw-w-cal-band-edge: rgba(167, 82, 112, 0.48);
-  --jysw-w-cal-band-key-rule: rgba(166, 84, 115, 0.4);
-  --jysw-w-cal-band-cast: rgba(136, 41, 85, 0.15);
+  /* A+B：日历表面局部磨砂，页面背景的折射仍由 optics 承担。 */
+  --jysw-w-cal-reflect: #fffdf1b8;
+  --jysw-w-cal-reflect-mid: #fff8e23b;
+  --jysw-w-cal-key-warm: #fff6e680;
+  --jysw-w-cal-key-blush: #ffe7d36d;
+  --jysw-w-cal-key-rose: #efaac479;
+  --jysw-w-cal-key-rule: #a958756b;
+  --jysw-w-cal-key-highlight: #fffef0f5;
+  --jysw-w-cal-key-cast: #8829552b;
+  --jysw-w-cal-key-press: #cc62934f;
+  --jysw-w-cal-key-press-shade: #8d245d70;
+  --jysw-w-cal-key-current-top: #a73265;
+  --jysw-w-cal-key-current-bottom: #802146;
+  --jysw-w-cal-band-warm: #fff2dfaa;
+  --jysw-w-cal-band-rose: #ffbcca62;
+  --jysw-w-cal-band-edge: #ad647686;
+  --jysw-w-cal-band-key-rule: #b45a7755;
+  --jysw-w-cal-band-cast: #8b265529;
   /* 浅凹键（票 05）：亮侧键槽承接日光 —— 键面比面板亮一档，上缘一道纯白内高光、
      下缘一道品红内暗缝，读作「嵌进玻璃的一小块受光面」。
      悬停只让槽里多接一点光（键面微提亮 + 上缘高光加强），描边留在常态那一族；
@@ -4513,7 +4511,7 @@
   --jysw-w-key-press-ink: #1a0620;
 }
 
-/* ---- optics 层（第 0 层）：唯一承担 backdrop-filter 的层 ----
+/* ---- optics 层（第 0 层）：背景折射 ----
    与面板同尺寸、同圆角，作为面板的**兄弟**落在面板布局框内、z 序在面板之下。
    `pointer-events: none` 且无内容，纯光学层。
    尺寸由组件按面板实测 border-box 内联写入（ResizeObserver 重建贴图时同步），
@@ -5192,113 +5190,94 @@
   opacity: 0.9;
 }
 
-/* 亮侧 A+B 原型（2026-12-10）：月份栏连体，未选中的可打开日期独立成键。
-   B 先给年月与两端翻月键同一条受光横条，端头是横条里嵌入的方形浅凹键。
-   横条与日期网格共用日历内衬的左右边界，年月仍在两键之间居中。
-   B 只作用于亮侧：共用翻月键/月份的暗侧与其它主题规则不动。 */
+/* 为键间留缝后，略收日历内衬，让七列仍有至少 24px 的键宽。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar {
+  padding-inline: calc(0.6rem - 4px);
+}
+
+/* B：翻月键嵌在同一条圆角玻璃栏内，与星期标题留出间距。 */
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-header {
-  padding: 4px 0;
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  min-height: 34px;
+  margin-bottom: 6px;
+  padding: 2px;
   border: 1px solid var(--jysw-w-cal-band-edge);
-  border-inline: 0;
-  border-radius: 9px;
-  background-image:
-    linear-gradient(180deg, var(--jysw-w-cal-band-reflect) 0, transparent 13px),
-    linear-gradient(105deg, var(--jysw-w-cal-band-warm), var(--jysw-w-cal-band-rose));
-  box-shadow:
-    inset 0 1px var(--jysw-w-cal-key-highlight),
-    inset 0 -1px var(--jysw-w-cal-band-edge),
-    0 2px 4px var(--jysw-w-cal-band-cast);
+  border-radius: 22px;
+  background-image: linear-gradient(150deg, var(--jysw-w-cal-band-warm), var(--jysw-w-cal-band-rose));
+  backdrop-filter: blur(8px) saturate(1.16);
+  box-shadow: inset 0 1px #fff, 0 2px #c78194, 0 4px 7px var(--jysw-w-cal-band-cast);
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav {
-  width: 1.4rem;
-  height: 1.4rem;
+  width: 100%;
+  height: 26px;
   border-color: var(--jysw-w-cal-band-key-rule);
-  border-radius: 5px;
-  background-color: var(--jysw-w-cal-well);
-  background-image: linear-gradient(180deg, var(--jysw-w-cal-band-reflect) 0, transparent 10px);
-  box-shadow:
-    inset 0 1px var(--jysw-w-cal-key-highlight),
-    inset 0 -1px var(--jysw-w-key-shade),
-    0 1px var(--jysw-w-cal-band-cast);
+  border-radius: 18px;
+  background-color: transparent;
+  background-image: linear-gradient(140deg, #fff7ed70, #ffd6c23f);
+  box-shadow: inset 0 1px #fff8, inset 0 -1px #ac5f774a;
 }
 
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:first-child {
-  margin-inline-start: -1px;
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:disabled {
+  opacity: 0.6;
+  background-color: #b6567a19;
+  background-image: none;
 }
 
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:last-child {
-  margin-inline-end: -1px;
-}
-
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:first-child::before,
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:last-child::before {
-  content: '';
-  position: absolute;
-  top: 15px;
-  bottom: -22px;
-  width: 22px;
-  border-inline: 1px solid var(--jysw-w-cal-band-edge);
-  border-bottom: 1px solid var(--jysw-w-cal-band-edge);
-  border-radius: 0 0 9px 9px;
-  background-image:
-    linear-gradient(180deg, var(--jysw-w-cal-band-warm) 0, var(--jysw-w-cal-band-rose) 12px);
-  pointer-events: none;
-}
-
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:first-child::before {
-  left: -1px;
-}
-
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:last-child::before {
-  right: -1px;
-}
-
-/* A 型日期键：未选中的可打开日期各自是一枚独立的半透明磨砂键。
-   左上暖白反光、右下浅粉、1px 淡莓边与 2px 薄底边；键间 3px 竖缝、4px 横缝。
-   按下只下沉 1px，日期格仍占原网格轨道，所以外壳与相邻日期不重排。
-   这条规则不碰无期号的 span、当前期号、暗侧浅凹键或其它七种风格。 */
+/* A：各日期键透出面板底色。按下时沿用面内反光，撤去凸起的底边。 */
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-grid {
   column-gap: 3px;
   row-gap: 4px;
-  padding-block: 1px 3px;
+  padding-block: 3px;
+  border-top: 1px solid #b2648470;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-day-synth {
+  aspect-ratio: 1.07;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']) {
   color: var(--jysw-w-clock);
   border-color: var(--jysw-w-cal-key-rule);
   border-radius: 7px;
-  background-color: var(--jysw-w-cal-well);
+  background-color: transparent;
   background-image:
     radial-gradient(ellipse at 16% -12%, var(--jysw-w-cal-reflect), var(--jysw-w-cal-reflect-mid) 43%, transparent 72%),
     linear-gradient(153deg, var(--jysw-w-cal-key-warm) 3%, var(--jysw-w-cal-key-blush) 51%, var(--jysw-w-cal-key-rose) 100%);
+  backdrop-filter: blur(7px) saturate(1.08);
   box-shadow:
     inset 0 1px var(--jysw-w-cal-key-highlight),
-    inset 0 -1px var(--jysw-w-key-shade),
-    0 2px 0 var(--jysw-w-key-shade),
+    inset 1px 0 #fff7df72,
+    inset 0 -1px #9f426f34,
+    0 2px 0 #ae668187,
     0 3px 5px var(--jysw-w-cal-key-cast);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']):hover:where(:not(:active)) {
+  border-color: #a94b747e;
+  background-color: #fff2d869;
+  box-shadow:
+    inset 0 1px #fff,
+    inset 1px 0 #fffae5b7,
+    inset 0 -1px #b1547e42,
+    0 2px 0 #a5597c9c,
+    0 3px 6px #85295538;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']):active {
   transform: translateY(1px);
+  border-color: #a84472b3;
   background-color: var(--jysw-w-cal-key-press);
-  background-image: linear-gradient(var(--jysw-w-cal-key-press), var(--jysw-w-cal-key-press));
-  box-shadow:
-    inset 0 2px 4px var(--jysw-w-cal-key-press-shade),
-    inset 0 -1px var(--jysw-w-cal-key-highlight),
-    0 0 transparent;
+  box-shadow: inset 0 2px 4px var(--jysw-w-cal-key-press-shade), inset 0 -1px #fff3de83, 0 1px #b45e83a3;
 }
 
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']):hover {
-  background-color: var(--jysw-w-cal-well);
-  background-image:
-    radial-gradient(ellipse at 16% -12%, var(--jysw-w-cal-reflect), var(--jysw-w-cal-reflect-mid) 43%, transparent 72%),
-    linear-gradient(153deg, var(--jysw-w-cal-key-warm) 3%, var(--jysw-w-cal-key-blush) 51%, var(--jysw-w-cal-key-rose) 100%);
-  box-shadow:
-    inset 0 1px var(--jysw-w-cal-key-highlight),
-    inset 0 -1px var(--jysw-w-key-shade),
-    0 2px 0 var(--jysw-w-key-shade),
-    0 3px 5px var(--jysw-w-cal-key-cast);
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth[aria-pressed='true'] {
+  border-radius: 7px;
+  background-image: linear-gradient(140deg, var(--jysw-w-cal-key-current-top), var(--jysw-w-cal-key-current-bottom));
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true']) {
+  border-color: var(--jysw-w-cal-today);
 }
 
 /* 今天：整格描边 + 右上折角。
@@ -5429,6 +5408,11 @@
       border-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
       color 220ms cubic-bezier(0.4, 0, 0.2, 1),
       box-shadow 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth {
+    transition: box-shadow 130ms ease-out, border-color 130ms ease-out,
+      background-color 130ms ease-out, transform 85ms ease-out;
   }
 
   /* 面板自身的阴影过渡（开合 + 悬停点亮外发光）。属性顺序与条数必须保持

@@ -8272,11 +8272,6 @@ describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
   const datePress = `${dateKey}:active`
   const monthBand = `${light} .issue-calendar-header`
   const monthNav = `${light} .issue-calendar-nav`
-  const monthBandRule = (): string =>
-    extractBlock(
-      widgetSynthSection(),
-      new RegExp(`(?:^|\\n)${monthBand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`)
-    )
   it('① A 日期键是独立磨砂面：左上暖白反光、右下浅粉，边缘和薄底边分别成形', () => {
     const face = rule(dateKey)
     expect(face, '亮侧未选中日期键规则必须存在').not.toBe('')
@@ -8292,10 +8287,8 @@ describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
     expect(decl(face, 'background-image'), '右下浅粉走亮侧 token').toContain(
       'var(--jysw-w-cal-key-rose)'
     )
-    expect(decl(face, 'backdrop-filter'), '日期键不得另设背景采样层（optics 是唯一滤镜层）').toBe('')
-    expect(decl(face, 'background-color'), '半透明面底下仍是明确的日期键底色').toBe(
-      'var(--jysw-w-cal-well)'
-    )
+    expect(decl(face, 'backdrop-filter')).toBe('blur(7px) saturate(1.08)')
+    expect(decl(face, 'background-color')).toBe('transparent')
     expect(decl(face, 'border-radius')).toBe('7px')
     expect(decl(face, 'box-shadow'), '白内高光').toContain('var(--jysw-w-cal-key-highlight)')
     expect(decl(face, 'box-shadow'), '薄底边').toContain('0 2px 0')
@@ -8306,7 +8299,9 @@ describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
     const pressed = rule(datePress)
     expect(pressed, '亮侧日期键按下规则必须存在').not.toBe('')
     expect(decl(pressed, 'transform')).toBe('translateY(1px)')
-    expect(decl(pressed, 'background-image')).toContain('var(--jysw-w-cal-key-press)')
+    expect(decl(pressed, 'background-color')).toBe('var(--jysw-w-cal-key-press)')
+    expect(rule(dateKey + ':hover:where(:not(:active))'), '悬停阴影不得覆盖按下阴影').not.toBe('')
+    expect(rule(dateKey + ':hover')).toBe('')
     expect(decl(pressed, 'box-shadow')).toContain('var(--jysw-w-cal-key-press-shade)')
   })
 
@@ -8326,30 +8321,20 @@ describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
   })
 
   it('④ B 月份栏把年月与两枚翻月键连成一条受光横条，端头是带槽的同组键', () => {
-    const band = monthBandRule()
-    expect(band, '亮侧月份栏规则必须存在但尚未实施').not.toBe('')
-    expect(decl(band, 'background-image'), '月份栏须有顶部反光与逐年粉过渡').toContain(
-      'linear-gradient(180deg'
-    )
-    expect(decl(band, 'border'), '横条外缘是一条连续细边').toContain(
-      'var(--jysw-w-cal-band-edge)'
-    )
-    expect(decl(band, 'border-radius'), '连体横条的两端收圆').toBe('9px')
-    expect(decl(band, 'box-shadow'), '横条下缘与地面分开').toContain(
-      'var(--jysw-w-cal-band-cast)'
-    )
-    expect(decl(band, 'border-inline'), '横条左右接住端头键，不留双边框').toBe('0')
+    const band = rule(monthBand)
+    expect(decl(band, 'background-image')).toContain('linear-gradient(150deg')
+    expect(decl(band, 'border')).toContain('var(--jysw-w-cal-band-edge)')
+    expect(decl(band, 'border-radius')).toBe('22px')
+    expect(decl(band, 'backdrop-filter')).toBe('blur(8px) saturate(1.16)')
+    expect(decl(band, 'padding')).toBe('2px')
+    expect(decl(band, 'box-shadow')).toContain('var(--jysw-w-cal-band-cast)')
 
     const nav = rule(monthNav)
-    expect(nav, '连体端头必须有自己的键位与受光材质').not.toBe('')
-    expect(decl(nav, 'background-image'), '端头键面也承载顶部反光').toContain(
-      'linear-gradient(180deg'
-    )
-    expect(decl(nav, 'border-color'), '端头键边与横条同族').toContain(
-      'var(--jysw-w-cal-band-key-rule)'
-    )
-    expect(decl(nav, 'box-shadow'), '端头键有内高光与下沉槽').toContain('inset')
-    expect(decl(nav, 'width'), '横条高度受端头方形键决定').not.toBe('')
+    expect(decl(nav, 'border-radius')).toBe('18px')
+    expect(decl(nav, 'border-color')).toContain('var(--jysw-w-cal-band-key-rule)')
+    expect(decl(nav, 'box-shadow')).toContain('inset')
+    expect(widgetSynthSection()).not.toContain(monthNav + ':first-child::before')
+    expect(widgetSynthSection()).not.toContain(monthNav + ':last-child::before')
   })
 
   it('⑤ B 只改 steam-synthwave light；新月份栏 token 不落到暗侧或其主题', () => {
@@ -8925,9 +8910,8 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
   const ruleBy = (selector: string): string =>
     rules().find((rule) => rule.head === selector)?.body ?? ''
 
-  it('① optics 层是唯一承担 backdrop-filter 的层，且定位圆角与面板一致', () => {
-    // 四层架构里只有第 0 层（optics）允许 backdrop-filter；内容层绝不进入任何滤镜，
-    // 否则读数会跟着背景一起位移（票 02 硬判据「前景文字不位移」）。
+  it('① optics 单独承担折射，亮侧只在 A+B 的两种日历表面允许局部模糊', () => {
+    // 日历只模糊键面后的像素。页面背景折射仍由第 0 层承担，读数和图标不参与位移。
     const optics = ruleBy('.issue-widget-synthwave .issue-widget-optics')
     expect(optics, 'optics 层规则必须存在').not.toBe('')
     expect(decl(optics, 'position'), 'optics 层须绝对定位在面板布局框内').toBe('absolute')
@@ -8942,15 +8926,17 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
     expect(decl(collapsed, 'visibility'), '收起态 optics 须 visibility: hidden').toBe('hidden')
     expect(decl(collapsed, 'opacity'), '收起态 optics 须淡出到 0').toBe('0')
 
-    // 反向：**小组件元素**不得再挂 backdrop-filter 或 url() 滤镜
-    // （`.juya-entry` 等页面级规则有自己的毛玻璃，不属于本票作用域，故按选择器收窄；
-    //  @supports / @media 块头是条件包裹，不是元素规则本身，也跳过）
+    const light = ".issue-widget-synthwave[data-issue-widget-variant='synthwave-light']"
+    const localBlur = new Map([
+      [light + ' .issue-calendar-header', 'blur(8px) saturate(1.16)'],
+      [light + " button.issue-calendar-day-synth:not([aria-pressed='true'])", 'blur(7px) saturate(1.08)']
+    ])
     for (const rule of rules()) {
       if (rule.head.startsWith('@')) continue
       if (!rule.head.includes('.issue-widget')) continue
       if (rule.head.includes('.issue-widget-optics')) continue
       const bf = decl(rule.body, 'backdrop-filter')
-      expect(bf, `小组件内只有 optics 层可承担 backdrop-filter：${rule.head}`).toBe('')
+      expect(bf, `局部模糊只允许出现在 A+B 日历表面：${rule.head}`).toBe(localBlur.get(rule.head) ?? '')
       const filter = decl(rule.body, 'filter')
       expect(filter.startsWith('url('), `不得对自身像素套 url() 滤镜：${rule.head}`).toBe(false)
     }

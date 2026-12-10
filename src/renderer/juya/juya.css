@@ -4657,6 +4657,18 @@
     0 0 26px -8px rgba(255, 45, 149, 0.45);
 }
 
+/* ---- 阅读区边界：外发光不得越过页面上边界 ----
+   面板距阅读区上边界只有 7px，而外发光是**四向对称**的 `0 0 30px -8px`：
+   悬停时实测向上探出约 15px，压到顶部工具栏 `.view-nav` 上（工具栏是 static 定位、
+   无层叠上下文，而 widget 是 `absolute z-30`，所以正好盖在它上面）。
+   本仓其它风格的面板外影都朝下/右下（pop `6px 6px 0` / y2k `3px 3px` / folio `0 4px 12px`）
+   或没有外影（newsprint），不会跨界，故此裁剪**只在该容器承载 synthwave 小组件时**生效，
+   不改共享默认行为。
+   用 `overflow: clip` 而非 `hidden`：不建立滚动容器，避免给阅读区引入额外的滚动语义。 */
+.reading-stage:has(> .issue-widget-synthwave) {
+  overflow: clip;
+}
+
 /* ---- 内容层（第 3 层）：必须压住染色层 ——
    面板的 ::before（tint，z-index:0）是定位元素，而面板直接子节点
    （.issue-widget-controls / 时钟 / 分隔线 / 日历）原先都是非定位普通流元素。

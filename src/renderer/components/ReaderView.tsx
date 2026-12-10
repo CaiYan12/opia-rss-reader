@@ -92,7 +92,7 @@ export function ReaderView({ article, tabId, active }: Props): JSX.Element {
   return (
     <div className="relative flex h-full flex-col">
       {toolbar}
-      <div className="relative flex min-h-0 flex-1">
+      <div className="reading-stage relative flex min-h-0 flex-1">
         {/* view-scroll 供 juya.css 按所属阅读风格适配滚动条。 */}
         <div ref={scroller} tabIndex={-1} className="view-scroll flex-1 overflow-y-auto">
           {/* 正文独立缩放，工具栏与浮动控件保持固定尺寸。短期号的纸面仍铺满视口。 */}

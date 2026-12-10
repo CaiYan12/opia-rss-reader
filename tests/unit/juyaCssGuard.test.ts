@@ -8557,6 +8557,18 @@ describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
       }
     }
   })
+
+  it('⑪ 阅读区边界：面板的对称外发光不得越过页面上边界（2026-12-10 报障）', () => {
+    // 面板距阅读区上边界只有 7px，而外发光是四向对称的 0 0 30px -8px：
+    // 悬停时向上探出约 15px，压到 static 定位、无层叠上下文的顶部工具栏上。
+    const section = widgetSynthSection()
+    const rule = widgetSynthRule('.reading-stage:has(> .issue-widget-synthwave)', section)
+    expect(rule, '阅读区裁剪规则必须存在（否则外发光会盖住顶部工具栏）').not.toBe('')
+    // clip 而不是 hidden：不建立滚动容器，不给阅读区引入额外的滚动语义
+    expect(decl(rule, 'overflow'), '须用 overflow: clip').toBe('clip')
+    // 只在该容器承载 synthwave 小组件时裁剪；无条件裁剪会波及其它风格的外影
+    expect(section, '不得对 .reading-stage 无条件裁剪').not.toMatch(/(?:^|\n)\.reading-stage\s*\{/)
+  })
 })
 
 describe('synthwave 阅读小组件单开与收起守卫（票 06）', () => {

@@ -8254,6 +8254,110 @@ describe('synthwave 期号日历守卫（票 04）', () => {
   })
 })
 
+describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
+  const widgetSynthSection = (): string => {
+    const from = css.indexOf('/* ---- 蒸汽梦核式阅读小组件')
+    const to = css.indexOf('/* 夜空 + 扫描线')
+    expect(from, '小组件段头应存在').toBeGreaterThan(0)
+    expect(to, '小组件段结束标记应存在').toBeGreaterThan(from)
+    return css.slice(from, to)
+  }
+  const rule = (selector: string): string =>
+    extractBlock(
+      widgetSynthSection(),
+      new RegExp(`(?:^|\\n)${selector.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`)
+    )
+  const light = ".issue-widget-synthwave[data-issue-widget-variant='synthwave-light']"
+  const dateKey = `${light} button.issue-calendar-day-synth:not([aria-pressed='true'])`
+  const datePress = `${dateKey}:active`
+  const monthBand = `${light} .issue-calendar-header`
+  const monthNav = `${light} .issue-calendar-nav`
+  const monthBandRule = (): string =>
+    extractBlock(
+      widgetSynthSection(),
+      new RegExp(`(?:^|\\n)${monthBand.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\{`)
+    )
+  it('① A 日期键是独立磨砂面：左上暖白反光、右下浅粉，边缘和薄底边分别成形', () => {
+    const face = rule(dateKey)
+    expect(face, '亮侧未选中日期键规则必须存在').not.toBe('')
+    expect(decl(face, 'background-image'), '反光中心在左上，浅粉渐变落在右下').toContain(
+      'radial-gradient(ellipse at 16% -12%'
+    )
+    expect(decl(face, 'background-image')).toContain(
+      'linear-gradient(153deg'
+    )
+    expect(decl(face, 'background-image'), '暖白反光走亮侧 token').toContain(
+      'var(--jysw-w-cal-reflect)'
+    )
+    expect(decl(face, 'background-image'), '右下浅粉走亮侧 token').toContain(
+      'var(--jysw-w-cal-key-rose)'
+    )
+    expect(decl(face, 'backdrop-filter'), '日期键不得另设背景采样层（optics 是唯一滤镜层）').toBe('')
+    expect(decl(face, 'background-color'), '半透明面底下仍是明确的日期键底色').toBe(
+      'var(--jysw-w-cal-well)'
+    )
+    expect(decl(face, 'border-radius')).toBe('7px')
+    expect(decl(face, 'box-shadow'), '白内高光').toContain('var(--jysw-w-cal-key-highlight)')
+    expect(decl(face, 'box-shadow'), '薄底边').toContain('0 2px 0')
+    expect(decl(face, 'box-shadow'), '右下柔和落影').toContain('var(--jysw-w-cal-key-cast)')
+  })
+
+  it('② 按下下沉 1px，仍用按压底色与内阴影；边界不是容器裁切', () => {
+    const pressed = rule(datePress)
+    expect(pressed, '亮侧日期键按下规则必须存在').not.toBe('')
+    expect(decl(pressed, 'transform')).toBe('translateY(1px)')
+    expect(decl(pressed, 'background-image')).toContain('var(--jysw-w-cal-key-press)')
+    expect(decl(pressed, 'box-shadow')).toContain('var(--jysw-w-cal-key-press-shade)')
+  })
+
+  it('③ 新日期键 token 只在亮侧变体声明，暗侧沿用既有浅凹键', () => {
+    const lightTokens = rule(light)
+    for (const token of [
+      '--jysw-w-cal-reflect',
+      '--jysw-w-cal-key-rose',
+      '--jysw-w-cal-key-highlight',
+      '--jysw-w-cal-key-cast',
+      '--jysw-w-cal-key-press',
+      '--jysw-w-cal-key-press-shade'
+    ]) expect(lightTokens, `亮侧必须声明 ${token}`).toContain(`${token}:`)
+    expect(css, '新 token 不得落到暗侧').not.toContain(
+      "--jysw-w-cal-reflect: rgba(94, 34, 66"
+    )
+  })
+
+  it('④ B 月份栏把年月与两枚翻月键连成一条受光横条，端头是带槽的同组键', () => {
+    const band = monthBandRule()
+    expect(band, '亮侧月份栏规则必须存在但尚未实施').not.toBe('')
+    expect(decl(band, 'background-image'), '月份栏须有顶部反光与逐年粉过渡').toContain(
+      'linear-gradient(180deg'
+    )
+    expect(decl(band, 'border'), '横条外缘是一条连续细边').toContain(
+      'var(--jysw-w-cal-band-edge)'
+    )
+    expect(decl(band, 'border-radius'), '连体横条的两端收圆').toBe('9px')
+    expect(decl(band, 'box-shadow'), '横条下缘与地面分开').toContain(
+      'var(--jysw-w-cal-band-cast)'
+    )
+    expect(decl(band, 'border-inline'), '横条左右接住端头键，不留双边框').toBe('0')
+
+    const nav = rule(monthNav)
+    expect(nav, '连体端头必须有自己的键位与受光材质').not.toBe('')
+    expect(decl(nav, 'background-image'), '端头键面也承载顶部反光').toContain(
+      'linear-gradient(180deg'
+    )
+    expect(decl(nav, 'border-color'), '端头键边与横条同族').toContain(
+      'var(--jysw-w-cal-band-key-rule)'
+    )
+    expect(decl(nav, 'box-shadow'), '端头键有内高光与下沉槽').toContain('inset')
+    expect(decl(nav, 'width'), '横条高度受端头方形键决定').not.toBe('')
+  })
+
+  it('⑤ B 只改 steam-synthwave light；新月份栏 token 不落到暗侧或其主题', () => {
+    const dark = rule(".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']")
+    expect(dark).not.toContain('--jysw-w-cal-band-edge:')
+  })
+})
+
 describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
   /** 小组件段（精确段头「蒸汽梦核式阅读小组件」→ 紧随其后的场景段头「夜空 + 扫描线」）。
    *  票 04 复审可延后项 4 指出旧切片起点落在页面级段头，会把页面规则一并算进来；

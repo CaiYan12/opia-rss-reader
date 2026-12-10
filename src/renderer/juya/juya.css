@@ -4428,6 +4428,26 @@
   --jysw-w-cal-today-on-key: #ffb3e0;
   --jysw-w-cal-current: #8b2857;
   --jysw-w-cal-current-ink: #fff4fb;
+  /* A 型半透明磨砂日期键与 B 型连体月份栏（2026-12-10，仅亮侧）。
+     粉橙取自面板与日间场景；左上反光只照到键面的一部分，下缘浅粉微渐变与
+     2px 薄底边分开交代厚度。磨砂感由半透明面与面板已有 optics 层共同承担，
+     日期键不另设 backdrop-filter（票 02 限定 optics 为唯一滤镜层）。 */
+  --jysw-w-cal-reflect: rgba(255, 253, 241, 0.72);
+  --jysw-w-cal-reflect-mid: rgba(255, 248, 226, 0.23);
+  --jysw-w-cal-key-warm: rgba(255, 246, 230, 0.5);
+  --jysw-w-cal-key-blush: rgba(255, 231, 211, 0.43);
+  --jysw-w-cal-key-rose: rgba(239, 170, 196, 0.48);
+  --jysw-w-cal-key-rule: rgba(169, 88, 117, 0.42);
+  --jysw-w-cal-key-highlight: rgba(255, 254, 240, 0.96);
+  --jysw-w-cal-key-cast: rgba(136, 41, 85, 0.17);
+  --jysw-w-cal-key-press: rgba(204, 98, 147, 0.31);
+  --jysw-w-cal-key-press-shade: rgba(141, 36, 93, 0.44);
+  --jysw-w-cal-band-reflect: rgba(255, 254, 242, 0.58);
+  --jysw-w-cal-band-warm: rgba(255, 239, 215, 0.5);
+  --jysw-w-cal-band-rose: rgba(239, 173, 196, 0.34);
+  --jysw-w-cal-band-edge: rgba(167, 82, 112, 0.48);
+  --jysw-w-cal-band-key-rule: rgba(166, 84, 115, 0.4);
+  --jysw-w-cal-band-cast: rgba(136, 41, 85, 0.15);
   /* 浅凹键（票 05）：亮侧键槽承接日光 —— 键面比面板亮一档，上缘一道纯白内高光、
      下缘一道品红内暗缝，读作「嵌进玻璃的一小块受光面」。
      悬停只让槽里多接一点光（键面微提亮 + 上缘高光加强），描边留在常态那一族；
@@ -4807,7 +4827,10 @@
 .issue-widget-synthwave .issue-widget-panel > .issue-widget-controls,
 .issue-widget-synthwave .issue-widget-panel > .issue-clock,
 .issue-widget-synthwave .issue-widget-panel > .issue-widget-rule,
-.issue-widget-synthwave .issue-widget-panel > .issue-calendar {
+.issue-widget-synthwave .issue-widget-panel > .issue-calendar,
+.issue-widget-synthwave .issue-widget-panel > .issue-calendar > .issue-calendar-header,
+.issue-widget-synthwave .issue-widget-panel > .issue-calendar > .issue-calendar-grid,
+.issue-widget-synthwave .issue-widget-panel > .issue-calendar > .issue-calendar-empty-synth {
   position: relative;
   z-index: 1;
 }
@@ -5167,6 +5190,115 @@
 .issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true']::after {
   background-color: var(--jysw-w-cal-current-ink);
   opacity: 0.9;
+}
+
+/* 亮侧 A+B 原型（2026-12-10）：月份栏连体，未选中的可打开日期独立成键。
+   B 先给年月与两端翻月键同一条受光横条，端头是横条里嵌入的方形浅凹键。
+   横条与日期网格共用日历内衬的左右边界，年月仍在两键之间居中。
+   B 只作用于亮侧：共用翻月键/月份的暗侧与其它主题规则不动。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-header {
+  padding: 4px 0;
+  border: 1px solid var(--jysw-w-cal-band-edge);
+  border-inline: 0;
+  border-radius: 9px;
+  background-image:
+    linear-gradient(180deg, var(--jysw-w-cal-band-reflect) 0, transparent 13px),
+    linear-gradient(105deg, var(--jysw-w-cal-band-warm), var(--jysw-w-cal-band-rose));
+  box-shadow:
+    inset 0 1px var(--jysw-w-cal-key-highlight),
+    inset 0 -1px var(--jysw-w-cal-band-edge),
+    0 2px 4px var(--jysw-w-cal-band-cast);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav {
+  width: 1.4rem;
+  height: 1.4rem;
+  border-color: var(--jysw-w-cal-band-key-rule);
+  border-radius: 5px;
+  background-color: var(--jysw-w-cal-well);
+  background-image: linear-gradient(180deg, var(--jysw-w-cal-band-reflect) 0, transparent 10px);
+  box-shadow:
+    inset 0 1px var(--jysw-w-cal-key-highlight),
+    inset 0 -1px var(--jysw-w-key-shade),
+    0 1px var(--jysw-w-cal-band-cast);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:first-child {
+  margin-inline-start: -1px;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:last-child {
+  margin-inline-end: -1px;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:first-child::before,
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:last-child::before {
+  content: '';
+  position: absolute;
+  top: 15px;
+  bottom: -22px;
+  width: 22px;
+  border-inline: 1px solid var(--jysw-w-cal-band-edge);
+  border-bottom: 1px solid var(--jysw-w-cal-band-edge);
+  border-radius: 0 0 9px 9px;
+  background-image:
+    linear-gradient(180deg, var(--jysw-w-cal-band-warm) 0, var(--jysw-w-cal-band-rose) 12px);
+  pointer-events: none;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:first-child::before {
+  left: -1px;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:last-child::before {
+  right: -1px;
+}
+
+/* A 型日期键：未选中的可打开日期各自是一枚独立的半透明磨砂键。
+   左上暖白反光、右下浅粉、1px 淡莓边与 2px 薄底边；键间 3px 竖缝、4px 横缝。
+   按下只下沉 1px，日期格仍占原网格轨道，所以外壳与相邻日期不重排。
+   这条规则不碰无期号的 span、当前期号、暗侧浅凹键或其它七种风格。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-grid {
+  column-gap: 3px;
+  row-gap: 4px;
+  padding-block: 1px 3px;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']) {
+  color: var(--jysw-w-clock);
+  border-color: var(--jysw-w-cal-key-rule);
+  border-radius: 7px;
+  background-color: var(--jysw-w-cal-well);
+  background-image:
+    radial-gradient(ellipse at 16% -12%, var(--jysw-w-cal-reflect), var(--jysw-w-cal-reflect-mid) 43%, transparent 72%),
+    linear-gradient(153deg, var(--jysw-w-cal-key-warm) 3%, var(--jysw-w-cal-key-blush) 51%, var(--jysw-w-cal-key-rose) 100%);
+  box-shadow:
+    inset 0 1px var(--jysw-w-cal-key-highlight),
+    inset 0 -1px var(--jysw-w-key-shade),
+    0 2px 0 var(--jysw-w-key-shade),
+    0 3px 5px var(--jysw-w-cal-key-cast);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']):active {
+  transform: translateY(1px);
+  background-color: var(--jysw-w-cal-key-press);
+  background-image: linear-gradient(var(--jysw-w-cal-key-press), var(--jysw-w-cal-key-press));
+  box-shadow:
+    inset 0 2px 4px var(--jysw-w-cal-key-press-shade),
+    inset 0 -1px var(--jysw-w-cal-key-highlight),
+    0 0 transparent;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth:not([aria-pressed='true']):hover {
+  background-color: var(--jysw-w-cal-well);
+  background-image:
+    radial-gradient(ellipse at 16% -12%, var(--jysw-w-cal-reflect), var(--jysw-w-cal-reflect-mid) 43%, transparent 72%),
+    linear-gradient(153deg, var(--jysw-w-cal-key-warm) 3%, var(--jysw-w-cal-key-blush) 51%, var(--jysw-w-cal-key-rose) 100%);
+  box-shadow:
+    inset 0 1px var(--jysw-w-cal-key-highlight),
+    inset 0 -1px var(--jysw-w-key-shade),
+    0 2px 0 var(--jysw-w-key-shade),
+    0 3px 5px var(--jysw-w-cal-key-cast);
 }
 
 /* 今天：整格描边 + 右上折角。

@@ -302,6 +302,26 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           }}
         />
       )}
+      {/* 外发光层（2026-12-10）：尺寸取面板实测布局框（与 optics 同一套测量），绝对定位在
+          根节点左上角。它是**装饰层**，不参与布局 —— 面板的 `max-height: 100%` 仍按根节点
+          （height: calc(100% - 4rem)）解析；换成真 wrapper 会把这条百分比的基准变成 auto
+          高度，clamp 失效、内部滚动跟着坏。三种形态下尺寸由 ResizeObserver 跟随。 */}
+      {synthwave && refractionSize && (
+        <span
+          aria-hidden="true"
+          className="issue-widget-glow"
+          style={{ width: refractionSize.width, height: refractionSize.height }}
+        />
+      )}
+      {/* 近缘亮芯：与远层同一支渐变，但要自己的模糊半径（远层 18px / 近层 4px），
+          所以必须是独立元素 —— 同一父层的 filter 只能有一个半径。 */}
+      {synthwave && refractionSize && (
+        <span
+          aria-hidden="true"
+          className="issue-widget-glow-near"
+          style={{ width: refractionSize.width, height: refractionSize.height }}
+        />
+      )}
       <div
         ref={panel}
         id={panelId}

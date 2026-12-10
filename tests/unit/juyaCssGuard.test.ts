@@ -8505,7 +8505,7 @@ describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
     )
   })
 
-  it('⑩ 面板悬停：内阴影原样保留、只点亮外发光；两层同几何同 inset 才能插值（2026-12-09 验收）', () => {
+  it('⑩ 外发光改由独立层承担：面板悬停不再改 box-shadow，渐变只在 .issue-widget-glow 里（2026-12-10 用户验收）', () => {
     const section = widgetSynthSection()
     // 顶层逗号切层（rgba() 内的逗号不算）；注释里的「inset」字样不参与计数
     const layers = (value: string): string[] =>
@@ -8514,36 +8514,92 @@ describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
         .split(/,(?![^(]*\))/)
         .map((s) => s.trim())
         .filter(Boolean)
-    for (const [variant, restSelector, hoverSelector] of [
-      // 亮侧静止态走基础规则（不带变体属性），暗侧静止态是变体覆盖
-      ['synthwave-light', '.issue-widget-synthwave .issue-widget-panel',
-        ".issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-widget-panel:hover"],
-      ['synthwave-dark', ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel",
-        ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel:hover"]
+
+    // 面板本体只剩内阴影。外发光一旦写回 box-shadow，就会退化成「每层一个色」的叠色：
+    // 实测上下色相差只有 9°（亮）/ 6°（暗），而读得出渐变要 ≥25° —— 这正是本次改造的动机。
+    for (const [variant, selector, insetCount] of [
+      ['synthwave-light', '.issue-widget-synthwave .issue-widget-panel', 5],
+      [
+        'synthwave-dark',
+        ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel",
+        3
+      ]
     ] as const) {
-      const rest = widgetSynthRule(restSelector, section)
-      const hover = widgetSynthRule(hoverSelector, section)
-      expect(rest, `${variant} 面板静止阴影必须存在`).not.toBe('')
-      expect(hover, `${variant} 面板悬停阴影必须存在`).not.toBe('')
-      const r = layers(decl(rest, 'box-shadow'))
-      const h = layers(decl(hover, 'box-shadow'))
-      // 层数或 inset 属性不一致 → box-shadow 不可插值，悬停必然跳变
-      expect(h.length, `${variant} 悬停不得改变阴影层数`).toBe(r.length)
+      const body = widgetSynthRule(selector, section)
+      expect(body, `${variant} 面板阴影必须存在`).not.toBe('')
+      const list = layers(decl(body, 'box-shadow'))
       expect(
-        h.filter((layer) => layer.includes('inset')).length,
-        `${variant} 悬停不得把内阴影换成外阴影`
-      ).toBe(r.filter((layer) => layer.includes('inset')).length)
-      // 静止态必须带一层透明的外发光占位，否则悬停凭空多一层
-      expect(
-        r.filter((layer) => !layer.includes('inset')).length,
-        `${variant} 静止态须有透明外发光占位层`
-      ).toBe(1)
+        list.filter((layer) => !layer.includes('inset')),
+        `${variant} 面板自身不得再画外发光`
+      ).toEqual([])
+      expect(list.length, `${variant} 内阴影层数`).toBe(insetCount)
     }
-    // 面板自己的阴影过渡：220ms 标准缓动（外壳的 160ms --ease-out 前倾过强）
-    const noPref = noPrefBlocks().join('\n')
-    expect(noPref, '面板阴影过渡须 220ms 标准缓动').toMatch(
-      /\.issue-widget-synthwave \.issue-widget-panel \{[^}]*box-shadow 220ms cubic-bezier\(0\.4, 0, 0\.2, 1\)/
+    // 悬停不得改面板阴影（Tailwind hover:shadow-md 的旧坑：内阴影被整体换成外阴影）。
+    // 只认「选择器以 .issue-widget-panel:hover 结尾」的规则 —— :has(> …:hover) 触发器不算。
+    const panelHoverRules = widgetSynthRules()
+      .flatMap((rule) => rule.head.split(',').map((sel) => sel.trim()))
+      .filter((sel) => sel.endsWith('.issue-widget-panel:hover'))
+    expect(panelHoverRules, 'synthwave 面板不得再有 :hover 阴影规则').toEqual([])
+
+    // 外发光层：真渐变 + 挖空 + 上缘收在 7px
+    const ring = widgetSynthRule('.issue-widget-synthwave .issue-widget-glow::before', section)
+    expect(ring, '外发光层规则必须存在').not.toBe('')
+    expect(decl(ring, 'background-image'), '外发光须是真渐变').toContain('linear-gradient')
+    expect(decl(ring, 'mask-composite'), '环带须挖掉面板内部').toBe('exclude')
+    expect(decl(ring, 'opacity'), '静止态不显示').toBe('0')
+    expect(decl(ring, 'inset'), '上缘必须收在阅读区边界内（7px）').toMatch(/^-7px\b/)
+    // 模糊必须挂在**父层**而不是 ::before 上：mask 在 filter 之后应用，会把模糊的尾巴
+    // 裁进伪元素自己的盒子里（实测 3px 芯只剩 3px 光、峰值 Δ 仅 11，读作色带不是发光）。
+    expect(decl(ring, 'filter'), '::before 不得自带模糊（会被 mask 裁掉）').toBe('')
+
+    // 两层结构：近层薄而亮（小半径）+ 远层厚而淡（大半径）。
+    // 单层做不到「既亮又有剖面」—— 峰值强度 ≈ 芯厚/模糊半径，想亮就得加厚芯，
+    // 芯一厚平台段就回来（2026-12-10 用户验收：那是色带不是光）。
+    const nearLayer = widgetSynthRule('.issue-widget-synthwave .issue-widget-glow-near', section)
+    const farLayer = widgetSynthRule('.issue-widget-synthwave .issue-widget-glow', section)
+    expect(farLayer, '远层规则必须存在').not.toBe('')
+    expect(nearLayer, '近层规则必须存在').not.toBe('')
+    const blurOf = (body: string): number =>
+      Number.parseFloat(decl(body, 'filter').match(/blur\(([\d.]+)px\)/)?.[1] ?? 'NaN')
+    expect(Number.isFinite(blurOf(farLayer)), '远层须有 blur 半径').toBe(true)
+    expect(Number.isFinite(blurOf(nearLayer)), '近层须有 blur 半径').toBe(true)
+    expect(blurOf(farLayer), '远层模糊必须明显大于近层（剖面才单调递减）').toBeGreaterThan(
+      blurOf(nearLayer) * 2
     )
+    const nearRing = widgetSynthRule('.issue-widget-synthwave .issue-widget-glow-near::before', section)
+    expect(nearRing, '近层环带规则必须存在').not.toBe('')
+    expect(decl(nearRing, 'mask-composite'), '近层同样挖空面板内部').toBe('exclude')
+
+    // 暗侧同族梯度：亮暗两套渐变都存在且不同
+    const darkRing = widgetSynthRule(
+      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-glow::before",
+      section
+    )
+    expect(darkRing, '暗侧外发光规则必须存在').not.toBe('')
+    expect(
+      decl(darkRing, 'background-image'),
+      '暗侧须有自己的紫色梯度'
+    ).not.toBe(decl(ring, 'background-image'))
+
+    // 悬停触发器 + 220ms 过渡
+    const trigger = widgetSynthRule(
+      '.issue-widget-synthwave:has(> .issue-widget-panel:hover) .issue-widget-glow::before',
+      section
+    )
+    expect(trigger, '触发器须挂在面板上（装饰层 pointer-events: none）').not.toBe('')
+    expect(decl(trigger, 'opacity'), '悬停须点亮').toBe('1')
+    const noPref = noPrefBlocks().join('\n')
+    expect(noPref, '外发光过渡须 220ms 标准缓动').toMatch(
+      /\.issue-widget-synthwave \.issue-widget-glow::before \{[^}]*opacity 220ms cubic-bezier\(0\.4, 0, 0\.2, 1\)/
+    )
+
+    // 收起态必须跟着面板一起消失（面板本身是 opacity:0/visibility:hidden，可见的是短签）
+    const collapsed = widgetSynthRule(
+      ".issue-widget-synthwave[data-expanded='false'] .issue-widget-glow",
+      section
+    )
+    expect(collapsed, '收起态须隐藏外发光层').not.toBe('')
+    expect(decl(collapsed, 'visibility')).toBe('hidden')
   })
 
   it('⑧ 段内每条规则都限定在 synthwave 作用域（含媒体块内的规则）', () => {

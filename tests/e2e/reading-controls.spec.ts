@@ -5916,21 +5916,57 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const rest = await readPanel()
     expect(
       (rest.shadow.match(/inset/g) ?? []).length,
-      '静止态面板是五层内阴影 + 一层透明外发光占位'
+      '静止态面板是五层内阴影（外发光已移出 box-shadow）'
     ).toBe(5)
-    expect(rest.shadow, '静止态外发光层是透明占位').toContain('rgba(224, 0, 110, 0)')
+    // 外发光自 2026-12-10 起是独立装饰层：面板自身不再有外发光层，悬停也不改面板阴影。
+    const panelGlow = (shadow: string): string[] =>
+      shadow
+        .split(/,(?![^(]*\))/)
+        .map((layer) => layer.trim())
+        .filter((layer) => layer !== '' && !layer.includes('inset'))
+    expect(panelGlow(rest.shadow), '面板自身不得再画外发光').toEqual([])
 
-    const box = (await panel.boundingBox())!
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await expect.poll(async () => (await readPanel()).shadow).not.toBe(rest.shadow)
+    const glow = reader.locator('.issue-widget-glow')
+    await expect(glow, '外发光层必须存在').toHaveCount(1)
+    const readGlow = (): Promise<{
+      opacity: string
+      transition: string
+      box: { left: number; top: number; right: number; bottom: number }
+    }> =>
+      glow.evaluate((el) => {
+        const cs = getComputedStyle(el, '::before')
+        const r = el.getBoundingClientRect()
+        return {
+          opacity: cs.opacity,
+          transition: cs.transitionDuration,
+          box: { left: r.left, top: r.top, right: r.right, bottom: r.bottom }
+        }
+      })
+    expect((await readGlow()).opacity, '静止态外发光不可见').toBe('0')
+
+    const panelBox = (await panel.boundingBox())!
+    await page.mouse.move(panelBox.x + panelBox.width / 2, panelBox.y + panelBox.height / 2)
+    await expect.poll(async () => (await readGlow()).opacity, { timeout: 3000 }).toBe('1')
     await page.waitForTimeout(320)
     const hovered = await readPanel()
-    expect(
-      (hovered.shadow.match(/inset/g) ?? []).length,
-      '悬停不得把内阴影换成外阴影'
-    ).toBe(5)
-    expect(hovered.shadow, '悬停只点亮外发光').not.toContain('rgba(224, 0, 110, 0)')
-    expect(hovered.transition, '面板阴影过渡须 220ms').toContain('0.22s')
+    expect(hovered.shadow, '悬停不得改面板阴影').toBe(rest.shadow)
+    // 装饰层与面板等大（尺寸取面板实测布局框），环带才贴得住四边。
+    // 两个框必须在同一次 evaluate 里取 —— boundingBox() 与 getBoundingClientRect()
+    // 混用会因坐标系不同产生近 9px 的假差异（实测过，不是真错位）。
+    const boxes = await reader.evaluate((el) => {
+      const panelEl = el.querySelector('.issue-widget-synthwave .issue-widget-panel')!
+      const glowEl = el.querySelector('.issue-widget-synthwave .issue-widget-glow')!
+      const box = (node: Element): { left: number; top: number; right: number; bottom: number } => {
+        const b = node.getBoundingClientRect()
+        return { left: b.left, top: b.top, right: b.right, bottom: b.bottom }
+      }
+      return { panel: box(panelEl), glow: box(glowEl) }
+    })
+    expect(boxes.glow.left, '外发光层左缘应与面板对齐').toBeCloseTo(boxes.panel.left, 0)
+    expect(boxes.glow.top, '外发光层上缘应与面板对齐').toBeCloseTo(boxes.panel.top, 0)
+    expect(boxes.glow.right, '外发光层右缘应与面板对齐').toBeCloseTo(boxes.panel.right, 0)
+    expect(boxes.glow.bottom, '外发光层下缘应与面板对齐').toBeCloseTo(boxes.panel.bottom, 0)
+    expect((await readGlow()).transition, '外发光过渡须 220ms').toContain('0.22s')
     await page.mouse.move(0, 0)
   })
 })

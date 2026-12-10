@@ -4620,45 +4620,172 @@
     inset 0 -1px 0 rgba(255, 255, 255, 0.3),
     inset 1px 0 0 rgba(255, 255, 255, 0.55),
     inset -1px 0 0 rgba(255, 255, 255, 0.55),
-    inset 0 -18px 30px -25px var(--jysw-w-seam),
-    /* 外发光层在静止态是透明的占位：悬停只把这一层的 alpha 抬起来。
-       两层必须同几何、同 inset 属性，box-shadow 才能逐层插值；静止态缺这一层，
-       悬停时凭空多出一层外阴影会直接跳变。 */
-    0 0 30px -8px rgba(224, 0, 110, 0);
+    inset 0 -18px 30px -25px var(--jysw-w-seam);
+  /* 外发光**不在这里**。box-shadow 每层只能有一个色、且沿整个周边均匀，三段叠层
+     实测只做出 6–9° 的色相差（要 ≥25° 才读得出来），做不成渐变。外发光改由独立的
+     .issue-widget-glow 层承担，见下面「外发光层」一节。 */
 }
 
-/* 面板悬停（2026-12-09 用户验收）：整套内阴影原样保留，只把外发光点亮。
-   旧实现由 Tailwind hover:shadow-md 接管 —— 内阴影被整体换成外阴影、且无自己的过渡，
-   读作突变；这里把它收回到本文件的材质语言里。 */
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-widget-panel:hover {
-  box-shadow:
-    inset 0 1px 0 var(--jysw-w-edge),
-    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
-    inset 1px 0 0 rgba(255, 255, 255, 0.55),
-    inset -1px 0 0 rgba(255, 255, 255, 0.55),
-    inset 0 -18px 30px -25px var(--jysw-w-seam),
-    0 0 30px -8px rgba(224, 0, 110, 0.45);
-}
+/* 面板悬停不再改 box-shadow：外发光已交给 .issue-widget-glow（2026-12-10）。
+   Tailwind hover:shadow-md 曾经接管过 —— 内阴影被整体换成外阴影且无过渡，读作突变，
+   所以「悬停不得改面板阴影」这条要继续守住。 */
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel {
   background-image: none;
   box-shadow:
     inset 0 0 0 1px var(--jysw-w-edge),
     inset 0 0 0 2px rgba(46, 9, 49, 0.42),
-    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48),
-    0 0 30px -8px rgba(255, 45, 149, 0);
+    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48);
 }
 
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel:hover {
-  box-shadow:
-    inset 0 0 0 1px var(--jysw-w-edge),
-    inset 0 0 0 2px rgba(46, 9, 49, 0.42),
-    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48),
-    0 0 30px -8px rgba(255, 45, 149, 0.45);
+/* ---- 外发光层：两层叠出真实发光剖面 ----
+   2026-12-10 用户验收连否两版：
+   ① 三段 box-shadow —— 每层只能一个色、沿整个周边均匀，上下色相差只有 9°/6°，读不成渐变；
+   ② 单层渐变环 —— 16px 实心芯 + 10px 模糊，剖面是「平台 + 硬外缘」，读作色带不是光。
+   单层渐变环做不到「既亮又有剖面」：峰值强度 ≈ 芯厚/模糊半径，想亮就得加厚芯，
+   而芯一厚平台段就回来了。所以拆成两层：近缘薄而亮（模糊小），远处厚而淡（模糊大）。
+
+   每层都是「父层管模糊、子层管遮罩」：mask 在 filter 之后应用，会把模糊的尾巴裁进
+   伪元素自己的盒子里（实测：3px 芯就只剩 3px 光、峰值 Δ 只有 11）。
+
+   载体的选择：一块与面板等大的绝对定位装饰层，尺寸取面板实测布局框（与 optics 同一套
+   测量）。它不参与布局，也不改面板的 containing block —— 面板的 `max-height: 100%` 仍按
+   根节点（`height: calc(100% - 4rem)`）解析；如果套一层真 wrapper，这条百分比的基准会变成
+   auto 高度，clamp 失效、内部滚动跟着坏。 */
+
+.issue-widget-synthwave .issue-widget-glow {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 16px;
+  /* 远层：宽而淡的雾 */
+  filter: blur(18px);
+}
+
+.issue-widget-synthwave .issue-widget-glow-near {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: 16px;
+  /* 近层：贴着边缘的亮芯。模糊必须小，否则峰值撑不起来。 */
+  filter: blur(4px);
+}
+
+/* 上缘只给 7px：面板距阅读区上边界就是 7px，再往外会被 .reading-stage 的 clip 切平。 */
+.issue-widget-synthwave .issue-widget-glow::before {
+  content: '';
+  position: absolute;
+  inset: -7px -4px -4px;
+  padding: 7px 4px 4px;
+  border-radius: 23px 23px 20px 20px;
+  pointer-events: none;
+  opacity: 0;
+  /* 五档取色按 OKLCH 等感知排：橙 62° → 珊瑚 → 玫 358° → 紫玫 → 紫霞玫 336°。
+     色相单调、彩度中段最高；橙与紫玫若直接两色插值，中点会掉进彩度 0.145 的烂泥区
+     （实测 #DB687E），比中段 0.245 低四成。 */
+  background-image: linear-gradient(
+    180deg,
+    rgba(249, 160, 74, 0.9) 0%,
+    rgba(255, 102, 82, 0.86) 24%,
+    rgba(243, 32, 138, 0.82) 48%,
+    rgba(221, 40, 158, 0.8) 76%,
+    rgba(198, 47, 173, 0.76) 100%
+  );
+  -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-clip: content-box, border-box;
+  -webkit-mask-composite: xor;
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-clip: content-box, border-box;
+  mask-composite: exclude;
+}
+
+.issue-widget-synthwave .issue-widget-glow-near::before {
+  content: '';
+  position: absolute;
+  inset: -3px -2px -2px;
+  padding: 3px 2px 2px;
+  border-radius: 19px 19px 18px 18px;
+  pointer-events: none;
+  opacity: 0;
+  /* 同一支弧的「热端」：比远层更亮一档，让边缘读作被点亮，而不是贴了块色纸。 */
+  background-image: linear-gradient(
+    180deg,
+    rgba(255, 205, 140, 0.96) 0%,
+    rgba(255, 150, 120, 0.92) 24%,
+    rgba(255, 92, 168, 0.88) 48%,
+    rgba(248, 72, 184, 0.84) 76%,
+    rgba(226, 78, 196, 0.8) 100%
+  );
+  -webkit-mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  -webkit-mask-clip: content-box, border-box;
+  -webkit-mask-composite: xor;
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-clip: content-box, border-box;
+  mask-composite: exclude;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-glow::before {
+  /* 紫轴不另起：暗缝 #240A34 是 309.6°、暗侧墨色 #F7E8FF 是 314.1°。 */
+  background-image: linear-gradient(
+    180deg,
+    rgba(223, 201, 249, 0.92) 0%,
+    rgba(201, 167, 247, 0.86) 25%,
+    rgba(178, 132, 245, 0.8) 50%,
+    rgba(163, 102, 239, 0.76) 75%,
+    rgba(149, 67, 233, 0.72) 100%
+  );
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-glow-near::before {
+  background-image: linear-gradient(
+    180deg,
+    rgba(245, 236, 255, 0.98) 0%,
+    rgba(226, 206, 252, 0.94) 25%,
+    rgba(200, 168, 250, 0.9) 50%,
+    rgba(178, 132, 245, 0.86) 75%,
+    rgba(160, 96, 238, 0.82) 100%
+  );
+}
+
+/* 悬停才点亮。触发器必须是面板本身：装饰层的 pointer-events 是 none，自己收不到 hover。 */
+.issue-widget-synthwave:has(> .issue-widget-panel:hover) .issue-widget-glow::before {
+  opacity: 1;
+}
+
+.issue-widget-synthwave:has(> .issue-widget-panel:hover) .issue-widget-glow-near::before {
+  opacity: 1;
+}
+
+/* 只过渡 opacity，不碰几何 —— 没有层数对齐的约束，也就不存在「少写一层就跳变」的问题。 */
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-synthwave .issue-widget-glow::before {
+    transition: opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .issue-widget-synthwave .issue-widget-glow-near::before {
+    transition: opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+}
+
+/* 收起态：面板自身是 opacity:0 / visibility:hidden，可见的是短签。
+   这两层跟着面板几何走，收起时必须一起消失，否则会浮在短签外面。 */
+.issue-widget-synthwave[data-expanded='false'] .issue-widget-glow {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.issue-widget-synthwave[data-expanded='false'] .issue-widget-glow-near {
+  opacity: 0;
+  visibility: hidden;
 }
 
 /* ---- 阅读区边界：外发光不得越过页面上边界 ----
-   面板距阅读区上边界只有 7px，而外发光是**四向对称**的 `0 0 30px -8px`：
+   面板距阅读区上边界只有 7px。外发光层（`.issue-widget-glow::before`）因此把上缘写成 7px；
+   2026-12-10 之前它是四向对称的 `0 0 30px -8px`：
    悬停时实测向上探出约 15px，压到顶部工具栏 `.view-nav` 上（工具栏是 static 定位、
    无层叠上下文，而 widget 是 `absolute z-30`，所以正好盖在它上面）。
    本仓其它风格的面板外影都朝下/右下（pop `6px 6px 0` / y2k `3px 3px` / folio `0 4px 12px`）

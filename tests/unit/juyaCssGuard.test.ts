@@ -8201,11 +8201,10 @@ describe('synthwave 期号日历守卫（票 04）', () => {
       expect(decl(kept, 'border-color')).toBe('var(--jysw-w-cal-today)')
     }
 
-    // 叠加规则：两者同时成立时折角仍保留位置（用内描边标记，不吞掉 ::before）。
-    // 描边 2px 且走 on-key 专用色 —— 1px 的同色描边压在实色键面里认不出来（复审 M2）。
+    // 暗侧叠加态保留 2px 内描边，亮侧叠加态由 E2E 检查。
     const combined = ruleBySelector(
       section,
-      ".issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date']"
+      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date']"
     )
     expect(combined, '当前期号 + 今天叠加规则必须存在').not.toBe('')
     expect(decl(combined, 'box-shadow')).toContain('inset')

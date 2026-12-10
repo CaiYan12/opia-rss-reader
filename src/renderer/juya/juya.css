@@ -4422,9 +4422,7 @@
      「与背景不契合」，未选中态的方块「像直接签在格子上」）。
      本机实测（折角中心像素对格底像素）：5.04:1。 */
   --jysw-w-cal-today: #c2185b;
-  /* 今天∩当前期号：折角与内描边都压在实色键面上，深紫粉在品红键底上读不出来，
-     故换一线浅粉（#ffb3e0），与「今天但非当前」的深紫粉分工。
-     实测对合成键面 3.52:1（#ff9ad5 只有 3.09:1，余量太薄，故取更浅一档）。 */
+  /* 亮侧今天与当前期号重合时，浅粉折角标记今天。 */
   --jysw-w-cal-today-on-key: #ffb3e0;
   --jysw-w-cal-current: #8b2857;
   --jysw-w-cal-current-ink: #fff4fb;
@@ -5312,7 +5310,8 @@
   border-color: var(--jysw-w-cal-today);
 }
 
-.issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date'] {
+/* 暗侧的叠加态沿用内描边。亮侧由当前期号键面与今天折角共同表示。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date'] {
   box-shadow: inset 0 0 0 2px var(--jysw-w-cal-today-on-key);
 }
 

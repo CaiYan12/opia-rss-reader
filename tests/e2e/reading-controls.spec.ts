@@ -4761,8 +4761,7 @@ test.describe('蒸汽梦核式期号日历', () => {
     expect(combined.background).toBe(currentMarkers.background)
     expect(combined.notch, '叠加后刻痕仍在').not.toBeNull()
     expect(combined.corner, '叠加后折角仍在').toEqual({ width: 11, height: 11, top: -1, right: -1 })
-    // 叠加态用 2px 内描边把角点从键面里托出来
-    expect(await current.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
+    await expect(current).toHaveCSS('box-shadow', 'none')
 
     // ⑥ 今天无期号：span 也带 aria-current 与角点（票面第 2 条点名的样本）
     await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))

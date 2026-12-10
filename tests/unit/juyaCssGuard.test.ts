@@ -8175,10 +8175,33 @@ describe('synthwave 期号日历守卫（票 04）', () => {
     expect(decl(pressed, 'color')).toBe('var(--jysw-w-cal-current-ink)')
 
     const today = ruleBySelector(section, ".issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']::before")
-    expect(today, 'aria-current 暖色角点必须存在').not.toBe('')
+    expect(today, '今天折角必须存在').not.toBe('')
     expect(decl(today, 'background-color')).toBe('var(--jysw-w-cal-today)')
+    // 折角必须顶到格子外缘并被斜切：退回「内侧小方块」就会重新读成一枚贴上去的标志
+    // （2026-12-09 用户验收指出两侧未选中态都突兀）。
+    expect(decl(today, 'top'), '折角须盖住 1px 边框、顶到格子外缘').toBe('-1px')
+    expect(decl(today, 'right'), '折角须盖住 1px 边框、顶到格子外缘').toBe('-1px')
+    expect(decl(today, 'clip-path'), '折角须斜切掉左下').toContain('polygon')
+    expect(decl(today, 'border-radius'), '折角右上圆角须与格子同半径').toContain('5px')
 
-    // 叠加规则：两者同时成立时角点仍保留位置（用内描边标记，不吞掉 ::before）。
+    // 未选中的今天整格描边：折角靠它连成一体；当前期号保留自己的实色键面，不参与。
+    const todayFrame = ruleBySelector(
+      section,
+      ".issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true'])"
+    )
+    expect(todayFrame, '未选中的今天须有整格描边').not.toBe('')
+    expect(decl(todayFrame, 'border-color')).toBe('var(--jysw-w-cal-today)')
+    // 悬停/按下只换键面，今天的描边不跟着退（否则指针一移上去「今天」就消失）。
+    for (const state of [':hover', ':active']) {
+      const kept = ruleBySelector(
+        section,
+        `.issue-widget-synthwave button.issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true'])${state}`
+      )
+      expect(kept, `${state} 态须保住今天的描边`).not.toBe('')
+      expect(decl(kept, 'border-color')).toBe('var(--jysw-w-cal-today)')
+    }
+
+    // 叠加规则：两者同时成立时折角仍保留位置（用内描边标记，不吞掉 ::before）。
     // 描边 2px 且走 on-key 专用色 —— 1px 的同色描边压在实色键面里认不出来（复审 M2）。
     const combined = ruleBySelector(
       section,
@@ -8193,12 +8216,12 @@ describe('synthwave 期号日历守卫（票 04）', () => {
     expect(css).toMatch(/\.issue-widget-synthwave button\.issue-calendar-day-synth::after \{/)
   })
 
-  it('④ 无期号格不用容器 opacity 压暗，今天角点不会被连带压暗（复审 M2）', () => {
+  it('④ 无期号格不用容器 opacity 压暗，今天折角不会被连带压暗（复审 M2）', () => {
     const blank = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-day-synth:not(button)')
     expect(blank, '无期号格规则必须存在').not.toBe('')
-    expect(decl(blank, 'opacity'), '容器 opacity 会连带压暗 ::before 角点，必须为默认值').toBe('')
+    expect(decl(blank, 'opacity'), '容器 opacity 会连带压暗 ::before 折角，必须为默认值').toBe('')
     expect(decl(blank, 'color'), '压暗改由 color 的 alpha 承担').toContain('--jysw-w-cal-blank')
-    // 今天角点色与叠加态专用色都必须是独立 token（可分别调，且暗侧另有一套）。
+    // 今天折角色与叠加态专用色都必须是独立 token（可分别调，且暗侧另有一套）。
     // 注意取的是小组件段自己的变体块（.issue-widget-synthwave[data-issue-widget-variant=…]），
     // 不是页面级 [data-juya-variant=…] 块。
     for (const variant of ['synthwave-light', 'synthwave-dark']) {
@@ -8212,7 +8235,7 @@ describe('synthwave 期号日历守卫（票 04）', () => {
     }
   })
 
-  it('⑤ 焦点外框与日期状态标记独立（outline，不靠背景/角点）', () => {
+  it('⑤ 焦点外框与日期状态标记独立（outline，不靠背景/折角）', () => {
     const focus = ruleBySelector(synthSection(), '.issue-widget-synthwave .issue-calendar-day-synth:focus-visible')
     expect(focus, '键盘焦点规则必须存在').not.toBe('')
     expect(decl(focus, 'outline')).not.toBe('')
@@ -8268,6 +8291,9 @@ describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
     '--jysw-w-key-edge',
     '--jysw-w-key-shade',
     '--jysw-w-key-hover',
+    '--jysw-w-key-hover-edge',
+    '--jysw-w-key-hover-light',
+    '--jysw-w-key-hover-shade',
     '--jysw-w-key-press'
   ]
 
@@ -8441,6 +8467,83 @@ describe('synthwave 浅凹键与局部反馈守卫（票 05）', () => {
     const icon = widgetSynthRule('.issue-widget-synthwave .issue-widget-collapse-synth svg')
     expect(icon, '收起键图标规则必须存在（横向符号）').not.toBe('')
     expect(decl(icon, 'stroke-width'), '横线要读得出，笔画加粗').not.toBe('')
+  })
+
+  it('⑨ 悬停是「槽里接光」：键面微亮 + 上缘受光 + 内暗缝，描边不转黑也不消失（2026-12-09 验收）', () => {
+    const outside = outsideMotionBlocks()
+    for (const selector of [
+      '.issue-widget-synthwave .issue-calendar-nav:not(:disabled):hover',
+      ".issue-widget-synthwave button.issue-calendar-day-synth:hover:not([aria-pressed='true'])",
+      '.issue-widget-synthwave .issue-widget-collapse-synth:hover'
+    ]) {
+      const rule = widgetSynthRule(selector, outside)
+      expect(rule, `悬停规则必须存在：${selector}`).not.toBe('')
+      expect(decl(rule, 'box-shadow'), `悬停须保留内阴影（浅凹身份）：${selector}`).toContain('inset')
+      expect(decl(rule, 'box-shadow'), `悬停上缘受光走专用 token：${selector}`).toContain(
+        '--jysw-w-key-hover-light'
+      )
+      expect(decl(rule, 'box-shadow'), `悬停下缘暗缝走 hover-shade token：${selector}`).toContain(
+        '--jysw-w-key-hover-shade'
+      )
+      // 旧版把描边换成近黑 key-shade：亮侧读成「亮键面 + 深描边 = 凸起」，暗侧把轮廓直接擦掉。
+      expect(decl(rule, 'border-color'), `悬停描边不得换成 key-shade：${selector}`).not.toBe(
+        'var(--jysw-w-key-shade)'
+      )
+      expect(decl(rule, 'border-color'), `悬停描边走 hover-edge token：${selector}`).toContain(
+        '--jysw-w-key-hover-edge'
+      )
+      expect(decl(rule, 'background-color')).toBe('var(--jysw-w-key-hover)')
+    }
+    // 过渡：180ms + 与外壳开合同族的 ease-out（120ms 配小幅色差看不出过程）
+    const noPref = noPrefBlocks().join('\n')
+    expect(noPref, '悬停过渡须 220ms + 标准缓动').toContain('220ms cubic-bezier(0.4, 0, 0.2, 1)')
+    // --ease-out 在头 50ms 走完八成，实测读作突变（2026-12-09 两轮验收），不得回到它。
+    // 只看按键那一段（同块里 optics 的 160ms 淡出用 --ease-out 是另一条规则）。
+    const keyTransition = noPref.slice(noPref.indexOf('.issue-widget-synthwave .issue-calendar-nav,'))
+    expect(keyTransition, '悬停过渡不得用 --ease-out（前倾过强）').not.toContain(
+      'var(--ease-out, ease-out)'
+    )
+  })
+
+  it('⑩ 面板悬停：内阴影原样保留、只点亮外发光；两层同几何同 inset 才能插值（2026-12-09 验收）', () => {
+    const section = widgetSynthSection()
+    // 顶层逗号切层（rgba() 内的逗号不算）；注释里的「inset」字样不参与计数
+    const layers = (value: string): string[] =>
+      value
+        .replace(/\/\*[\s\S]*?\*\//g, '')
+        .split(/,(?![^(]*\))/)
+        .map((s) => s.trim())
+        .filter(Boolean)
+    for (const [variant, restSelector, hoverSelector] of [
+      // 亮侧静止态走基础规则（不带变体属性），暗侧静止态是变体覆盖
+      ['synthwave-light', '.issue-widget-synthwave .issue-widget-panel',
+        ".issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-widget-panel:hover"],
+      ['synthwave-dark', ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel",
+        ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel:hover"]
+    ] as const) {
+      const rest = widgetSynthRule(restSelector, section)
+      const hover = widgetSynthRule(hoverSelector, section)
+      expect(rest, `${variant} 面板静止阴影必须存在`).not.toBe('')
+      expect(hover, `${variant} 面板悬停阴影必须存在`).not.toBe('')
+      const r = layers(decl(rest, 'box-shadow'))
+      const h = layers(decl(hover, 'box-shadow'))
+      // 层数或 inset 属性不一致 → box-shadow 不可插值，悬停必然跳变
+      expect(h.length, `${variant} 悬停不得改变阴影层数`).toBe(r.length)
+      expect(
+        h.filter((layer) => layer.includes('inset')).length,
+        `${variant} 悬停不得把内阴影换成外阴影`
+      ).toBe(r.filter((layer) => layer.includes('inset')).length)
+      // 静止态必须带一层透明的外发光占位，否则悬停凭空多一层
+      expect(
+        r.filter((layer) => !layer.includes('inset')).length,
+        `${variant} 静止态须有透明外发光占位层`
+      ).toBe(1)
+    }
+    // 面板自己的阴影过渡：220ms 标准缓动（外壳的 160ms --ease-out 前倾过强）
+    const noPref = noPrefBlocks().join('\n')
+    expect(noPref, '面板阴影过渡须 220ms 标准缓动').toMatch(
+      /\.issue-widget-synthwave \.issue-widget-panel \{[^}]*box-shadow 220ms cubic-bezier\(0\.4, 0, 0\.2, 1\)/
+    )
   })
 
   it('⑧ 段内每条规则都限定在 synthwave 作用域（含媒体块内的规则）', () => {

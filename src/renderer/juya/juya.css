@@ -4414,24 +4414,35 @@
   --jysw-w-cal-rule: rgba(139, 40, 87, 0.28);
   --jysw-w-cal-muted: #7d3f63;
   /* 无期号实字的暗度落在这条 token 上（alpha .9），不再用容器 opacity —
-     容器 opacity 会把同理的 ::before 今天角点一起压暗（票 04 复审 M2）。
+     容器 opacity 会把同理的 ::before 今天折角一起压暗（票 04 复审 M2）。
      实测亮侧合成后 3.50:1（al 1.0 时 4.12、.72 时 2.63）。 */
   --jysw-w-cal-blank: rgba(125, 63, 99, 0.9);
-  /* 今天角点：#a63c07 而非 #d9660f —— 后者压在亮侧格底约 1.94:1，#a63c07 实测 3.48:1。 */
-  --jysw-w-cal-today: #a63c07;
-  /* 今天∩当前期号：角点与内描边都压在实色键面上，暖橙在品红键底只剩 1.29:1，
-     故换一线浅暖（#ffd7a3 对键底 6.11:1），与「今天但非当前」的深橙分工。 */
-  --jysw-w-cal-today-on-key: #ffd7a3;
+  /* 今天折角与整格描边：亮侧用紫粉 #c2185b，与品红母题同族。旧值 #a63c07 是暖橙，
+     压在粉橙玻璃上像一枚外来贴纸（2026-12-09 用户验收：亮侧选中态的黄色外框与角标
+     「与背景不契合」，未选中态的方块「像直接签在格子上」）。
+     本机实测（折角中心像素对格底像素）：5.04:1。 */
+  --jysw-w-cal-today: #c2185b;
+  /* 今天∩当前期号：折角与内描边都压在实色键面上，深紫粉在品红键底上读不出来，
+     故换一线浅粉（#ffb3e0），与「今天但非当前」的深紫粉分工。
+     实测对合成键面 3.52:1（#ff9ad5 只有 3.09:1，余量太薄，故取更浅一档）。 */
+  --jysw-w-cal-today-on-key: #ffb3e0;
   --jysw-w-cal-current: #8b2857;
   --jysw-w-cal-current-ink: #fff4fb;
   /* 浅凹键（票 05）：亮侧键槽承接日光 —— 键面比面板亮一档，上缘一道纯白内高光、
      下缘一道品红内暗缝，读作「嵌进玻璃的一小块受光面」。
-     悬停把键面推到接近纯白（指针所及才接光，外壳不动）；
+     悬停只让槽里多接一点光（键面微提亮 + 上缘高光加强），描边留在常态那一族；
+     旧值把键面推到接近纯白再配深描边，读成了浮起来的贴片（2026-12-09 用户验收）。
      按下换成深品红键面 + 反白符号，靠内阴影加深读出下沉，不用位移（外壳与日期列保持稳定）。 */
   --jysw-w-key-face: rgba(255, 250, 241, 0.9);
   --jysw-w-key-edge: rgba(255, 255, 255, 0.96);
   --jysw-w-key-shade: rgba(139, 40, 87, 0.36);
-  --jysw-w-key-hover: rgba(255, 255, 255, 0.99);
+  --jysw-w-key-hover: rgba(255, 252, 246, 0.94);
+  /* 悬停描边与常态同族、但明显更实；不换成近黑的深描边 —— 深描边 + 近白键面 = 凸起。
+     0.30 在 1× 下看不出变化（2026-12-09 用户验收），取 0.48。 */
+  --jysw-w-key-hover-edge: rgba(139, 40, 87, 0.48);
+  --jysw-w-key-hover-light: rgba(255, 255, 255, 1);
+  /* 悬停下缘内暗缝：比常态再深一档，指针落上去读作「槽压得更实」，与微亮键面一起构成可辨的变化。 */
+  --jysw-w-key-hover-shade: rgba(139, 40, 87, 0.52);
   --jysw-w-key-press: rgba(122, 36, 78, 0.78);
   --jysw-w-key-press-ink: #fff4fb;
 }
@@ -4455,20 +4466,29 @@
   --jysw-w-cal-muted: #cfb0e2;
   /* 无期号实字的暗度：暗侧 alpha .9 合成后 5.12:1（.72 时 3.86）。 */
   --jysw-w-cal-blank: rgba(207, 176, 226, 0.9);
-  /* 今天角点：暗侧格底上实测 6.25:1，余量足够，取值不动。 */
+  /* 今天折角与整格描边：落日暖橙，与暗侧母题同族；取值不动（几何改为折角后重测：
+     折角中心像素对格底像素 9.20:1）。 */
   --jysw-w-cal-today: #ffb03a;
-  /* 今天∩当前期号：暗侧亮橙压亮粉键底只有 1.65:1，换深紫黑（#3d0a1e 对键底 5.55:1）。 */
+  /* 今天∩当前期号：暗侧亮橙压亮粉键底只有 1.65:1，换深紫黑 #3d0a1e
+     （实测对合成键面 4.01:1）。 */
   --jysw-w-cal-today-on-key: #3d0a1e;
   --jysw-w-cal-current: #ff4fb0;
   --jysw-w-cal-current-ink: #1a0620;
   /* 浅凹键（票 05）：暗侧键槽留在暗处，只沿上缘留一道细反光 ——
      键面比面板再深一档（读作凹进去），高光是低透品白（不是纯白，否则在暗玻璃上读成凸起的塑料键），
      下缘暗缝换成近黑的紫，把键槽「挖」出来的厚度交代清楚。
-     悬停只提亮上缘反光与字色，键面仅微亮；按下换成亮品红键面 + 深字，与当前期号键面区分（后者是实色块）。 */
+     悬停把描边「点亮」成粉白、上缘反光加强、键面微亮 —— 旧值把描边换成近黑，
+     在暗玻璃上等于把轮廓擦掉，指针落上去看不出变化（2026-12-09 用户验收）。
+     按下换成亮品红键面 + 深字，与当前期号键面区分（后者是实色块）。 */
   --jysw-w-key-face: rgba(29, 12, 46, 0.82);
   --jysw-w-key-edge: rgba(255, 183, 232, 0.5);
   --jysw-w-key-shade: rgba(10, 3, 20, 0.72);
-  --jysw-w-key-hover: rgba(46, 19, 70, 0.9);
+  --jysw-w-key-hover: rgba(52, 22, 78, 0.92);
+  /* 悬停描边走「点亮」方向：比常态 cal-rule 更亮的粉白，读作霓虹描边被点亮。 */
+  --jysw-w-key-hover-edge: rgba(255, 183, 232, 0.55);
+  --jysw-w-key-hover-light: rgba(255, 183, 232, 0.85);
+  /* 悬停下缘内暗缝沿用常态近黑：暗侧靠描边提亮与上缘反光表达「点亮」，槽底不跟着变。 */
+  --jysw-w-key-hover-shade: rgba(10, 3, 20, 0.72);
   --jysw-w-key-press: rgba(255, 79, 176, 0.86);
   --jysw-w-key-press-ink: #1a0620;
 }
@@ -4600,7 +4620,24 @@
     inset 0 -1px 0 rgba(255, 255, 255, 0.3),
     inset 1px 0 0 rgba(255, 255, 255, 0.55),
     inset -1px 0 0 rgba(255, 255, 255, 0.55),
-    inset 0 -18px 30px -25px var(--jysw-w-seam);
+    inset 0 -18px 30px -25px var(--jysw-w-seam),
+    /* 外发光层在静止态是透明的占位：悬停只把这一层的 alpha 抬起来。
+       两层必须同几何、同 inset 属性，box-shadow 才能逐层插值；静止态缺这一层，
+       悬停时凭空多出一层外阴影会直接跳变。 */
+    0 0 30px -8px rgba(224, 0, 110, 0);
+}
+
+/* 面板悬停（2026-12-09 用户验收）：整套内阴影原样保留，只把外发光点亮。
+   旧实现由 Tailwind hover:shadow-md 接管 —— 内阴影被整体换成外阴影、且无自己的过渡，
+   读作突变；这里把它收回到本文件的材质语言里。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-widget-panel:hover {
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-edge),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.55),
+    inset -1px 0 0 rgba(255, 255, 255, 0.55),
+    inset 0 -18px 30px -25px var(--jysw-w-seam),
+    0 0 30px -8px rgba(224, 0, 110, 0.45);
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel {
@@ -4608,7 +4645,16 @@
   box-shadow:
     inset 0 0 0 1px var(--jysw-w-edge),
     inset 0 0 0 2px rgba(46, 9, 49, 0.42),
-    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48);
+    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48),
+    0 0 26px -8px rgba(255, 45, 149, 0);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel:hover {
+  box-shadow:
+    inset 0 0 0 1px var(--jysw-w-edge),
+    inset 0 0 0 2px rgba(46, 9, 49, 0.42),
+    inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48),
+    0 0 26px -8px rgba(255, 45, 149, 0.45);
 }
 
 /* ---- 内容层（第 3 层）：必须压住染色层 ——
@@ -4815,15 +4861,17 @@
 
 /* 悬停终态（票 05）：写在两个动效媒体块之外 —— 减少动效时同样是可辨的静态终态，
    不靠过渡也能看出「指针落在这一枚键上」。只有指针所及的键换键面，外壳与日期列不动。
+   方向是「槽里多接一点光」：键面微亮、上缘高光加强、描边留在常态那一族（暗侧换成被点亮的粉白）；
+   不把键面推到近白再配深描边（读作浮起的贴片），也不把暗侧的描边换成近黑（轮廓直接消失）。
    选择器带 `:not(:disabled)`：禁用键 hover 时必须保持退暗的键面（票 04 复审可延后项 1
    的键面闪失就出在这里，票 04 的 Tailwind 工具类 disabled:hover:bg-transparent 已在组件侧摘掉）。 */
 .issue-widget-synthwave .issue-calendar-nav:not(:disabled):hover {
   color: var(--jysw-w-clock);
-  border-color: var(--jysw-w-key-shade);
+  border-color: var(--jysw-w-key-hover-edge);
   background-color: var(--jysw-w-key-hover);
   box-shadow:
-    inset 0 1px 0 var(--jysw-w-key-edge),
-    inset 0 -2px 2px -1px var(--jysw-w-key-shade);
+    inset 0 1px 0 var(--jysw-w-key-hover-light),
+    inset 0 -3px 4px -2px var(--jysw-w-key-hover-shade);
 }
 
 /* 按下（票 05）：键面换成按压色 + 内阴影加深，读作「就地沉下去」。
@@ -4924,15 +4972,14 @@
 
 /* 无期号：实字但压暗到次要级，读得出日期、看得出没有当期内容。
    压暗落在 color 的 alpha 上（--jysw-w-cal-blank），不再用容器 opacity ——
-   容器 opacity 会连同 ::before 的今天角点一起半透明，亮侧角点因此掉到 1.67:1
-   （票 04 复审 M2）。改后亮侧无期号实字 3.50:1、今天角点 3.48:1。 */
+   容器 opacity 会连同 ::before 的今天折角一起半透明（票 04 复审 M2）。 */
 .issue-widget-synthwave .issue-calendar-day-synth:not(button) {
   color: var(--jysw-w-cal-blank);
   background-color: transparent;
 }
 
 /* 有期号：可点键面 + 底部短刻痕（刻痕是「本期有内容」的形状提示，
-   与当前期号的实色键面、今天的暖色角点互不占位）。 */
+   与当前期号的实色键面、今天的折角互不占位）。 */
 .issue-widget-synthwave button.issue-calendar-day-synth {
   color: var(--jysw-w-clock);
   background-color: var(--jysw-w-cal-well);
@@ -4953,11 +5000,16 @@
 }
 
 /* 可操作日期的悬停与按下（票 05）：与翻月键同一套键面 token，同样写在动效媒体块之外。
+   悬停与翻月键同口径（键面微亮 + 上缘受光 + 内暗缝，描边不换深色），日期格本身不带常态内阴影，
+   所以这里把翻月键那两条内阴影一并补上，悬停后仍是一块「凹进玻璃的键」而不是浮起的贴片。
    排除 [aria-pressed='true']：当前期号是实色块，不参与悬停/按下改键面（否则会把「我在读这一期」
    与「指针在这一格上」两件事混成一种颜色）；它只保留外框与内描边的身份标记。 */
 .issue-widget-synthwave button.issue-calendar-day-synth:hover:not([aria-pressed='true']) {
-  border-color: var(--jysw-w-key-shade);
+  border-color: var(--jysw-w-key-hover-edge);
   background-color: var(--jysw-w-key-hover);
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-key-hover-light),
+    inset 0 -3px 4px -2px var(--jysw-w-key-hover-shade);
 }
 
 .issue-widget-synthwave button.issue-calendar-day-synth:not([aria-pressed='true']):active {
@@ -4978,30 +5030,48 @@
   opacity: 0.9;
 }
 
-/* 今天：右上角暖色小角块（无期号格也带，因为「今天」与「有期号」是两件事）。
-   角点放在 ::before，与键面/刻痕互不覆盖；当前期号且是今天时两标记同时成立，
-   并按下方叠加规则换成「压在键面上」的专用色。 */
+/* 今天：整格描边 + 右上折角。
+   旧版是贴在格子内侧右上角的一枚 5×5 圆角方块，与键面、与外框都不相接 —— 读作「一枚贴上去的
+   标志」（2026-12-09 用户验收指出，亮暗两侧的未选中态都突兀）。
+   现在角标顶到格子外缘（top/right 取 -1px 盖住那 1px 边框）、右上圆角与格子同半径，
+   再用 clip-path 斜切掉左下，于是它与整格描边连成一体，读作「这一格的角被折起来」。
+   无期号格同样成立（今天与「有期号」是两件事）。 */
+.issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true']) {
+  border-color: var(--jysw-w-cal-today);
+}
+
 .issue-widget-synthwave .issue-calendar-day-synth[aria-current='date']::before {
   content: '';
   position: absolute;
-  inset: 1px 1px auto auto;
-  width: 5px;
-  height: 5px;
-  border-radius: 1px;
+  top: -1px;
+  right: -1px;
+  width: 11px;
+  height: 11px;
+  border-radius: 0 5px 0 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
   background-color: var(--jysw-w-cal-today);
   pointer-events: none;
+}
+
+/* 悬停/按下只换键面，今天的描边不跟着退（否则指针一移上去「今天」就消失）。 */
+.issue-widget-synthwave button.issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true']):hover {
+  border-color: var(--jysw-w-cal-today);
+}
+
+.issue-widget-synthwave button.issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true']):active {
+  border-color: var(--jysw-w-cal-today);
 }
 
 .issue-widget-synthwave button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date'] {
   box-shadow: inset 0 0 0 2px var(--jysw-w-cal-today-on-key);
 }
 
-/* 叠加时角点也压在键面上：换成 on-key 专用色，保证两种底色下都 ≥3:1。 */
+/* 叠加时折角也压在键面上：换成 on-key 专用色，保证两种底色下都 ≥3:1。 */
 .issue-widget-synthwave .issue-calendar-day-synth[aria-pressed='true'][aria-current='date']::before {
   background-color: var(--jysw-w-cal-today-on-key);
 }
 
-/* 键盘焦点：外框独立于键面与角点，不靠颜色变化示意。 */
+/* 键盘焦点：外框独立于键面与折角，不靠颜色变化示意。 */
 .issue-widget-synthwave .issue-calendar-day-synth:focus-visible {
   outline: 2px solid var(--jysw-w-clock);
   outline-offset: 1px;
@@ -5050,11 +5120,11 @@
 
 .issue-widget-synthwave .issue-widget-collapse-synth:hover {
   color: var(--jysw-w-clock);
-  border-color: var(--jysw-w-key-shade);
+  border-color: var(--jysw-w-key-hover-edge);
   background-color: var(--jysw-w-key-hover);
   box-shadow:
-    inset 0 1px 0 var(--jysw-w-key-edge),
-    inset 0 -2px 2px -1px var(--jysw-w-key-shade);
+    inset 0 1px 0 var(--jysw-w-key-hover-light),
+    inset 0 -3px 4px -2px var(--jysw-w-key-hover-shade);
 }
 
 .issue-widget-synthwave .issue-widget-collapse-synth:active {
@@ -5074,16 +5144,32 @@
 /* 过渡只在无偏好块内声明（与 folio / newsprint / pop 同口径）：
    减少动效时下面 reduce 块显式复位，不依赖 src/renderer/styles/index.css 的全局
    `* { transition: none !important }` —— 票 04 复审可延后项 5 点的就是这个隐性依赖。
-   过渡只涉及颜色与内阴影（都属绘制，不触发布局），因此按键反馈不会带动外壳与日期列。 */
+   过渡只涉及颜色与内阴影（都属绘制，不触发布局），因此按键反馈不会带动外壳与日期列。
+   220ms + cubic-bezier(.4,0,.2,1)：这里**不能**用 --ease-out（cubic-bezier(.23,1,.32,1)）——
+   它在头 50ms 就走完八成进度，实测 112ms 时内阴影已到终态 99%，肉眼读作突变。
+   2026-12-09 用户连续两轮报「没有 transition」，逐帧采样才发现是曲线不是时长；
+   标准缓动在半程约走 55%，变化才看得见过程。 */
 @media (prefers-reduced-motion: no-preference) {
   .issue-widget-synthwave .issue-calendar-nav,
   .issue-widget-synthwave .issue-widget-collapse-synth,
   .issue-widget-synthwave button.issue-calendar-day-synth {
     transition:
-      background-color 120ms ease,
-      border-color 120ms ease,
-      color 120ms ease,
-      box-shadow 120ms ease;
+      background-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+      border-color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+      color 220ms cubic-bezier(0.4, 0, 0.2, 1),
+      box-shadow 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  /* 面板自身的阴影过渡（开合 + 悬停点亮外发光）。属性顺序与条数必须保持
+     opacity / transform / visibility / box-shadow —— 收起态在 index.css 的
+     transition-delay 按这个顺序取值；只把 box-shadow 的时长与曲线换掉，
+     外壳的 160ms var(--ease-out) 前倾过强，外发光点亮会被读成瞬间跳变。 */
+  .issue-widget-synthwave .issue-widget-panel {
+    transition:
+      opacity 160ms var(--ease-out),
+      transform 160ms var(--ease-out),
+      visibility 0s,
+      box-shadow 220ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 }
 

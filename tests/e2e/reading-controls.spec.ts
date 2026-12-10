@@ -4473,6 +4473,8 @@ test.describe('蒸汽梦核式期号日历', () => {
     tag: string
     notch: { width: number; height: number; bottom: number } | null
     corner: { width: number; height: number; top: number; right: number } | null
+    cornerColor: string
+    borderColor: string
     background: string
     color: string
     opacity: string
@@ -4482,7 +4484,7 @@ test.describe('蒸汽梦核式期号日历', () => {
       const notch = getComputedStyle(el, '::after')
       const corner = getComputedStyle(el, '::before')
       const px = (value: string): number => Number.parseFloat(value) || 0
-      // 角点定位读 inset 的 top/right（作者写的是 1px 1px auto auto）
+      // 折角定位读 top/right（作者写的是 -1px，盖住 1px 边框顶到外缘）
       const cornerTop = px(corner.top)
       const cornerRight = px(corner.right)
       return {
@@ -4495,6 +4497,8 @@ test.describe('蒸汽梦核式期号日历', () => {
           corner.content !== 'none' && px(corner.width) >= 3 && px(corner.height) >= 3
             ? { width: px(corner.width), height: px(corner.height), top: cornerTop, right: cornerRight }
             : null,
+        cornerColor: corner.backgroundColor,
+        borderColor: style.borderTopColor,
         background: style.backgroundColor,
         color: style.color,
         opacity: style.opacity
@@ -4595,7 +4599,7 @@ test.describe('蒸汽梦核式期号日历', () => {
   }
 
   /** 从元素截图里取「今天角点中心像素」与其「格底像素」，返回实测对比度。
-   *  角点固定在右上角（inset 1px、5×5），刻痕在底部中间，两者不重叠，
+   *  折角固定在右上角（顶到外缘、11×11），刻痕在底部中间，两者不重叠，
    *  所以左下角内 3px 是干净衬底。 */
   const sampleCornerContrast = async (
     page: Page,
@@ -4693,18 +4697,19 @@ test.describe('蒸汽梦核式期号日历', () => {
     expect(currentMarkers.notch!.bottom).toBeCloseTo(2, 1)
     expect(currentMarkers.corner, '当前期号自身不是今天，不应有角点').toBeNull()
 
-    // ② 今天（可打开）：aria-current、刻痕 + 右上角角点
+    // ② 今天（可打开）：aria-current、刻痕 + 右上折角
     await expect(today).toHaveAttribute('aria-pressed', 'false')
     await expect(today).toHaveAttribute('aria-current', 'date')
     const todayMarkers = await readDayMarkers(today)
     expect(todayMarkers.tag).toBe('button')
     expect(todayMarkers.notch, '可打开的今天同样有刻痕').not.toBeNull()
-    expect(todayMarkers.corner, '今天应有右上角角点').toEqual({
-      width: 5,
-      height: 5,
-      top: 1,
-      right: 1
+    expect(todayMarkers.corner, '今天应有顶到外缘的右上折角').toEqual({
+      width: 11,
+      height: 11,
+      top: -1,
+      right: -1
     })
+    expect(todayMarkers.borderColor, '未选中的今天整格描边取今天色').toBe(todayMarkers.cornerColor)
 
     // ③ 无期号：普通 span、不可操作、无刻痕无角点、字色比可打开的格更淡（语义，不钉色值）
     await expect(blank).toHaveCount(1)
@@ -4721,14 +4726,14 @@ test.describe('蒸汽梦核式期号日历', () => {
     expect(currentMarkers.background).not.toBe('rgba(0, 0, 0, 0)')
     expect(blankMarkers.background).toBe('rgba(0, 0, 0, 0)')
 
-    // ⑤ 今天与当前期号落在同一格：键面、刻痕、角点三者叠加，角点仍有 5×5 实体
+    // ⑤ 今天与当前期号落在同一格：键面、刻痕、折角三者叠加，折角仍有实体
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect(current).toHaveAttribute('aria-current', 'date')
     const combined = await readDayMarkers(current)
     expect(combined.background).toBe(currentMarkers.background)
     expect(combined.notch, '叠加后刻痕仍在').not.toBeNull()
-    expect(combined.corner, '叠加后角点仍在').toEqual({ width: 5, height: 5, top: 1, right: 1 })
+    expect(combined.corner, '叠加后折角仍在').toEqual({ width: 11, height: 11, top: -1, right: -1 })
     // 叠加态用 2px 内描边把角点从键面里托出来
     expect(await current.evaluate((el) => getComputedStyle(el).boxShadow)).toContain('inset')
 
@@ -4740,11 +4745,11 @@ test.describe('蒸汽梦核式期号日历', () => {
     await expect(blankToday).toHaveAttribute('aria-label', '2026年8月29日，无期号')
     const blankTodayMarkers = await readDayMarkers(blankToday)
     expect(blankTodayMarkers.tag, '无期号的今天仍是不可操作的 span').toBe('span')
-    expect(blankTodayMarkers.corner, '无期号的今天也要有角点').toEqual({
-      width: 5,
-      height: 5,
-      top: 1,
-      right: 1
+    expect(blankTodayMarkers.corner, '无期号的今天也要有折角').toEqual({
+      width: 11,
+      height: 11,
+      top: -1,
+      right: -1
     })
     expect(blankTodayMarkers.notch, '无期号没有刻痕').toBeNull()
 
@@ -5428,14 +5433,14 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
   /** 等键面换色落定。两道等待缺一不可：
    *  ① 先等 `:hover`/`:active` 真的命中（指针事件是异步派发的，只按固定时长等会撞上
    *     「hover() 已返回但元素还没进入悬停态」的竞态 —— 本票实测过这种偶发失败）；
-   *  ② 再等过渡跑完：本票的过渡是 120ms，过渡期间 getComputedStyle 返回插值。
+   *  ② 再等过渡跑完：本票的过渡是 220ms，过渡期间 getComputedStyle 返回插值。
    *  减少动效用例里过渡为 0s，② 只是多睡一会儿，不影响结论。 */
   const settledKey = async (
     key: Locator,
     state: ':hover' | ':active' = ':hover'
   ): Promise<Awaited<ReturnType<typeof readKey>>> => {
     await expect.poll(() => key.evaluate((el, s) => el.matches(s), state)).toBe(true)
-    await key.page().waitForTimeout(250)
+    await key.page().waitForTimeout(320)
     return readKey(key)
   }
 
@@ -5443,7 +5448,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
    *  click() 之后指针仍停在键上，直接读会把 hover 值当成静止值（本次 RED 的根因）。 */
   const restKey = async (key: Locator): Promise<Awaited<ReturnType<typeof readKey>>> => {
     await key.page().mouse.move(0, 0)
-    await key.page().waitForTimeout(200)
+    await key.page().waitForTimeout(320)
     return readKey(key)
   }
 
@@ -5542,6 +5547,10 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     ).not.toBe(rest.background)
     expect(hovered.background).not.toBe('rgba(0, 0, 0, 0)')
     expect(hovered.boxShadow, '悬停保留内阴影（浅凹身份不变）').toContain('inset')
+    // 2026-12-09 验收：悬停是「槽里接光」，不是「键面推到纯白 + 深描边」——后者读成浮起的贴片。
+    expect(luminance(hovered.background), '悬停键面只微亮，不得推到纯白').toBeLessThan(0.99)
+    // 120ms 配这种小幅色差看不出过程，读作瞬间跳变；时长与外壳开合同族。
+    expect(hovered.transitionDuration, '悬停过渡须 220ms（曲线标准缓动，半程约 55%）').toContain('0.22s')
     expect(
       (await readKey(prev)).background,
       '未指到的另一枚键不得跟着变'
@@ -5578,6 +5587,10 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
 
     // ⑤ 键盘焦点：外框独立于键面，Tab 到位后键面不变
+    // 指针残留会改键面（playwright 陷阱）：先把指针泊开，等过渡回到静止键面，
+    // 否则这里读到的是悬停/过渡中的键面，验的就不是「焦点不改键面」。
+    await page.mouse.move(4, 4)
+    await expect.poll(async () => (await readKey(prev)).background).toBe(prevRest.background)
     // 直接从面板头把焦点送到翻月键：日历里第一枚可聚焦元素就是 prev
     await collapse.focus()
     await collapse.press('Tab')
@@ -5598,6 +5611,8 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     expect(disabledRest.opacity, '禁用键只退暗').toBeLessThan(1)
     const disabledBox = (await next.boundingBox())!
     await page.mouse.move(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2)
+    // 指针从上一枚键移过来，上一枚键的回退过渡仍在跑；禁用键自身的读数必须等落定。
+    await expect.poll(async () => (await readKey(next)).background).toBe(disabledRest.background)
     const disabledHover = await readKey(next)
     expect(disabledHover.background, '禁用键 hover 时键面不得消失').not.toBe('rgba(0, 0, 0, 0)')
     expect(disabledHover.background, '禁用键 hover 不得改键面').toBe(disabledRest.background)
@@ -5708,6 +5723,17 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const hovered = await settledKey(next)
     expect(hovered.background, '暗侧悬停可辨').not.toBe(rest.background)
     expect(hovered.background).not.toBe('rgba(0, 0, 0, 0)')
+    // 2026-12-09 验收：暗侧悬停把描边「点亮」。旧版换成近黑 key-shade，在暗玻璃上等于擦掉轮廓。
+    const rgbOf = (value: string): number[] => value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)!.slice(1, 4).map(Number)
+    const alphaOf = (value: string): number => {
+      const m = value.match(/rgba\([^)]*,\s*([\d.]+)\)/)
+      return m ? Number(m[1]) : 1
+    }
+    expect(luminance(hovered.borderColor), '暗侧悬停描边不得转黑（轮廓会消失）').toBeGreaterThan(0.5)
+    expect(alphaOf(hovered.borderColor), '暗侧悬停描边须比常态更实').toBeGreaterThan(alphaOf(rest.borderColor))
+    expect(rgbOf(hovered.borderColor).every((c, i) => c >= rgbOf(rest.borderColor)[i]! - 24), '悬停描边不得整体转暗').toBe(true)
+    expect(hovered.boxShadow, '暗侧悬停保留内阴影（浅凹身份不变）').toContain('inset')
+    expect(hovered.transitionDuration, '悬停过渡须 220ms（曲线标准缓动，半程约 55%）').toContain('0.22s')
     expect(await readShellStability(panel, grid), '暗侧悬停不得移动外壳或日期列').toEqual(shellBefore)
 
     const box = (await next.boundingBox())!
@@ -5736,9 +5762,10 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const disabledRest = await restKey(next)
     const disabledBox = (await next.boundingBox())!
     await page.mouse.move(disabledBox.x + disabledBox.width / 2, disabledBox.y + disabledBox.height / 2)
-    expect((await readKey(next)).background, '暗侧禁用键 hover 后键面仍在').toBe(
-      disabledRest.background
-    )
+    // 过渡 220ms：读数必须等上一位键的回退过渡落定
+    await expect
+      .poll(async () => (await readKey(next)).background, { message: '暗侧禁用键 hover 后键面仍在' })
+      .toBe(disabledRest.background)
     expect(disabledRest.opacity).toBeLessThan(1)
     await page.mouse.move(0, 0)
 
@@ -5853,6 +5880,58 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await collapse.press('Tab')
     await expect(prev).toBeFocused()
     await panel.screenshot({ path: testInfo.outputPath('synthwave-reduce-focus-panel.png') })
+  })
+
+  // 2026-12-09 用户验收：面板悬停时「内阴影与外阴影没有任何 transition」。
+  // 根因是面板挂着 Tailwind 的 hover:shadow-md（产物里排在 juya.css 之后、特异性相同），
+  // 悬停把整套内阴影整体换成外阴影，且没有自己的过渡。这里锁住：内阴影层原样保留、
+  // 只点亮外发光，且面板阴影过渡走 220ms 标准缓动。
+  test('面板悬停只点亮外发光，内阴影层原样保留且走 220ms 过渡', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle()],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'synthwave',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, initialMonth: 'issue' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    await expect(panel).toBeVisible()
+
+    const readPanel = (): Promise<{ shadow: string; transition: string }> =>
+      panel.evaluate((el) => {
+        const cs = getComputedStyle(el)
+        return { shadow: cs.boxShadow, transition: cs.transitionDuration }
+      })
+
+    await page.mouse.move(4, 4)
+    await expect.poll(async () => (await readPanel()).transition).toContain('0.22s')
+    const rest = await readPanel()
+    expect(
+      (rest.shadow.match(/inset/g) ?? []).length,
+      '静止态面板是五层内阴影 + 一层透明外发光占位'
+    ).toBe(5)
+    expect(rest.shadow, '静止态外发光层是透明占位').toContain('rgba(224, 0, 110, 0)')
+
+    const box = (await panel.boundingBox())!
+    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    await expect.poll(async () => (await readPanel()).shadow).not.toBe(rest.shadow)
+    await page.waitForTimeout(320)
+    const hovered = await readPanel()
+    expect(
+      (hovered.shadow.match(/inset/g) ?? []).length,
+      '悬停不得把内阴影换成外阴影'
+    ).toBe(5)
+    expect(hovered.shadow, '悬停只点亮外发光').not.toContain('rgba(224, 0, 110, 0)')
+    expect(hovered.transition, '面板阴影过渡须 220ms').toContain('0.22s')
+    await page.mouse.move(0, 0)
   })
 })
 

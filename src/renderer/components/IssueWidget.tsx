@@ -316,7 +316,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         }}
         className={
           'issue-widget-panel rounded-card border border-border bg-card p-2.5 text-text' +
-          (folio || y2k || newsprint ? '' : ' shadow-sm hover:shadow-md')
+          // 蒸汽梦核式不挂这组工具类：面板的 box-shadow 由 juya.css 定义（暗缝 + 四边内高光 + 底缘内影），
+          // 而 hover:shadow-md 在产物里排在 juya.css 之后、特异性又相同 —— 悬停时会把整套内阴影
+          // 整体换成 Tailwind 的外阴影（2026-12-09 用户验收：面板悬停「内阴影变外阴影、突变」）。
+          (folio || y2k || newsprint || synthwave ? '' : ' shadow-sm hover:shadow-md')
         }
       >
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}

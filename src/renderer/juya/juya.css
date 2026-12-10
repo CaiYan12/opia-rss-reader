@@ -4646,7 +4646,7 @@
     inset 0 0 0 1px var(--jysw-w-edge),
     inset 0 0 0 2px rgba(46, 9, 49, 0.42),
     inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48),
-    0 0 26px -8px rgba(255, 45, 149, 0);
+    0 0 30px -8px rgba(255, 45, 149, 0);
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-panel:hover {
@@ -4654,7 +4654,7 @@
     inset 0 0 0 1px var(--jysw-w-edge),
     inset 0 0 0 2px rgba(46, 9, 49, 0.42),
     inset 0 -22px 34px -24px rgba(228, 34, 143, 0.48),
-    0 0 26px -8px rgba(255, 45, 149, 0.45);
+    0 0 30px -8px rgba(255, 45, 149, 0.45);
 }
 
 /* ---- 阅读区边界：外发光不得越过页面上边界 ----

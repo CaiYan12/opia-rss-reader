@@ -4387,7 +4387,7 @@
    3 content  面板里的标签、读数、图标、焦点环 —— 不进任何 filter / backdrop-filter
    2 shine    .issue-widget-glass-surface（Fresnel 边高光 + 扫描线）
    1 tint     .issue-widget-panel 自身的 background-image / box-shadow（染色与接缝）
-   0 optics   .issue-widget-optics —— 唯一承担背景折射的层，亮侧 A+B 日历另有局部模糊
+   0 optics   .issue-widget-optics —— 唯一承担背景折射的层，两侧 A+B 日历另有局部模糊
    ```
    **optics 为什么必须落在面板上、而 tint 留在面板自身**：
    - optics 是面板的**兄弟**，采样真实阅读背景（面板自带 `isolation: isolate`，
@@ -4485,8 +4485,7 @@
   /* 今天折角与整格描边：落日暖橙，与暗侧母题同族；取值不动（几何改为折角后重测：
      折角中心像素对格底像素 9.20:1）。 */
   --jysw-w-cal-today: #ffb03a;
-  /* 今天∩当前期号：暗侧亮橙压亮粉键底只有 1.65:1，换深紫黑 #3d0a1e
-     （实测对合成键面 4.01:1）。 */
+  /* 今天∩当前期号：暗侧以深紫折角区分粉莓底上的今天。 */
   --jysw-w-cal-today-on-key: #3d0a1e;
   --jysw-w-cal-current: #ff4fb0;
   --jysw-w-cal-current-ink: #1a0620;
@@ -4776,6 +4775,14 @@
   opacity: 1;
 }
 
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']:has(> .issue-widget-panel:hover) .issue-widget-glow::before {
+  opacity: 0.35;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']:has(> .issue-widget-panel:hover) .issue-widget-glow-near::before {
+  opacity: 0.48;
+}
+
 /* 只过渡 opacity，不碰几何 —— 没有层数对齐的约束，也就不存在「少写一层就跳变」的问题。 */
 @media (prefers-reduced-motion: no-preference) {
   .issue-widget-synthwave .issue-widget-glow::before {
@@ -4864,13 +4871,28 @@
 
 /* 亮侧镜面高光：顶缘一条**有清晰下边界**的光泽带。
    Frutiger Aero 的窗玻璃就是这种硬边光泽 —— 柔光渐变读作「边缘做了柔化处理」，
-   不是高光（2026-12-09 用户验收指出）。光泽带只压亮侧；暗侧沿用既有扫描线与斜向反光。 */
+   不是高光（2026-12-09 用户验收指出）。光泽带只压亮侧；暗侧改用柔和的紫粉侧光。 */
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-widget-glass-surface {
   background-image:
     repeating-linear-gradient(0deg, rgba(255, 255, 255, 0.09) 0 1px, transparent 1px 4px),
     linear-gradient(112deg, transparent 10%, rgba(255, 255, 255, 0.34) 17%, transparent 26%),
     linear-gradient(180deg, rgba(255, 255, 255, 0.62) 0, rgba(255, 255, 255, 0.26) 8px, rgba(255, 255, 255, 0) 9px);
   background-size: 100% 4px, 100% 100%, 100% 100%;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-glass-surface {
+  background-image:
+    repeating-linear-gradient(0deg, #f4b8f611 0 1px, transparent 1px 4px),
+    radial-gradient(ellipse at 5% 0%, #e499d34d, transparent 68%);
+  background-size: 100% 4px, 100% 100%;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-controls > span {
+  color: var(--jysw-w-ink);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-rule {
+  border-color: var(--jysw-w-cal-rule);
 }
 
 .issue-widget-synthwave .issue-widget-glass-surface::after {
@@ -5207,19 +5229,65 @@
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav {
+  position: relative;
+  isolation: isolate;
   width: 100%;
   height: 26px;
   border-color: var(--jysw-w-cal-band-key-rule);
   border-radius: 18px;
   background-color: transparent;
-  background-image: linear-gradient(140deg, #fff7ed70, #ffd6c23f);
   box-shadow: inset 0 1px #fff8, inset 0 -1px #ac5f774a;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: linear-gradient(140deg, #fff7ed70, #ffd6c23f);
+  opacity: 1;
+}
+
+/* 亮侧悬停只换底部暗缝的颜色，保持 1px 的几何不变。
+   不能把静止态的一像素暗缝过渡到悬停态的模糊暗影，否则入场中会读出一条
+   先出现、再消失的淡线。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:not(:disabled):hover:where(:not(:active)) {
+  box-shadow:
+    inset 0 1px 0 var(--jysw-w-key-hover-light),
+    inset 0 -1px 0 var(--jysw-w-key-hover-shade);
+}
+
+/* 底部白线固定在原位，只渐变透明度。按压态也保持同一条 1px 几何，
+   由独立伪元素负责白线，避免按下初段重复插值出暗缝。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow: inset 0 -1px 0 var(--jysw-w-key-edge);
+  opacity: 0;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:not(:disabled):active {
+  box-shadow:
+    inset 0 2px 3px -1px var(--jysw-w-key-shade),
+    inset 0 -1px 0 transparent;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:not(:disabled):active::after {
+  opacity: 1;
 }
 
 .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:disabled {
   opacity: 0.6;
   background-color: #b6567a19;
-  background-image: none;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav:disabled::before {
+  opacity: 0;
 }
 
 /* A：各日期键透出面板底色。按下时沿用面内反光，撤去凸起的底边。 */
@@ -5278,6 +5346,120 @@
   border-color: var(--jysw-w-cal-today);
 }
 
+/* 暗侧 A+B：翻月栏共用玻璃，日期键各自磨砂。粉紫反光在左上，键底收在深紫。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar {
+  padding-inline: calc(0.6rem - 4px);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-header {
+  grid-template-columns: 2.5rem minmax(0, 1fr) 2.5rem;
+  min-height: 34px;
+  margin-bottom: 6px;
+  padding: 2px;
+  border: 1px solid #e083c678;
+  border-radius: 22px;
+  background-image: linear-gradient(145deg, #b570a86b, #58315570 60%, #57214f66);
+  backdrop-filter: blur(8px) saturate(1.16);
+  box-shadow: inset 0 1px #ffc2ecad, inset 0 -1px #1c0b20a1, 0 2px #1b0c24b8, 0 4px 8px #16071966;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav {
+  position: relative;
+  isolation: isolate;
+  width: 100%;
+  height: 27px;
+  border-color: #e0a0d652;
+  border-radius: 18px;
+  background-color: transparent;
+  box-shadow: inset 0 1px #ffc4ed85, inset 0 -1px #1c0d2675;
+}
+
+/* 渐变反光独立淡入淡出，按下或到达边界月时不会整片跳变。 */
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  border-radius: inherit;
+  background-image: linear-gradient(140deg, #d294c450, #80508642);
+  opacity: 1;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav:disabled {
+  opacity: 0.66;
+  color: #b398ba;
+  border-color: #ac73ad36;
+  background-color: #160c252e;
+  box-shadow: inset 0 1px #d493c23d;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav:not(:disabled):hover:where(:not(:active)) {
+  border-color: #f8abd8b8;
+  background-color: #bf76ad59;
+  box-shadow: inset 0 1px #ffc4edc4, inset 0 -1px #1c0d2675;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav:not(:disabled):active {
+  color: #ffeffd;
+  border-color: #e0a0d652;
+  background-color: #3a1b49ab;
+  box-shadow: inset 0 2px 5px #170920d9, inset 0 -1px #d88abe63;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav:disabled::before,
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav:active::before {
+  opacity: 0;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-grid {
+  column-gap: 3px;
+  row-gap: 4px;
+  padding-block: 3px;
+  border-top: 1px solid #ffc0ec41;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-day-synth {
+  aspect-ratio: 1.07;
+  border-radius: 7px;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth:not([aria-pressed='true']) {
+  border-color: #f0a9e369;
+  background-color: transparent;
+  background-image:
+    radial-gradient(ellipse at 14% -14%, #ffc3ec83, #eea3db32 42%, transparent 72%),
+    linear-gradient(150deg, #9c669ba1, #663967a6 53%, #472052b8);
+  backdrop-filter: blur(7px) saturate(1.08);
+  box-shadow: inset 0 1px #ffc8efa8, inset 1px 0 #f8b8ed38, inset 0 -1px #270e35ad,
+    0 2px #17091ff0, 0 4px 6px #1207187d;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth:not([aria-pressed='true']):hover:where(:not(:active)) {
+  border-color: #efa2dcbf;
+  background-color: #9a5b986e;
+  box-shadow: inset 0 1px #ffd5f3df, inset 1px 0 #fdc6f069, inset 0 -1px #270e35ad,
+    0 2px #17091ff0, 0 4px 6px #1207188d;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth:not([aria-pressed='true']):active {
+  transform: translateY(1px);
+  color: var(--jysw-w-clock);
+  background-color: transparent;
+  background-image: linear-gradient(155deg, #513058bf, #70416cb0);
+  box-shadow: inset 0 2px 5px #1a0824ef, inset 0 -1px #ffc3ec65, 0 1px #190b22b0;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth[aria-pressed='true'] {
+  border-color: #ec81ba;
+  background-image: linear-gradient(142deg, #ffacd6, #f875bd 53%, #df5aa8);
+  box-shadow: inset 0 1px #ffd9efa6, 0 1px #1b0b25b3;
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true']) {
+  border-color: var(--jysw-w-cal-today);
+}
+
 /* 今天：整格描边 + 右上折角。
    旧版是贴在格子内侧右上角的一枚 5×5 圆角方块，与键面、与外框都不相接 —— 读作「一枚贴上去的
    标志」（2026-12-09 用户验收指出，亮暗两侧的未选中态都突兀）。
@@ -5308,11 +5490,6 @@
 
 .issue-widget-synthwave button.issue-calendar-day-synth[aria-current='date']:not([aria-pressed='true']):active {
   border-color: var(--jysw-w-cal-today);
-}
-
-/* 暗侧的叠加态沿用内描边。亮侧由当前期号键面与今天折角共同表示。 */
-.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date'] {
-  box-shadow: inset 0 0 0 2px var(--jysw-w-cal-today-on-key);
 }
 
 /* 叠加时折角也压在键面上：换成 on-key 专用色，保证两种底色下都 ≥3:1。 */
@@ -5385,6 +5562,14 @@
     inset 0 -1px 0 var(--jysw-w-key-edge);
 }
 
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-collapse-synth {
+  background-image: linear-gradient(145deg, #7c466b99, #2b153ebf);
+}
+
+.issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-widget-collapse-synth:active {
+  background-image: none;
+}
+
 .issue-widget-synthwave .issue-widget-controls button:focus-visible {
   outline: 2px solid var(--jysw-w-clock);
   outline-offset: 2px;
@@ -5409,7 +5594,19 @@
       box-shadow 220ms cubic-bezier(0.4, 0, 0.2, 1);
   }
 
-  .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth {
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav,
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+  }
+
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav::before,
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] .issue-calendar-nav::after,
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] .issue-calendar-nav::before {
+    transition: opacity 220ms cubic-bezier(0.4, 0, 0.2, 1);
+  }
+
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-light'] button.issue-calendar-day-synth,
+  .issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth {
     transition: box-shadow 130ms ease-out, border-color 130ms ease-out,
       background-color 130ms ease-out, transform 85ms ease-out;
   }

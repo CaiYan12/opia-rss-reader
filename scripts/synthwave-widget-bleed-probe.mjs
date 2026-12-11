@@ -49,6 +49,9 @@ const decode = (file) => {
   return { w, h, raw: raw.stdout }
 }
 
+const describeError = (error) =>
+  error instanceof Error ? error.stack ?? error.message : String(error)
+
 function bootstrap(theme) {
   const dir = join(OUT, theme)
   const appDir = join(dir, 'app')
@@ -102,100 +105,122 @@ app.on('window-all-closed', () => {})
   return dir
 }
 
-async function checkTheme(theme) {
+async function checkTheme(theme, recordProgress) {
   const dir = bootstrap(theme)
   const env = { ...process.env, OPIA_PROBE_ROOT: dir }
   for (const n of ['ELECTRON_RUN_AS_NODE', 'ELECTRON_RENDERER_URL', 'ELECTRON_CLI_ARGS', 'NODE_OPTIONS']) delete env[n]
 
-  const app = await electron.launch({ args: [join(dir, 'app')], env })
-  const page = await app.firstWindow()
-  await page.waitForLoadState('domcontentloaded')
-  await page.setViewportSize({ width: 1280, height: 900 })
-  await page.locator('div.min-h-0.w-full:has(.juya-masthead)').waitFor({ state: 'visible', timeout: 20000 }).catch(() => {})
-  await page.evaluate(() => document.fonts.ready)
-  await page.waitForTimeout(900)
-  await page.mouse.move(4, 4)
-  await page.addStyleTag({ content: '.issue-widget-synthwave .issue-widget-panel { transition: none !important; }' })
-  await page.waitForTimeout(150)
+  let app
+  let operationError
+  try {
+    app = await electron.launch({ args: [join(dir, 'app')], env })
+    const page = await app.firstWindow()
+    await page.waitForLoadState('domcontentloaded')
+    await page.setViewportSize({ width: 1280, height: 900 })
+    await page.locator('div.min-h-0.w-full:has(.juya-masthead)').waitFor({ state: 'visible', timeout: 20000 }).catch(() => {})
+    await page.evaluate(() => document.fonts.ready)
+    await page.waitForTimeout(900)
+    await page.mouse.move(4, 4)
+    await page.addStyleTag({ content: '.issue-widget-synthwave .issue-widget-panel { transition: none !important; }' })
+    await page.waitForTimeout(150)
 
-  const geom = await page.evaluate(() => {
-    const panel = document.querySelector('.issue-widget-synthwave .issue-widget-panel')
-    const rootEl = panel.closest('.issue-widget-synthwave')
-    const wrapper = rootEl.parentElement
-    const nav = document.querySelector('.view-nav')
-    const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right } }
-    return {
-      variant: rootEl.getAttribute('data-issue-widget-variant'),
-      wrapperOverflow: wrapper ? getComputedStyle(wrapper).overflow : null,
-      restShadow: getComputedStyle(panel).boxShadow,
-      nav: r(nav), wrapper: r(wrapper), panel: r(panel)
-    }
-  })
+    const geom = await page.evaluate(() => {
+      const panel = document.querySelector('.issue-widget-synthwave .issue-widget-panel')
+      const rootEl = panel.closest('.issue-widget-synthwave')
+      const wrapper = rootEl.parentElement
+      const nav = document.querySelector('.view-nav')
+      const r = (el) => { if (!el) return null; const b = el.getBoundingClientRect(); return { top: b.top, bottom: b.bottom, left: b.left, right: b.right } }
+      return {
+        variant: rootEl.getAttribute('data-issue-widget-variant'),
+        wrapperOverflow: wrapper ? getComputedStyle(wrapper).overflow : null,
+        restShadow: getComputedStyle(panel).boxShadow,
+        nav: r(nav), wrapper: r(wrapper), panel: r(panel)
+      }
+    })
 
-  const cdp = await page.context().newCDPSession(page)
-  const shoot = async (file) => {
-    for (let attempt = 0; attempt < 4; attempt++) {
-      try {
-        await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
-        const { data } = await Promise.race([
-          cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }),
-          new Promise((_, rej) => setTimeout(() => rej(new Error('cdp timeout')), 15000))
-        ])
-        writeFileSync(file, Buffer.from(data, 'base64'))
-        return
-      } catch (e) {
-        if (attempt === 3) throw e
-        await page.waitForTimeout(400)
+    const cdp = await page.context().newCDPSession(page)
+    const shoot = async (file) => {
+      for (let attempt = 0; attempt < 4; attempt++) {
+        try {
+          await page.evaluate(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))
+          const { data } = await Promise.race([
+            cdp.send('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false }),
+            new Promise((_, rej) => setTimeout(() => rej(new Error('cdp timeout')), 15000))
+          ])
+          writeFileSync(file, Buffer.from(data, 'base64'))
+          return
+        } catch (e) {
+          if (attempt === 3) throw e
+          await page.waitForTimeout(400)
+        }
       }
     }
-  }
 
-  await shoot(join(dir, 'rest.png'))
-  const rest = decode(join(dir, 'rest.png'))
-  const k = rest.w / 1280
+    await shoot(join(dir, 'rest.png'))
+    recordProgress({ capture: 'rest.png' })
+    const rest = decode(join(dir, 'rest.png'))
+    const k = rest.w / 1280
 
-  await cdp.send('DOM.enable')
-  await cdp.send('CSS.enable')
-  const { root } = await cdp.send('DOM.getDocument')
-  const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.issue-widget-synthwave .issue-widget-panel' })
-  if (!nodeId) throw new Error(`[${theme}] 找不到 synthwave 面板节点（小组件是否被窄窗判定收起？）`)
-  await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })
-  await page.waitForTimeout(200)
-  const hoveredShadow = await page.evaluate(() => getComputedStyle(document.querySelector('.issue-widget-synthwave .issue-widget-panel')).boxShadow)
-  await shoot(join(dir, 'hover.png'))
-  const hover = decode(join(dir, 'hover.png'))
+    await cdp.send('DOM.enable')
+    await cdp.send('CSS.enable')
+    const { root } = await cdp.send('DOM.getDocument')
+    const { nodeId } = await cdp.send('DOM.querySelector', { nodeId: root.nodeId, selector: '.issue-widget-synthwave .issue-widget-panel' })
+    if (!nodeId) throw new Error(`[${theme}] 找不到 synthwave 面板节点（小组件是否被窄窗判定收起？）`)
+    await cdp.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: ['hover'] })
+    await page.waitForTimeout(200)
+    const hoveredShadow = await page.evaluate(() => getComputedStyle(document.querySelector('.issue-widget-synthwave .issue-widget-panel')).boxShadow)
+    await shoot(join(dir, 'hover.png'))
+    recordProgress({ capture: 'hover.png' })
+    const hover = decode(join(dir, 'hover.png'))
 
-  const boundaryY = Math.round(geom.wrapper.top * k)
-  let aboveChanged = 0, aboveMax = 0, topmost = null
-  for (let y = 0; y < Math.min(rest.h, boundaryY); y++) {
-    for (let x = 0; x < rest.w; x++) {
-      const i = (y * rest.w + x) * 3
-      const d = Math.max(
-        Math.abs(rest.raw[i] - hover.raw[i]),
-        Math.abs(rest.raw[i + 1] - hover.raw[i + 1]),
-        Math.abs(rest.raw[i + 2] - hover.raw[i + 2])
-      )
-      if (d <= 2) continue // 取整/压缩噪声
-      aboveChanged++
-      if (d > aboveMax) aboveMax = d
-      if (topmost === null) topmost = y
+    const boundaryY = Math.round(geom.wrapper.top * k)
+    let aboveChanged = 0, aboveMax = 0, topmost = null
+    for (let y = 0; y < Math.min(rest.h, boundaryY); y++) {
+      for (let x = 0; x < rest.w; x++) {
+        const i = (y * rest.w + x) * 3
+        const d = Math.max(
+          Math.abs(rest.raw[i] - hover.raw[i]),
+          Math.abs(rest.raw[i + 1] - hover.raw[i + 1]),
+          Math.abs(rest.raw[i + 2] - hover.raw[i + 2])
+        )
+        if (d <= 2) continue // 取整/压缩噪声
+        aboveChanged++
+        if (d > aboveMax) aboveMax = d
+        if (topmost === null) topmost = y
+      }
     }
-  }
 
-  await app.close()
-
-  return {
-    theme,
-    variant: geom.variant,
-    wrapperOverflow: geom.wrapperOverflow,
-    panelInsetCss: +(geom.panel.top - geom.wrapper.top).toFixed(2),
-    panelInsetMatchesDesign: Math.abs((geom.panel.top - geom.wrapper.top) - PANEL_INSET_CSS) <= 1,
-    restShadow: geom.restShadow ?? null,
-    hoveredShadow,
-    changedPixelsAboveReadingArea: aboveChanged,
-    maxChannelDeltaAbove: aboveMax,
-    bleedAbovePxCss: topmost === null ? 0 : +((boundaryY - topmost) / k).toFixed(1),
-    red: aboveChanged > 0
+    return {
+      theme,
+      variant: geom.variant,
+      wrapperOverflow: geom.wrapperOverflow,
+      panelInsetCss: +(geom.panel.top - geom.wrapper.top).toFixed(2),
+      panelInsetMatchesDesign: Math.abs((geom.panel.top - geom.wrapper.top) - PANEL_INSET_CSS) <= 1,
+      restShadow: geom.restShadow ?? null,
+      hoveredShadow,
+      changedPixelsAboveReadingArea: aboveChanged,
+      maxChannelDeltaAbove: aboveMax,
+      bleedAbovePxCss: topmost === null ? 0 : +((boundaryY - topmost) / k).toFixed(1),
+      red: aboveChanged > 0
+    }
+  } catch (error) {
+    operationError = error
+    throw error
+  } finally {
+    if (app) {
+      try {
+        await app.close()
+      } catch (cleanupError) {
+        try {
+          recordProgress({ cleanupError: describeError(cleanupError) })
+        } catch (progressError) {
+          console.error(`[progress] 无法记录 [${theme}] Electron 清理失败：${describeError(progressError)}`)
+        }
+        if (operationError) {
+          console.error(`[cleanup] [${theme}] Electron 关闭失败：${describeError(cleanupError)}`)
+        }
+      }
+    }
   }
 }
 
@@ -217,13 +242,62 @@ for (const bin of ['ffmpeg', 'ffprobe']) {
 
 mkdirSync(OUT, { recursive: true })
 const results = []
-for (const theme of themes) results.push(await checkTheme(theme))
-writeFileSync(join(OUT, 'bleed.json'), JSON.stringify(results, null, 2))
+const failures = []
+const progressPath = join(OUT, 'bleed-progress.json')
+const progress = {
+  startedAt: new Date().toISOString(),
+  requestedThemes: themes,
+  themes: {}
+}
+const writeProgress = () => writeFileSync(progressPath, JSON.stringify(progress, null, 2))
 
+writeProgress()
+for (const theme of themes) {
+  const themeProgress = {
+    status: 'running',
+    startedAt: new Date().toISOString(),
+    captures: [],
+    cleanupErrors: []
+  }
+  progress.themes[theme] = themeProgress
+  writeProgress()
+
+  try {
+    const result = await checkTheme(theme, (update) => {
+      if (update.capture) themeProgress.captures.push(update.capture)
+      if (update.cleanupError) themeProgress.cleanupErrors.push(update.cleanupError)
+      writeProgress()
+    })
+    results.push(result)
+    writeFileSync(join(OUT, 'bleed.json'), JSON.stringify(results, null, 2))
+    themeProgress.status = themeProgress.cleanupErrors.length > 0 ? 'failed' : 'completed'
+    if (themeProgress.cleanupErrors.length > 0) {
+      failures.push({ theme, cleanupErrors: themeProgress.cleanupErrors })
+    }
+  } catch (error) {
+    themeProgress.status = 'failed'
+    themeProgress.error = describeError(error)
+    failures.push({ theme, error: themeProgress.error })
+  } finally {
+    themeProgress.finishedAt = new Date().toISOString()
+    writeProgress()
+  }
+}
+
+progress.finishedAt = new Date().toISOString()
+progress.status = failures.length > 0 ? 'failed' : 'completed'
+progress.failures = failures
+writeProgress()
+if (results.length > 0) writeFileSync(join(OUT, 'bleed.json'), JSON.stringify(results, null, 2))
 const red = results.filter((r) => r.red)
 console.log(JSON.stringify(results, null, 2))
-if (red.length) {
+if (failures.length > 0) {
+  console.error(`[fatal] 有主题采集或 Electron 清理失败：${failures.map((failure) => failure.theme).join(' / ')}`)
+  console.error(JSON.stringify(failures, null, 2))
+  process.exitCode = 2
+} else if (red.length) {
   console.error(`[red] 外发光越过阅读区上边界：${red.map((r) => `${r.theme} ${r.bleedAbovePxCss}px`).join(' / ')}`)
-  process.exit(1)
+  process.exitCode = 1
+} else if (failures.length === 0) {
+  console.log('[green] 两个主题的悬停变化都留在阅读区之内')
 }
-console.log('[green] 两个主题的悬停变化都留在阅读区之内')

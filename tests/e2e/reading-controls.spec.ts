@@ -72,6 +72,20 @@ const readRingFit = (target: Locator): Promise<{
     }
   })
 
+const cssColorLuminance = (value: string): number => {
+  const match = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
+  if (!match) throw new Error(`不是 rgb()/rgba() 值：${value}`)
+  const linearizeChannel = (channel: number): number => {
+    const normalized = channel / 255
+    return normalized <= 0.03928 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
+  }
+  return (
+    0.2126 * linearizeChannel(Number(match[1])) +
+    0.7152 * linearizeChannel(Number(match[2])) +
+    0.0722 * linearizeChannel(Number(match[3]))
+  )
+}
+
 test.describe('Y2K 仅时钟', () => {
   test.use({ timezoneId: 'Asia/Kolkata' })
 
@@ -4684,7 +4698,13 @@ test.describe('蒸汽梦核式期号日历', () => {
     expect(bandBox.x + bandBox.width - nextBox.x - nextBox.width).toBeCloseTo(3, 1)
     await expect(band).toHaveCSS('backdrop-filter', 'blur(8px) saturate(1.16)')
     for (const key of [prev, next]) {
-      expect(await key.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+      const reflection = await key.evaluate(el => {
+        const style = getComputedStyle(el, '::before')
+        return { content: style.content, image: style.backgroundImage, opacity: style.opacity }
+      })
+      expect(reflection.content).toBe('""')
+      expect(reflection.image).toContain('linear-gradient')
+      expect(reflection.opacity).toBe((await key.isDisabled()) ? '0' : '1')
     }
     // 禁用键只退暗、不消失：本用例起点即首月（prev 禁用）
     await expect(prev).toBeDisabled()
@@ -4933,6 +4953,13 @@ test.describe('蒸汽梦核式期号日历', () => {
       window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: true }))
     })
     await expect(reader.locator('[data-juya-variant="synthwave-dark"]')).toBeVisible()
+    const darkSelection = await current.evaluate((el) => {
+      const face = getComputedStyle(el)
+      return { image: face.backgroundImage, shadow: face.boxShadow, ink: face.color }
+    })
+    expect(darkSelection.image).toContain('linear-gradient')
+    expect(darkSelection.shadow).not.toMatch(/0px 0px 0px [1-9]\d*px inset/)
+    expect(darkSelection.ink).toBe('rgb(26, 6, 32)')
     const darkBoth = await sampleCornerContrast(page, current)
     expect(
       darkBoth.ratio,
@@ -5152,7 +5179,7 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       expect(columnWidth, '每列可点面积不小于 24px').toBeGreaterThanOrEqual(24)
       const prevBox = (await prev.boundingBox())!
       const nextBox = (await next.boundingBox())!
-      const navInset = themeMode === 'light' ? 3 : 0
+      const navInset = 3
       expect(prevBox.x - gridBox.x).toBeCloseTo(navInset, 1)
       expect(gridBox.x + gridBox.width - nextBox.x - nextBox.width).toBeCloseTo(navInset, 1)
       expect(calendarOnly.panelScrollOverflow, '单开日历不得横向溢出').toBeLessThanOrEqual(0)
@@ -5473,6 +5500,9 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
   const restKey = async (key: Locator): Promise<Awaited<ReturnType<typeof readKey>>> => {
     await key.page().mouse.move(0, 0)
     await key.page().waitForTimeout(320)
+    await expect.poll(() => key.evaluate(el =>
+      el.getAnimations().some(animation => animation.pending || animation.playState === 'running')
+    )).toBe(false)
     return readKey(key)
   }
 
@@ -5540,27 +5570,73 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
 
     // ① 静止键面借连体栏透光，渐变与内阴影描出轮廓。
     const rest = await restKey(next)
-    await expect(next).toHaveCSS('background-image', /linear-gradient/)
+    const readReflection = (key: Locator) => key.evaluate(el => {
+      const style = getComputedStyle(el, '::before')
+      return { gradient: style.backgroundImage, opacity: style.opacity }
+    })
+    const restReflection = await readReflection(next)
+    expect(restReflection.gradient).toMatch(/linear-gradient/)
+    expect(restReflection.opacity).toBe('1')
     expect(rest.background).toBe('rgba(0, 0, 0, 0)')
     expect(rest.boxShadow, '浅凹必须用内阴影').toContain('inset')
     // 亮侧「接到日光」：键面读作受光面（近白）。面板底是渐变，无法直接比，
     // 故用键面自身亮度作受光判据，暗侧用例再用同一函数反证「留在暗处」。
-    const luminance = (value: string): number => {
-      const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-      if (!m) throw new Error(`不是 rgb()/rgba() 值：${value}`)
-      const channel = (c: number): number => {
-        const s = c / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * channel(Number(m[1])) + 0.7152 * channel(Number(m[2])) + 0.0722 * channel(Number(m[3]))
-    }
-
     // ② 外壳与日期列的稳定基线
     const shellBefore = await readShellStability(panel, grid)
 
     // ③ 悬停：只有指针所及的那一枚键换键面；另一枚与外壳、日期列一律不动
     const prevRest = await restKey(prev)
+    const hoverShadowTrace = await next.evaluateHandle((el) => ({
+      samples: new Promise<string[]>((resolve) => {
+        const samples: string[] = []
+        const sample = (start: number, time: number): void => {
+          samples.push(getComputedStyle(el).boxShadow)
+          if (time - start < 280) {
+            requestAnimationFrame((nextTime) => sample(start, nextTime))
+          } else {
+            resolve(samples)
+          }
+        }
+        el.addEventListener(
+          'pointerenter',
+          () => requestAnimationFrame((time) => sample(time, time)),
+          { once: true }
+        )
+      })
+    }))
     await next.hover()
+    const hoverShadowFrames = await hoverShadowTrace.evaluate((trace) => trace.samples)
+    await hoverShadowTrace.dispose()
+    const splitShadows = (value: string): string[] => {
+      const shadows: string[] = []
+      let depth = 0
+      let start = 0
+      for (let index = 0; index < value.length; index += 1) {
+        if (value[index] === '(') depth += 1
+        if (value[index] === ')') depth -= 1
+        if (value[index] === ',' && depth === 0) {
+          shadows.push(value.slice(start, index).trim())
+          start = index + 1
+        }
+      }
+      shadows.push(value.slice(start).trim())
+      return shadows
+    }
+    const bottomShadowFrames = hoverShadowFrames.map((shadow) => splitShadows(shadow)[1])
+    const shadowGeometry = (shadow: string): string => {
+      const match = shadow.match(
+        /-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px\s+-?\d+(?:\.\d+)?px\s+inset$/
+      )
+      if (!match) throw new Error(`无法读取下缘阴影几何：${shadow}`)
+      return match[0]
+    }
+    const bottomShadowGeometry = bottomShadowFrames.map(shadowGeometry)
+    expect(hoverShadowFrames.length, '悬停入场应覆盖完整过渡').toBeGreaterThan(8)
+    expect(
+      new Set(bottomShadowGeometry).size,
+      `悬停入场期间下缘阴影几何必须保持稳定：${bottomShadowGeometry.join(' | ')}`
+    ).toBe(1)
+    expect(bottomShadowGeometry[0]).toBe('0px -1px 0px 0px inset')
     const hovered = await settledKey(next)
     expect(
       hovered.background,
@@ -5569,7 +5645,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     expect(hovered.background).not.toBe('rgba(0, 0, 0, 0)')
     expect(hovered.boxShadow, '悬停保留内阴影（浅凹身份不变）').toContain('inset')
     // 2026-12-09 验收：悬停是「槽里接光」，不是「键面推到纯白 + 深描边」——后者读成浮起的贴片。
-    expect(luminance(hovered.background), '悬停键面只微亮，不得推到纯白').toBeLessThan(0.99)
+    expect(cssColorLuminance(hovered.background), '悬停键面只微亮，不得推到纯白').toBeLessThan(0.99)
     // 120ms 配这种小幅色差看不出过程，读作瞬间跳变；时长与外壳开合同族。
     expect(hovered.transitionDuration, '悬停过渡须 220ms（曲线标准缓动，半程约 55%）').toContain('0.22s')
     expect(
@@ -5581,11 +5657,32 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     // ④ 按下：键面再变一档（比悬停更深/更实），仍不移动任何盒子
     const box = (await next.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+    const bottomHighlight = await next.evaluateHandle(el => ({
+      samples: new Promise<number[]>(resolve => {
+        const samples = [Number(getComputedStyle(el, '::after').opacity)]
+        el.addEventListener('pointerdown', () => {
+          const sample = (start: number, time: number) => {
+            samples.push(Number(getComputedStyle(el, '::after').opacity))
+            if (time - start < 320) requestAnimationFrame(nextTime => sample(start, nextTime))
+            else resolve(samples)
+          }
+          requestAnimationFrame(time => sample(time, time))
+        }, { once: true })
+      })
+    }))
     await page.mouse.down()
     expect(await next.evaluate((el) => el.matches(':active')), '应为按下态').toBe(true)
     const pressed = await settledKey(next, ':active')
     expect(pressed.background, '按下键面必须与悬停不同（读得出下沉）').not.toBe(hovered.background)
     expect(pressed.boxShadow).not.toBe(hovered.boxShadow)
+    expect(await readReflection(next)).toEqual(restReflection)
+    const highlight = await bottomHighlight.evaluate(trace => trace.samples)
+    await bottomHighlight.dispose()
+    expect(highlight[0], '悬停时无底部白线').toBe(0)
+    expect(highlight.some(opacity => opacity > 0 && opacity < 1), '底部白线应渐显').toBe(true)
+    expect(highlight.every((opacity, index) => index === 0 || opacity >= highlight[index - 1]!),
+      `一直按住时底部白线不得回暗：${highlight}`).toBe(true)
+    expect(highlight.at(-1), '按住后白线应保持亮起').toBe(1)
     expect(await readShellStability(panel, grid), '按下不得移动外壳或日期列').toEqual(shellBefore)
     await releaseWithoutClick(page, box)
     // 按下检查不产生点击（否则按下本身就会翻月，别的断言都跟着移位）——月份必须停住
@@ -5624,7 +5721,9 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await next.click()
     await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
     await expect(next).toBeDisabled()
+    await expect(next).toHaveCSS('transition-property', /\bopacity\b/)
     const disabledRest = await restKey(next)
+    expect(await readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
     expect(disabledRest.background, '禁用键静止时仍有键面').not.toBe('rgba(0, 0, 0, 0)')
     expect(disabledRest.opacity, '禁用键只退暗').toBeLessThan(1)
     const disabledBox = (await next.boundingBox())!
@@ -5690,7 +5789,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await panel.screenshot({ path: testInfo.outputPath('synthwave-light-keys-panel.png') })
   })
 
-  test('暗侧浅凹键：键面留在暗处只留细反光，三态同样可辨且外壳不动', async ({ page }, testInfo) => {
+  test('暗侧 A+B：翻月键嵌在共用玻璃栏内，三态可辨且外壳不动', async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
     const widgets = DEFAULT_SETTINGS.readingWidgets
@@ -5722,20 +5821,17 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await expect(next).toBeEnabled()
 
     const rest = await restKey(next)
-    expect(rest.background, '暗侧键面不是透明的（键槽仍可见）').not.toBe('rgba(0, 0, 0, 0)')
+    expect(rest.background).toBe('rgba(0, 0, 0, 0)')
+    const readReflection = (key: Locator) => key.evaluate(el => {
+      const reflection = getComputedStyle(el, '::before')
+      return { gradient: reflection.backgroundImage, opacity: reflection.opacity }
+    })
+    const restReflection = await readReflection(next)
+    expect(restReflection.gradient).toMatch(/linear-gradient/)
+    expect(restReflection.opacity).toBe('1')
+    await expect(calendar.locator('.issue-calendar-header')).toHaveCSS('backdrop-filter', 'blur(8px) saturate(1.16)')
     expect(rest.boxShadow, '暗侧同样用内阴影给出浅凹').toContain('inset')
-    // 「留在暗处」：暗侧键面亮度必须显著低于亮侧（同一 token 两侧同值就分辨不出材质）
-    const luminance = (value: string): number => {
-      const m = value.match(/rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/)
-      if (!m) throw new Error(`不是 rgb()/rgba() 值：${value}`)
-      const channel = (c: number): number => {
-        const s = c / 255
-        return s <= 0.03928 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4
-      }
-      return 0.2126 * channel(Number(m[1])) + 0.7152 * channel(Number(m[2])) + 0.0722 * channel(Number(m[3]))
-    }
-    expect(luminance(rest.background), '暗侧键面留在暗处（亮度远低于受光面）').toBeLessThan(0.2)
-
+    // 暗侧悬停用粉紫亮边，按下用内影。
     const shellBefore = await readShellStability(panel, grid)
     await next.hover()
     const hovered = await settledKey(next)
@@ -5747,7 +5843,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
       const m = value.match(/rgba\([^)]*,\s*([\d.]+)\)/)
       return m ? Number(m[1]) : 1
     }
-    expect(luminance(hovered.borderColor), '暗侧悬停描边不得转黑（轮廓会消失）').toBeGreaterThan(0.5)
+    expect(cssColorLuminance(hovered.borderColor), '暗侧悬停描边不得转黑（轮廓会消失）').toBeGreaterThan(0.5)
     expect(alphaOf(hovered.borderColor), '暗侧悬停描边须比常态更实').toBeGreaterThan(alphaOf(rest.borderColor))
     expect(rgbOf(hovered.borderColor).every((c, i) => c >= rgbOf(rest.borderColor)[i]! - 24), '悬停描边不得整体转暗').toBe(true)
     expect(hovered.boxShadow, '暗侧悬停保留内阴影（浅凹身份不变）').toContain('inset')
@@ -5761,6 +5857,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const pressed = await settledKey(next)
     expect(pressed.background, '暗侧按下与悬停可辨').not.toBe(hovered.background)
     expect(pressed.color, '按下时符号反白/转深，与悬停不同').not.toBe(hovered.color)
+    expect(await readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
     await releaseWithoutClick(page, box)
 
     // 焦点：外框可见且不改键面
@@ -5785,6 +5882,8 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
       .poll(async () => (await readKey(next)).background, { message: '暗侧禁用键 hover 后键面仍在' })
       .toBe(disabledRest.background)
     expect(disabledRest.opacity).toBeLessThan(1)
+    expect(await readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
+    await expect(next).toHaveCSS('transition-property', /\bopacity\b/)
     await page.mouse.move(0, 0)
 
     // 收起键：横向形状 + 三态
@@ -6518,12 +6617,12 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     expect(dark.variant).toBe('synthwave-dark')
     const darkCal = await readCalendarGeometry(panel)
 
-    // 亮侧为日期键留缝而加宽内网格，外壳占用与暗侧一致。
+    // 亮暗日历采用相同的键间距和内衬，网格与外壳占用对齐。
     expect(dark.panelWidth).toBe(light.panelWidth)
     expect(dark.room).toBe(light.room)
     expect(dark.threshold).toBe(light.threshold)
     expect(dark.expanded).toBe(light.expanded)
-    expect(lightCal.gridWidth - darkCal.gridWidth).toBeCloseTo(8, 1)
+    expect(darkCal.gridWidth).toBeCloseTo(lightCal.gridWidth, 1)
     expect(darkCal.gutter).toBeCloseTo(lightCal.gutter, 1)
 
     // 收起态：判定仍读面板布局宽（scale 只缩绘制盒），可见占用换成胶囊

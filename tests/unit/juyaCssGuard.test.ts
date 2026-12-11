@@ -8201,15 +8201,10 @@ describe('synthwave 期号日历守卫（票 04）', () => {
       expect(decl(kept, 'border-color')).toBe('var(--jysw-w-cal-today)')
     }
 
-    // 暗侧叠加态保留 2px 内描边，亮侧叠加态由 E2E 检查。
-    const combined = ruleBySelector(
-      section,
-      ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark'] button.issue-calendar-day-synth[aria-pressed='true'][aria-current='date']"
-    )
-    expect(combined, '当前期号 + 今天叠加规则必须存在').not.toBe('')
-    expect(decl(combined, 'box-shadow')).toContain('inset')
-    expect(decl(combined, 'box-shadow'), '叠加态内描边不得退回 1px').toContain('2px')
-    expect(decl(combined, 'box-shadow')).toContain('var(--jysw-w-cal-today-on-key)')
+    const dark = ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']"
+    const selected = `${dark} button.issue-calendar-day-synth[aria-pressed='true']`
+    expect(decl(ruleBySelector(section, selected), 'background-image')).toContain('linear-gradient')
+    expect(ruleBySelector(section, `${selected}[aria-current='date']`)).toBe('')
 
     // 有期号键面的装饰层（底部短刻痕）只挂在 button 上，无期号 span 没有
     expect(css).toMatch(/\.issue-widget-synthwave button\.issue-calendar-day-synth::after \{/)
@@ -8304,7 +8299,7 @@ describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
     expect(decl(pressed, 'box-shadow')).toContain('var(--jysw-w-cal-key-press-shade)')
   })
 
-  it('③ 新日期键 token 只在亮侧变体声明，暗侧沿用既有浅凹键', () => {
+  it('③ 亮侧日期键 token 继续在亮侧变体声明', () => {
     const lightTokens = rule(light)
     for (const token of [
       '--jysw-w-cal-reflect',
@@ -8336,7 +8331,7 @@ describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {
     expect(widgetSynthSection()).not.toContain(monthNav + ':last-child::before')
   })
 
-  it('⑤ B 只改 steam-synthwave light；新月份栏 token 不落到暗侧或其主题', () => {
+  it('⑤ 亮侧月份栏专用 token 与暗侧独立', () => {
     const dark = rule(".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']")
     expect(dark).not.toContain('--jysw-w-cal-band-edge:')
   })
@@ -8909,7 +8904,7 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
   const ruleBy = (selector: string): string =>
     rules().find((rule) => rule.head === selector)?.body ?? ''
 
-  it('① optics 单独承担折射，亮侧只在 A+B 的两种日历表面允许局部模糊', () => {
+  it('① optics 承担背景折射，两侧 A+B 日历表面允许局部模糊', () => {
     // 日历只模糊键面后的像素。页面背景折射仍由第 0 层承担，读数和图标不参与位移。
     const optics = ruleBy('.issue-widget-synthwave .issue-widget-optics')
     expect(optics, 'optics 层规则必须存在').not.toBe('')
@@ -8926,10 +8921,11 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
     expect(decl(collapsed, 'opacity'), '收起态 optics 须淡出到 0').toBe('0')
 
     const light = ".issue-widget-synthwave[data-issue-widget-variant='synthwave-light']"
-    const localBlur = new Map([
-      [light + ' .issue-calendar-header', 'blur(8px) saturate(1.16)'],
-      [light + " button.issue-calendar-day-synth:not([aria-pressed='true'])", 'blur(7px) saturate(1.08)']
-    ])
+    const dark = ".issue-widget-synthwave[data-issue-widget-variant='synthwave-dark']"
+    const localBlur = new Map([light, dark].flatMap<[string, string]>(prefix => [
+      [prefix + ' .issue-calendar-header', 'blur(8px) saturate(1.16)'],
+      [prefix + " button.issue-calendar-day-synth:not([aria-pressed='true'])", 'blur(7px) saturate(1.08)']
+    ]))
     for (const rule of rules()) {
       if (rule.head.startsWith('@')) continue
       if (!rule.head.includes('.issue-widget')) continue

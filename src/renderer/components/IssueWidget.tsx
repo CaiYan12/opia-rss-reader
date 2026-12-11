@@ -303,7 +303,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         />
       )}
       {/* 外发光层（2026-12-10）：尺寸取面板实测布局框（与 optics 同一套测量），绝对定位在
-          根节点左上角。它是**装饰层**，不参与布局 —— 面板的 `max-height: 100%` 仍按根节点
+          根节点右上角以贴合面板右缘。它是**装饰层**，不参与布局 —— 面板的 `max-height: 100%` 仍按根节点
           （height: calc(100% - 4rem)）解析；换成真 wrapper 会把这条百分比的基准变成 auto
           高度，clamp 失效、内部滚动跟着坏。三种形态下尺寸由 ResizeObserver 跟随。 */}
       {synthwave && refractionSize && (

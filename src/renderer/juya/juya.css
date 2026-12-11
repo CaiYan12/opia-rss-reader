@@ -4512,13 +4512,14 @@
    与面板同尺寸、同圆角，作为面板的**兄弟**落在面板布局框内、z 序在面板之下。
    `pointer-events: none` 且无内容，纯光学层。
    尺寸由组件按面板实测 border-box 内联写入（ResizeObserver 重建贴图时同步），
-   这里只负责定位与圆角继承。
+   水平右缘与面板对齐，避免单开收窄时仍停在 224px 外壳的左缘。
 
    `backdrop-filter` 的 `url(#…)` 由组件内联写入（每实例唯一 id）。
    浏览器不支持 SVG 滤镜时由 @supports 回落为纯 blur（见下方 synthwave 作用域内的块）。 */
 .issue-widget-synthwave .issue-widget-optics {
   position: absolute;
-  left: 0;
+  left: auto;
+  right: 0;
   top: 0;
   z-index: 0;
   pointer-events: none;
@@ -4664,13 +4665,14 @@
    伪元素自己的盒子里（实测：3px 芯就只剩 3px 光、峰值 Δ 只有 11）。
 
    载体的选择：一块与面板等大的绝对定位装饰层，尺寸取面板实测布局框（与 optics 同一套
-   测量）。它不参与布局，也不改面板的 containing block —— 面板的 `max-height: 100%` 仍按
-   根节点（`height: calc(100% - 4rem)`）解析；如果套一层真 wrapper，这条百分比的基准会变成
-   auto 高度，clamp 失效、内部滚动跟着坏。 */
+   测量），右缘与面板对齐。它不参与布局，也不改面板的 containing block —— 面板的
+   `max-height: 100%` 仍按根节点（`height: calc(100% - 4rem)`）解析；如果套一层真 wrapper，
+   这条百分比的基准会变成 auto 高度，clamp 失效、内部滚动跟着坏。 */
 
 .issue-widget-synthwave .issue-widget-glow {
   position: absolute;
-  left: 0;
+  left: auto;
+  right: 0;
   top: 0;
   z-index: 0;
   pointer-events: none;
@@ -4681,7 +4683,8 @@
 
 .issue-widget-synthwave .issue-widget-glow-near {
   position: absolute;
-  left: 0;
+  left: auto;
+  right: 0;
   top: 0;
   z-index: 0;
   pointer-events: none;

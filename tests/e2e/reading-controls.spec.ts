@@ -5110,6 +5110,31 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
       const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
       const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
+      const expectOpticsAligned = async (): Promise<void> => {
+        const offsets = await panel.evaluate((el) => {
+          const panelBox = el.getBoundingClientRect()
+          const layers = el.parentElement!.querySelectorAll<HTMLElement>(
+            '.issue-widget-optics, .issue-widget-glow, .issue-widget-glow-near'
+          )
+          return Array.from(layers, (layer) => {
+            const box = layer.getBoundingClientRect()
+            return {
+              name: layer.className,
+              left: box.left - panelBox.left,
+              right: box.right - panelBox.right,
+              top: box.top - panelBox.top,
+              bottom: box.bottom - panelBox.bottom
+            }
+          })
+        })
+        expect(offsets, '折射与两层光晕都应随玻璃面板收拢').toHaveLength(3)
+        for (const offset of offsets) {
+          expect(offset.left, `${offset.name} 左缘应贴合面板`).toBeCloseTo(0, 0)
+          expect(offset.right, `${offset.name} 右缘应贴合面板`).toBeCloseTo(0, 0)
+          expect(offset.top, `${offset.name} 上缘应贴合面板`).toBeCloseTo(0, 0)
+          expect(offset.bottom, `${offset.name} 下缘应贴合面板`).toBeCloseTo(0, 0)
+        }
+      }
 
       mkdirSync(evidenceDir, { recursive: true })
       const report: Array<Record<string, unknown>> = []
@@ -5123,6 +5148,7 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       expect(combined.width).toBe(224)
       expect(combined.decisionWidth).toBe(224)
       expect(combined.gridTracks).toBe(7)
+      await expectOpticsAligned()
       report.push(combined)
       await panel.screenshot({ path: `${evidenceDir}/${themeMode}-combined.png` })
 
@@ -5133,6 +5159,7 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       await expect(root).toHaveAttribute('data-clock-only', 'true')
       await expect(root).not.toHaveAttribute('data-calendar-only')
       await expect(calendar).toHaveCount(0)
+      await expectOpticsAligned()
       const clockOnly = await readOccupancy(reader)
       expect(clockOnly.form).toBe('clock-only')
       expect(clockOnly.width, '单开时钟应明显窄于双开').toBeLessThan(224)
@@ -5169,6 +5196,7 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       await calendarSwitch.check()
       await settingsTab.click()
       await expect(root).toHaveAttribute('data-calendar-only', 'true')
+      await expectOpticsAligned()
       const calendarOnly = await readOccupancy(reader)
       expect(calendarOnly.form).toBe('calendar-only')
       expect(calendarOnly.width, '单开日历不得宽于双开').toBeLessThanOrEqual(224)

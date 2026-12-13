@@ -272,19 +272,44 @@ test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在�
   await expect(collapse).toBeFocused()
   await expect(panel).toHaveCSS('outline-style', 'none')
   expect(await collapse.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
-  expect(await panel.evaluate((node) => ({
-    width: getComputedStyle(node, '::before').borderTopWidth,
-    color: getComputedStyle(node, '::before').borderTopColor,
-    inset: getComputedStyle(node, '::before').top
-  }))).toEqual({
-    width: '1px', color: 'rgb(138, 47, 43)', inset: '2px'
-  })
+  await expect(collapse).toHaveCSS('outline-style', 'solid')
+  await expect(collapse).toHaveCSS('outline-color', 'rgb(138, 47, 43)')
+  expect(await panel.evaluate((node) => [
+    getComputedStyle(node, '::before').borderTopWidth,
+    getComputedStyle(node, '::before').borderTopColor,
+    getComputedStyle(node, '::before').top
+  ])).toEqual(['1px', 'rgb(210, 200, 184)', '6px'])
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   ))
   await page.screenshot({
     path: 'D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T01\\focus-closeout\\focus-headless-final.png'
   })
+})
+
+test('@editorial-t01 鼠标收起展开入口不出现键盘焦点框', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'light', juyaLightStyleId: 'editorial',
+      readingWidgets: {
+        ...widgets,
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  const collapseBox = (await collapse.boundingBox())!
+  await page.mouse.click(collapseBox.x + collapseBox.width / 2, collapseBox.y + collapseBox.height / 2)
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  await expect(capsule).toBeVisible()
+  await expect(capsule).toHaveCSS('outline-style', 'none')
+  expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
 })
 
 async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {

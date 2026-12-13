@@ -488,23 +488,11 @@
 }
 
 /* IssueWidget 挂在阅读页滚动口之外，不能依赖 .juya-root 的按钮焦点规则。
-   用 Editor 自己的纸面内框留住键盘焦点；鼠标收起时只留下透明外框。 */
+   焦点只画在收起键自己的命中区；鼠标按下后不显示键盘焦点框。 */
 .issue-widget-editorial .issue-widget-controls > button:focus,
 .issue-widget-editorial .issue-widget-capsule:focus {
   outline: 2px solid transparent;
-  outline-offset: 1px;
-}
-
-.issue-widget-editorial .issue-widget-panel:has(> .issue-widget-controls > button:focus-visible)::before {
-  inset: 2px;
-  width: auto;
-  height: auto;
-  bottom: auto;
-  border: 1px solid var(--ed-red);
-}
-
-.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-panel:has(> .issue-widget-controls > button:focus-visible)::before {
-  border-color: #d08a7d;
+  outline-offset: -3px;
 }
 
 /* Tailwind 的全局按钮基态在后面生成；本规则必须留在文件末尾，
@@ -517,12 +505,22 @@
 .issue-widget-editorial .issue-widget-controls > button:focus-visible,
 .issue-widget-editorial .issue-widget-capsule:focus-visible {
   outline: 2px solid #8a2f2b;
-  outline-offset: 2px;
+  outline-offset: -3px;
+}
+
+.issue-widget.issue-widget-editorial .issue-widget-controls > button:focus-visible {
+  outline: 2px solid #8a2f2b;
+  outline-offset: -3px;
 }
 
 .issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-controls > button:focus-visible,
 .issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-capsule:focus-visible {
   outline: 2px solid #d08a7d;
+}
+
+.issue-widget.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-controls > button:focus-visible {
+  outline: 2px solid #d08a7d;
+  outline-offset: -3px;
 }
 
 /* ==========================================================================

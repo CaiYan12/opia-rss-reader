@@ -245,6 +245,7 @@ test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在�
   const clock = panel.getByRole('group', { name: '本地时钟' })
   await expect(root).toHaveAttribute('data-expanded', 'true')
   await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
+  await expect(panel.getByRole('button', { name: '收起阅读小组件' })).toBeInViewport({ ratio: 1 })
   const { frame, paper, column, view, scrollbar } = await page.evaluate(() => {
     const frame = document.querySelector<HTMLElement>('.issue-widget-editorial')!.getBoundingClientRect()
     const paper = document.querySelector<HTMLElement>('.issue-widget-editorial .issue-widget-panel')!.getBoundingClientRect()
@@ -262,14 +263,28 @@ test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在�
   expect(await panel.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
   expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
   expect((await clock.boundingBox())!.width).toBeLessThanOrEqual((await panel.boundingBox())!.width)
-
   const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
-  await reader.getByRole('button', { name: '收藏' }).focus()
-  await page.keyboard.press('Escape')
   await page.keyboard.press('Tab')
+  for (let step = 0; step < 60; step += 1) {
+    if (await collapse.evaluate((node) => node === document.activeElement)) break
+    await page.keyboard.press('Tab')
+  }
   await expect(collapse).toBeFocused()
+  await expect(panel).toHaveCSS('outline-style', 'none')
   expect(await collapse.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
-  await expect(collapse).toHaveCSS('outline-style', 'solid')
+  expect(await panel.evaluate((node) => ({
+    width: getComputedStyle(node, '::before').borderTopWidth,
+    color: getComputedStyle(node, '::before').borderTopColor,
+    inset: getComputedStyle(node, '::before').top
+  }))).toEqual({
+    width: '1px', color: 'rgb(138, 47, 43)', inset: '2px'
+  })
+  await page.evaluate(() => new Promise<void>((resolve) =>
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  ))
+  await page.screenshot({
+    path: 'D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T01\\focus-closeout\\focus-headless-final.png'
+  })
 })
 
 async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {

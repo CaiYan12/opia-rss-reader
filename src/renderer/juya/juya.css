@@ -487,6 +487,44 @@
   }
 }
 
+/* IssueWidget 挂在阅读页滚动口之外，不能依赖 .juya-root 的按钮焦点规则。
+   用 Editor 自己的纸面内框留住键盘焦点；鼠标收起时只留下透明外框。 */
+.issue-widget-editorial .issue-widget-controls > button:focus,
+.issue-widget-editorial .issue-widget-capsule:focus {
+  outline: 2px solid transparent;
+  outline-offset: 1px;
+}
+
+.issue-widget-editorial .issue-widget-panel:has(> .issue-widget-controls > button:focus-visible)::before {
+  inset: 2px;
+  width: auto;
+  height: auto;
+  bottom: auto;
+  border: 1px solid var(--ed-red);
+}
+
+.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-panel:has(> .issue-widget-controls > button:focus-visible)::before {
+  border-color: #d08a7d;
+}
+
+/* Tailwind 的全局按钮基态在后面生成；本规则必须留在文件末尾，
+   用 Editor 自有焦点颜色稳定覆盖它，避免键盘焦点只剩透明描边。 */
+.issue-widget-editorial button {
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+}
+
+.issue-widget-editorial .issue-widget-controls > button:focus-visible,
+.issue-widget-editorial .issue-widget-capsule:focus-visible {
+  outline: 2px solid #8a2f2b;
+  outline-offset: 2px;
+}
+
+.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-controls > button:focus-visible,
+.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-capsule:focus-visible {
+  outline: 2px solid #d08a7d;
+}
+
 /* ==========================================================================
    变体调色板（16 个）。自绘背景：纯 CSS 渐变/重复图案 + 内联 SVG data URI。
    ========================================================================== */
@@ -10811,6 +10849,7 @@
   --ed-serif: 'Bodoni 72', 'Didot', 'Baskerville', 'Times New Roman', Georgia, serif;
   --ed-label: 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
   --ease-out: cubic-bezier(.22, .8, .28, 1);
+  height: fit-content;
 }
 
 .issue-widget-editorial[data-issue-widget-variant='editorial-dark'] {
@@ -10937,6 +10976,8 @@
   place-items: center;
   color: var(--ed-red);
   border: 0;
+  outline: 1px solid transparent;
+  outline-offset: 2px;
   border-radius: 0;
   background: var(--ed-paper);
   cursor: pointer;
@@ -10969,8 +11010,8 @@
   stroke-width: 1.25;
 }
 
-.issue-widget-editorial .issue-widget-controls > button:focus-visible,
-.issue-widget-editorial .issue-widget-capsule:focus-visible {
+.issue-widget-editorial .issue-widget-controls > button:focus,
+.issue-widget-editorial .issue-widget-capsule:focus {
   outline: 2px solid var(--jy-focus);
   outline-offset: 2px;
 }

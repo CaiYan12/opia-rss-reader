@@ -123,6 +123,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const synthwave = styles.includes('synthwave')
   const nocturne = styles.includes('nocturne')
   const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
+  const customShadow = folio || y2k || newsprint || synthwave || nocturne
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
@@ -456,7 +457,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           // 蒸汽梦核式不挂这组工具类：面板的 box-shadow 由 juya.css 定义（暗缝 + 四边内高光 + 底缘内影），
           // 而 hover:shadow-md 在产物里排在 juya.css 之后、特异性又相同 —— 悬停时会把整套内阴影
           // 整体换成 Tailwind 的外阴影（2026-12-09 用户验收：面板悬停「内阴影变外阴影、突变」）。
-          (collapsible ? '' : ' shadow-sm hover:shadow-md')
+          (customShadow ? '' : ' shadow-sm hover:shadow-md')
         }
       >
         {nocturne && (
@@ -505,9 +506,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             aria-expanded={false}
             title={capsuleTitle}
             className={
-              'issue-widget-capsule pointer-events-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
-              (nocturne ? ' ml-auto' : '') +
-              (collapsible ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+              'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
+              (customShadow ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
             }
             onPointerMove={nocturne && active && !expanded ? (event) => {
               if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return

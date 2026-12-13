@@ -593,9 +593,9 @@ test('editorial T2：摘要左对齐并使用正体', async ({ page }) => {
   await expect(deck).toHaveText('示例摘要占位文本')
 })
 
-test('editorial T2：刊头与刊尾按同一本地日期显示跨日发布时间', async ({ browser }) => {
+test('editorial T2：刊头与刊尾按同一本地日期显示跨日发布时间', async ({ browser, baseURL }) => {
   const context = await browser.newContext({
-    baseURL: 'http://localhost:4173',
+    baseURL,
     viewport: { width: 1280, height: 800 },
     timezoneId: 'Asia/Shanghai'
   })

@@ -5,6 +5,8 @@
 
 ## 主流程：想法 → 交付
 
+`/implement-spec` 派票与等待遵守[主代理边界](implementer-brief.md)。共享阅读组件的 `/code-review` 读取[双轴评审要点](../../CODING_STANDARDS.md)。
+
 | 步骤 | 技能 | 本仓库约定 |
 | --- | --- | --- |
 | 澄清想法 | `/grill-with-docs` | 有工作目录时用它（访谈结论落 `GLOSSARY.md` / ADR）；无目录用 `/grill-me`。一轮问题 + 每题推荐答案，等回答再进下一轮。 |

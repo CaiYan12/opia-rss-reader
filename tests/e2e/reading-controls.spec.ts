@@ -1404,7 +1404,7 @@ test.describe('暗夜精修式胶囊与窄窗 Nocturne06', () => {
   }
 
   for (const theme of ['light', 'dark'] as const) {
-    test(`${theme} 鼠标收起面板到胶囊并移走焦点时，外圈不会闪现文字色`, async ({ page }) => {
+    test(`${theme} 鼠标收起面板到胶囊并移走焦点时，外圈不会闪现文字色`, { tag: '@shared-widget' }, async ({ page }) => {
       const { root, capsule, collapse } = await loaded(page, 1600, true, true, true, theme)
       await page.emulateMedia({ reducedMotion: 'no-preference' })
       const outlines = await root.locator('.issue-widget-capsule').evaluateHandle(button => {
@@ -1968,7 +1968,7 @@ test.describe('暗夜精修式本地时钟 Nocturne02', () => {
 test.describe('暗夜精修式长时区名 Nocturne02b', () => {
   test.use({ timezoneId: 'America/Argentina/Buenos_Aires' })
 
-  test('长时区名在时钟列内省略，不画到月食图标下面', async ({ page }, testInfo) => {
+  test('长时区名在时钟列内省略，不画到月食图标下面', { tag: '@shared-widget' }, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.install({ time: new Date('2026-08-28T13:04:05Z') })
@@ -2384,7 +2384,7 @@ test('Folio 折页随鼠标开合，键盘与减少动效直接切换', async ({
   await page.mouse.up()
 })
 
-test('Folio 纸面悬停静止，按钮和纸签进出悬停时平滑回应', async ({ page }) => {
+test('Folio 纸面悬停静止，按钮和纸签进出悬停时平滑回应', { tag: '@shared-widget' }, async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 800 })
   await page.emulateMedia({ reducedMotion: 'no-preference' })
   await loadApp(page, 'default')
@@ -3490,7 +3490,7 @@ test('波普艺术式减少动效时开合与焦点仍可辨，终态位移保�
   await expect(reader.locator('.issue-widget-pop')).toHaveAttribute('data-expanded', 'true')
 })
 
-test('波普艺术式日历按设置翻月换期并恢复阅读位置，当前期号移出缓存后仍保持当前态', async ({ page }) => {
+test('波普艺术式日历按设置翻月换期并恢复阅读位置，当前期号移出缓存后仍保持当前态', { tag: '@shared-widget' }, async ({ page }) => {
   await page.setViewportSize({ width: 1600, height: 900 })
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await page.clock.install({ time: new Date(2026, 7, 29, 13) })
@@ -5081,7 +5081,7 @@ test.describe('90 年代报刊式期号日历', () => {
     expect(clockCollapsed.panelWidth, '收起态的实际占用应与展开态一致').toBe(clockOnly.panelWidth)
   })
 
-  test('1280 宽窗内容区放大到 120%：双开退为临时展开，浮窗不压正文列与滚动口', async ({ page }) => {
+  test('1280 宽窗内容区放大到 120%：双开退为临时展开，浮窗不压正文列与滚动口', { tag: '@shared-widget' }, async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
@@ -7011,7 +7011,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await expect(next).toBeDisabled()
     await expect(next).toHaveCSS('transition-property', /\bopacity\b/)
     const disabledRest = await restKey(next)
-    expect(await readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
+    await expect.poll(() => readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
     expect(disabledRest.background, '禁用键静止时仍有键面').not.toBe('rgba(0, 0, 0, 0)')
     expect(disabledRest.opacity, '禁用键只退暗').toBeLessThan(1)
     const disabledBox = (await next.boundingBox())!
@@ -7077,7 +7077,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     await panel.screenshot({ path: testInfo.outputPath('synthwave-light-keys-panel.png') })
   })
 
-  test('暗侧 A+B：翻月键嵌在共用玻璃栏内，三态可辨且外壳不动', async ({ page }, testInfo) => {
+  test('暗侧 A+B：翻月键嵌在共用玻璃栏内，三态可辨且外壳不动', { tag: '@shared-widget' }, async ({ page }, testInfo) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
     const widgets = DEFAULT_SETTINGS.readingWidgets
@@ -7145,7 +7145,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     const pressed = await settledKey(next)
     expect(pressed.background, '暗侧按下与悬停可辨').not.toBe(hovered.background)
     expect(pressed.color, '按下时符号反白/转深，与悬停不同').not.toBe(hovered.color)
-    expect(await readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
+    await expect.poll(() => readReflection(next)).toEqual({ ...restReflection, opacity: '0' })
     await releaseWithoutClick(page, box)
 
     // 焦点：外框可见且不改键面
@@ -7724,7 +7724,7 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     await expect(capsule).toBeFocused()
   })
 
-  test('较矮窗口浏览六周月：键盘可滚至最后一个可聚焦日期并完整看见焦点外框', async ({ page }) => {
+  test('较矮窗口浏览六周月：键盘可滚至最后一个可聚焦日期并完整看见焦点外框', { tag: '@shared-widget' }, async ({ page }) => {
     // 窗口高度取产品最小高（480）附近。六周 2026-08 在此时面板产生纵向溢出，
     // 末行焦点环必须整圈落在面板可视区内（真实 Electron 实测曾裁掉 2.08px，票 07 已修）。
     // 8/31 必须是可打开的期号（末行可聚焦样本），故显式给出这篇文章。
@@ -7798,7 +7798,7 @@ test.describe('蒸汽梦核式常驻、窄窗与缩放边界（票 07）', () =>
     }
   })
 
-  test('六周与五周月份相互翻动时日期列不横向位移（面板不画滚动条，故无槽可跳）', async ({ page }) => {
+  test('六周与五周月份相互翻动时日期列不横向位移（面板不画滚动条，故无槽可跳）', { tag: '@shared-widget' }, async ({ page }) => {
     // 六周月份溢出、五周月份不溢出：面板宽度恒定，若面板画占位滚动条，网格宽会随
     // 「是否出现滚动条」跳一个滚动条宽（渲染层 headless 覆盖式滚动条恒 0，看不到跳变；
     // 真实 Electron 经典 8px 滚动条下实测跳 8px）。

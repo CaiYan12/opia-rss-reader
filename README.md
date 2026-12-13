@@ -101,8 +101,29 @@ CI 跑 `npm run verify:ci`：同一条链路，但跳过归档逐字节比对 �
 npm run typecheck   # tsc --noEmit
 npm test            # vitest 单元测试（解析器等纯逻辑，tests/unit）
 npm run test:e2e    # Playwright 渲染层端到端（先自动 build:dir，驱动 out/renderer + window.opia 内存桩）
+npm run test:e2e:widgets:shared
+npm run test:e2e:compare -- HEAD reading-controls.spec.ts '@shared-widget'
 npm run verify:nocturne  # 两个 nocturne 专用闸门（见下）
 ```
+
+Playwright 每次独占一个系统分配的回环端口。可设 `PLAYWRIGHT_PORT` 指定端口，占用即失败。测试通过 `baseURL` 访问页面。日志显示端口、提交、工作区状态和渲染产物 SHA-256。
+
+对照命令依次接受可信的本地 Git revision、测试文件筛选和可选的标题正则。它在 `.scratch/compare-*` 下临时提取基线构建输入，复用本机依赖，要求锁文件一致。两端使用当前工作区测试与配置，串行构建及运行，最后清理临时源码。原始报告、预览指纹和逐例 `comparison.json` 留在该目录。退出码 0 表示候选通过，1 表示候选失败，2 表示对照不完整。`both-failed` 需对照两份日志确认原因。
+
+### 阅读小组件动效采样
+
+```powershell
+npm run probe:widgets -- dark both
+npm run probe:widgets -- light calendar
+```
+
+第一个参数为 `dark` 或 `light`，第二个为 `both`、`clock` 或 `calendar`。命令先构建，在独立资料目录用真实 Electron 加载本地 Nocturne 样本，保持窗口隐藏。结果写到 `.scratch/widget-evidence/<运行目录名>/`。逐帧图与清单分开保存，`pointer.png`、`fold.png`、`reverse.png`、`reduced.png` 可直接对照。输入来自应用内模拟鼠标，开合图采用暂停 CSS 过渡后指定时间采样，不代表物理帧率或前台焦点。
+
+```powershell
+npm run archive:widgets -- final <运行目录名> fold-closed.png fold-opened.png
+```
+
+把 `<运行目录名>` 换成上一步输出的末级目录名。分类可选 `final`（最终验收）、`design`（已认可设计）或 `regression`（问题与修复对照）。默认保留清单和接触表，可追加 `frames` 下的文件名。归档逐文件比对并生成 SHA-256 索引，输出到本机 `out/widget-archive/<分类>/`，不会提交或上传。只有 `regression` 允许收录已结束的失败样本。归档命令不代替人工视觉认可。
 
 ### 本机 GPU 自检
 

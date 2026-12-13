@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
+import type { CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../shared/types'
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, synthwave = false, onOpen }: {
+export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, synthwave = false, nocturne = false, onOpen }: {
   article: Article
   settings: ReadingWidgetSettings['calendar']
   active: boolean
@@ -13,6 +14,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   pop?: boolean
   newsprint?: boolean
   synthwave?: boolean
+  nocturne?: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
@@ -20,6 +22,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const [entryDate] = useState(currentDate)
   const [today, setToday] = useState(() => localDateKey(new Date()))
   const [browsedMonth, setBrowsedMonth] = useState<number | null>(null)
+  const [slide, setSlide] = useState(0)
   const issues = useMemo(() => {
     const dates = issueDates(articles ?? [])
     // 仍打开的期号可能已在缓存清理时移除。
@@ -58,22 +61,29 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   // 蒸汽梦核式复用定制排版分支（月份数字/年份印记、无 Tailwind 主题类），
   // 但保留独立钩子类，既有七套风格取值不变。
   const synthwaveCal = synthwave || custom
+  const stepMonth = (delta: number): void => {
+    if (nocturne) setSlide(delta)
+    setBrowsedMonth(month.month + delta)
+  }
   // 票 05：蒸汽梦核式的键态由 juya.css 全权定义。共享的 hover:bg-chip / disabled:hover:bg-transparent
   // 是 Tailwind 工具类，在产物里排在 juya.css 之后：启用键悬停被刷成中性灰，禁用键悬停时键面
   // 直接变 transparent（票 04 复审可延后项 1）。这里让 synthwave 也走「不挂工具类」的分支，
   // 与四套定制风格同口径，键态只留一个来源。
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
-    (custom || synthwave ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
-    (synthwave ? ' issue-calendar-nav-synth' : '')
+    (custom || synthwave || nocturne ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
+    (synthwave ? ' issue-calendar-nav-synth' : '') +
+    (nocturne ? ' issue-calendar-nav-nocturne' : '')
+  const quiet = synthwaveCal || nocturne
 
   return (
-    <div role="group" aria-label={`期号日历 ${month.label}`} className={`issue-calendar${y2k ? ' issue-calendar-y2k' : synthwave ? '' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}`}>
+    <div role="group" aria-label={`期号日历 ${month.label}`} style={nocturne ? ({ '--nocturne-slide': slide } as CSSProperties) : undefined}
+      className={`issue-calendar${y2k ? ' issue-calendar-y2k' : quiet ? '' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}${nocturne ? ' issue-calendar-nocturne' : ''}`}>
       <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
-          onClick={() => setBrowsedMonth(month.month - 1)}>
+          onClick={() => stepMonth(-1)}>
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
-        <span className="issue-calendar-month text-sm font-medium" aria-live="polite">
+        <span className={`issue-calendar-month text-sm font-medium${nocturne ? ' issue-calendar-month-nocturne' : ''}`} aria-live="polite">
           {synthwaveCal ? (
             <>
               <span className="sr-only">{month.label}</span>
@@ -88,12 +98,12 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           ) : month.label}
         </span>
         <button type="button" className={navClass} aria-label="下个月" disabled={!month.canNext}
-          onClick={() => setBrowsedMonth(month.month + 1)}>
+          onClick={() => stepMonth(1)}>
           <ChevronRight size={16} aria-hidden="true" />
         </button>
       </div>
-      <div className="issue-calendar-grid grid grid-cols-7 gap-y-1 text-center text-xs tabular-nums">
-        {month.headings.map((day) => <span key={day} className="issue-calendar-weekday text-text-secondary">{day}</span>)}
+      <div key={nocturne ? month.month : undefined} className={`issue-calendar-grid grid grid-cols-7 text-center text-xs tabular-nums${nocturne ? ' issue-calendar-grid-nocturne' : ' gap-y-1'}${nocturne && slide !== 0 ? ' issue-calendar-grid-nocturne-sliding' : ''}`}>
+        {month.headings.map((day) => <span key={day} className={`issue-calendar-weekday${nocturne ? '' : ' text-text-secondary'}`}>{day}</span>)}
         {month.days.map((key, index) => {
           const day = index + 1
           const label = `${month.label}${day}日`
@@ -101,13 +111,14 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           const isToday = key === today
           const current = key === currentDate
           const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
-          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k || synthwave ? '' : ' h-6 rounded') +
-            (synthwave ? ' issue-calendar-day-synth' : '')
+          const cellClass = 'issue-calendar-day grid place-items-center' + (y2k || quiet ? '' : ' h-6 rounded') +
+            (synthwave ? ' issue-calendar-day-synth' : '') +
+            (nocturne ? ` issue-calendar-day-nocturne${target ? '' : ' issue-calendar-day-blank'}` : '')
           if (!target) return (
             <span key={key} style={style} title={`${label} · 无期号`}
               aria-label={y2k ? undefined : `${label}，无期号`}
               aria-current={isToday ? 'date' : undefined}
-              className={cellClass + (synthwaveCal ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
+              className={cellClass + (quiet ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
               {y2k ? (
                 <>
                   <span aria-hidden="true">{day}</span>
@@ -119,7 +130,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           const themeClass = current ? 'bg-accent text-on-accent' : 'text-text hover:bg-chip'
           const todayClass = isToday ? ' ring-1 ring-inset ring-accent font-bold' : ''
           return (
-            <button key={key} type="button" style={style} className={cellClass + (synthwaveCal ? '' : ' ' + themeClass + todayClass)}
+            <button key={key} type="button" style={style} className={cellClass + (quiet ? '' : ' ' + themeClass + todayClass)}
               aria-label={label} aria-current={isToday ? 'date' : undefined}
               aria-pressed={current} onClick={() => { if (!current) onOpen(target) }}>
               {day}
@@ -129,6 +140,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
       </div>
       {newsprint && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
       {synthwave && emptyMonth && <p className="issue-calendar-empty issue-calendar-empty-synth">本月无期号</p>}
+      {nocturne && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
     </div>
   )
 }

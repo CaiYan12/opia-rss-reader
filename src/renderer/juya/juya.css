@@ -9593,6 +9593,917 @@
   }
 }
 
+.issue-widget-nocturne {
+  --capsule-width: 72px;
+  --capsule-height: 2rem;
+  --nocturne-fold: 280ms cubic-bezier(0.32, 0.72, 0, 1);
+  --nocturne-shadow: 0 24px 58px rgba(2, 3, 10, 0.52), 0 5px 16px rgba(2, 3, 10, 0.34);
+}
+
+.issue-widget-nocturne-light {
+  --nocturne-shadow: 0 24px 58px rgba(49, 51, 75, 0.2), 0 5px 16px rgba(56, 57, 81, 0.12);
+}
+
+.issue-widget-nocturne::before {
+  content: '';
+  position: absolute;
+  inset: 0 0 auto;
+  height: var(--nocturne-surface-height);
+  border-radius: 24px;
+  box-shadow: var(--nocturne-shadow);
+  transform-origin: top right;
+  pointer-events: none;
+}
+
+.issue-widget-nocturne[data-expanded='false'] {
+  --nocturne-fold: 240ms cubic-bezier(0.77, 0, 0.175, 1);
+}
+
+.issue-widget-nocturne[data-expanded='false']::before {
+  transform: scale(calc(var(--capsule-width) / 224px), calc(var(--capsule-height) / var(--nocturne-surface-height)));
+  opacity: 0;
+}
+
+.issue-widget-nocturne[data-calendar-only] { --capsule-width: var(--capsule-height); }
+.issue-widget-nocturne[data-clock-only] { --capsule-width: 52px; }
+
+.issue-widget-nocturne .issue-widget-capsule {
+  width: var(--capsule-width);
+  height: var(--capsule-height);
+  justify-content: center;
+  gap: 6px;
+  padding: 0;
+  overflow: clip;
+  isolation: isolate;
+}
+
+.issue-widget-nocturne .issue-widget-capsule:focus-visible {
+  outline: 2px solid #a9b4ff;
+  outline-offset: 2px;
+}
+
+.issue-widget-nocturne-light .issue-widget-capsule:focus-visible {
+  outline-color: #4f5cb0;
+}
+
+.issue-widget-nocturne .issue-widget-capsule[data-pointer-focus]:focus {
+  outline: none transparent;
+}
+
+.issue-widget-nocturne .issue-widget-capsule-rim {
+  position: absolute;
+  inset: 0;
+  padding: 2px;
+  border-radius: inherit;
+  overflow: clip;
+  z-index: -1;
+  pointer-events: none;
+  mask-image: linear-gradient(#000 0 0), linear-gradient(#000 0 0);
+  mask-clip: content-box, border-box;
+  mask-composite: exclude;
+}
+
+.issue-widget-nocturne .issue-widget-capsule-rim::before {
+  content: '';
+  position: absolute;
+  inset: -50%;
+  opacity: 0;
+  background: radial-gradient(23px 20px at center, rgba(237, 242, 255, 0.68), rgba(151, 167, 255, 0.42) 48%, transparent);
+}
+
+.issue-widget-nocturne-light .issue-widget-capsule-rim::before {
+  background: radial-gradient(23px 20px at center, rgba(245, 171, 112, 0.75), rgba(159, 148, 222, 0.46) 52%, transparent);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-widget-nocturne[data-expanded='false'][data-active='true'] .issue-widget-capsule:hover .issue-widget-capsule-rim::before {
+    opacity: 0.5;
+  }
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  .issue-widget-nocturne[data-active='true'] .issue-widget-capsule-rim::before {
+    transition: opacity 160ms ease, transform 160ms var(--ease-out);
+  }
+
+  .issue-widget-nocturne[data-expanded='false'][data-active='true'] .issue-widget-capsule:hover .issue-widget-capsule-rim::before {
+    transform: translate(var(--glint-x, 0%), var(--glint-y, 0%));
+  }
+}
+
+.issue-widget-nocturne .issue-widget-panel {
+  clip-path: inset(0 round 24px);
+  transition: none;
+}
+
+.issue-widget.issue-widget-nocturne[data-expanded='false'] .issue-widget-panel {
+  transform: none;
+  clip-path: inset(0 0 calc(100% - var(--capsule-height)) calc(100% - var(--capsule-width)) round calc(var(--capsule-height) / 2));
+  transition-delay: 0s;
+}
+
+.issue-widget-nocturne[data-expanded='true'] .issue-widget-capsule-wrap {
+  opacity: 0;
+  visibility: hidden;
+}
+
+.issue-widget-nocturne[data-expanded='false'] .issue-widget-panel > :is(.issue-widget-controls, .issue-clock-nocturne, .issue-widget-rule, .issue-calendar-nocturne) {
+  opacity: 0;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .issue-widget-nocturne[data-pointer-fold]::before {
+    transition: transform var(--nocturne-fold), opacity var(--nocturne-fold);
+  }
+
+  .issue-widget-nocturne[data-pointer-fold] .issue-widget-panel {
+    transition: clip-path var(--nocturne-fold), opacity 60ms ease, visibility 0s;
+  }
+
+  .issue-widget.issue-widget-nocturne[data-pointer-fold][data-expanded='false'] .issue-widget-panel {
+    transition-delay: 0s, 180ms, 240ms;
+  }
+
+  .issue-widget-nocturne[data-pointer-fold] .issue-widget-panel > :is(.issue-widget-controls, .issue-clock-nocturne, .issue-widget-rule, .issue-calendar-nocturne) {
+    transition: opacity 160ms var(--ease-out) 100ms, transform 160ms var(--ease-out) 100ms;
+  }
+
+  .issue-widget-nocturne[data-pointer-fold] .issue-widget-panel > .issue-calendar-nocturne {
+    transition-duration: 150ms;
+    transition-delay: 130ms;
+  }
+
+  .issue-widget-nocturne[data-pointer-fold][data-expanded='false'] .issue-widget-panel > :is(.issue-widget-controls, .issue-clock-nocturne, .issue-widget-rule, .issue-calendar-nocturne) {
+    transition: opacity 100ms ease, transform 100ms ease;
+  }
+
+  .issue-widget-nocturne[data-expanded='false'] .issue-clock-nocturne {
+    transform: translateX(8px);
+  }
+
+  .issue-widget-nocturne[data-expanded='false'] .issue-calendar-nocturne {
+    transform: translateY(-10px);
+  }
+
+  .issue-widget-nocturne[data-pointer-fold] .issue-widget-capsule-wrap {
+    transition: opacity 60ms ease, visibility 0s 60ms;
+  }
+
+  .issue-widget-nocturne[data-pointer-fold][data-expanded='false'] .issue-widget-capsule-wrap {
+    transition: opacity 60ms ease 180ms, visibility 0s;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-nocturne .issue-widget-panel,
+  .issue-widget.issue-widget-nocturne[data-expanded='false'] .issue-widget-panel {
+    transition: none;
+    clip-path: none;
+  }
+}
+
+.issue-widget-nocturne {
+  --nocturne-star: polygon(50% 0%, 61% 38%, 100% 50%, 61% 62%, 50% 100%, 39% 62%, 0% 50%, 39% 38%);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne {
+  padding: 0 0 1px;
+  --nocturne-press: inset 0 2px 5px rgba(8, 10, 24, 0.42), inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  --nocturne-rim: inset 0 0 8px rgba(206, 214, 255, 0.06);
+  --nocturne-rim-edge: rgba(214, 220, 255, 0.1);
+  --nocturne-lift: inset 0 1px 0 rgba(255, 255, 255, 0.32), 0 11px 20px rgba(0, 0, 0, 0.34),
+    0 0 0 1px rgba(226, 231, 255, 0.42);
+  --nocturne-day-feedback: 0.18s ease;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne > .issue-calendar-header {
+  height: 30px;
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr) 28px;
+  align-items: center;
+  margin-bottom: 6px;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-nav-nocturne {
+  width: 25px;
+  height: 25px;
+  justify-self: start;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.115);
+  border-radius: 50%;
+  color: rgba(235, 235, 248, 0.74);
+  background: rgba(255, 255, 255, 0.045);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.09);
+  transition: color 0.18s ease, background 0.18s ease, border-color 0.18s ease;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne > .issue-calendar-header > .issue-calendar-nav-nocturne:last-child {
+  justify-self: end;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-nav-nocturne:hover:enabled {
+  color: #ffffff;
+  border-color: rgba(204, 210, 255, 0.34);
+  background: rgba(185, 194, 255, 0.16);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-nav-nocturne:active:enabled {
+  transform: scale(0.92);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-nav-nocturne:disabled {
+  opacity: 0.3;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-nav-nocturne > svg {
+  width: 11px;
+  height: 11px;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-month-nocturne {
+  text-align: center;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.015em;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-grid-nocturne {
+  row-gap: 3px;
+  font-size: 10px;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-grid-nocturne-sliding {
+  animation: jy-noct-grid-in 260ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+@keyframes jy-noct-grid-in {
+  from {
+    opacity: 0.55;
+    transform: translateX(calc(var(--nocturne-slide, 1) * 7px));
+  }
+  to {
+    opacity: 1;
+    transform: translateX(0);
+  }
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-grid-nocturne > .issue-calendar-weekday {
+  height: 23px;
+  display: grid;
+  place-items: center;
+  color: rgba(206, 205, 224, 0.54);
+  font-size: 8px;
+  font-weight: 500;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-day-nocturne {
+  width: 27px;
+  height: 27px;
+  justify-self: center;
+  border: 1px solid transparent;
+  border-radius: 9px;
+  color: rgba(230, 229, 241, 0.83);
+  background: transparent;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  transition: color var(--nocturne-day-feedback), background-color var(--nocturne-day-feedback),
+    box-shadow var(--nocturne-day-feedback), border-color var(--nocturne-day-feedback);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne {
+  border-radius: 50%;
+  border-color: rgba(218, 223, 255, 0.23);
+  background: rgba(235, 237, 255, 0.11);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.12), 0 2px 6px rgba(0, 0, 0, 0.13);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne:active {
+  background: rgba(153, 166, 255, 0.29);
+  box-shadow: var(--nocturne-press);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne:enabled:hover:where(:not(:active, [aria-pressed='true'])) {
+    color: #ffffff;
+    border-color: rgba(226, 231, 255, 0.65);
+    background: rgba(196, 205, 255, 0.26);
+  }
+
+  .issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne button.issue-calendar-day-nocturne:enabled:hover:where(:not(:active, [aria-pressed='true'])) {
+    color: #25283a;
+    border-color: rgba(81, 94, 151, 0.46);
+    background: #ffffff;
+  }
+
+  .issue-widget-nocturne button.issue-calendar-day-nocturne:enabled::before {
+    content: '';
+    position: absolute;
+    inset: 1px;
+    border-radius: inherit;
+    border: 1px solid var(--nocturne-rim-edge);
+    box-shadow: var(--nocturne-rim);
+    pointer-events: none;
+    opacity: 0;
+    transition: opacity var(--nocturne-day-feedback);
+  }
+
+  .issue-widget-nocturne button.issue-calendar-day-nocturne:enabled:hover + button.issue-calendar-day-nocturne:enabled::before,
+  .issue-widget-nocturne button.issue-calendar-day-nocturne:enabled:has(+ button.issue-calendar-day-nocturne:enabled:hover)::before {
+    opacity: 1;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-nocturne button.issue-calendar-day-nocturne:enabled::before {
+    transition: none;
+  }
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-day-nocturne {
+  position: relative;
+  z-index: 0;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-day-nocturne:not(button) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(204, 202, 218, 0.28);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-day-nocturne[aria-current='date']::after {
+  content: '';
+  box-sizing: border-box;
+  position: absolute;
+  z-index: 2;
+  top: -4px;
+  right: -4px;
+  width: 7px;
+  height: 7px;
+  background: #cbd1ff;
+  -webkit-clip-path: var(--nocturne-star);
+  clip-path: var(--nocturne-star);
+  filter: drop-shadow(0 0 4px rgba(201, 208, 255, 0.75));
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne[aria-pressed='true'] {
+  color: #20243b;
+  border-color: rgba(248, 249, 255, 0.9);
+  border-radius: 10px;
+  background: linear-gradient(145deg, #e1e5ff, #aebaff 75%, #9caaff);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.83), 0 3px 12px rgba(149, 164, 255, 0.28);
+  font-weight: 600;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne[aria-pressed='true'][aria-current='date']::after {
+  top: 1px;
+  right: 2px;
+  background: #293260;
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-day-nocturne:focus-visible {
+  outline: 2px solid #a9b4ff;
+  outline-offset: 2px;
+  box-shadow: 0 0 0 4px rgba(137, 152, 255, 0.18);
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-empty {
+  margin: 4px 3px 0;
+  text-align: center;
+  font-size: 10px;
+  color: rgba(209, 207, 224, 0.67);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-nav-nocturne {
+  color: rgba(58, 62, 88, 0.8);
+  border-color: rgba(94, 101, 139, 0.2);
+  background: rgba(255, 255, 255, 0.56);
+  border-radius: 50%;
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.9), 0 2px 6px rgba(49, 51, 75, 0.08);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-nav-nocturne:hover:enabled {
+  color: #2a2c3e;
+  border-color: rgba(81, 94, 151, 0.36);
+  background: rgba(255, 255, 255, 0.9);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-grid-nocturne > .issue-calendar-weekday {
+  color: rgba(49, 51, 68, 0.55);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-day-nocturne {
+  color: rgba(43, 46, 64, 0.84);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-day-nocturne {
+  border-color: rgba(93, 104, 160, 0.22);
+  background: rgba(255, 255, 255, 0.66);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.96), 0 2px 7px rgba(49, 51, 75, 0.1);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne button.issue-calendar-day-nocturne {
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.66);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne button.issue-calendar-day-nocturne:active {
+  background: rgba(211, 218, 255, 0.86);
+  box-shadow: var(--nocturne-press);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne {
+  --nocturne-press: inset 0 2px 5px rgba(49, 51, 75, 0.22), inset 0 1px 0 rgba(255, 255, 255, 0.5);
+  --nocturne-rim: inset 0 0 8px rgba(105, 118, 186, 0.07);
+  --nocturne-rim-edge: rgba(94, 105, 160, 0.14);
+  --nocturne-lift: inset 0 1px 0 rgba(255, 255, 255, 1), 0 10px 18px rgba(49, 51, 75, 0.2),
+    0 0 0 1px rgba(74, 88, 168, 0.42);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-day-nocturne:not(button) {
+  border-color: transparent;
+  background: transparent;
+  box-shadow: none;
+  color: rgba(72, 76, 100, 0.34);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-day-nocturne[aria-current='date']::after {
+  background: #7f8ad8;
+  filter: drop-shadow(0 0 3px rgba(127, 138, 216, 0.6));
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne button.issue-calendar-day-nocturne[aria-pressed='true'] {
+  color: #f7f8ff;
+  border-color: rgba(255, 255, 255, 0.76);
+  border-radius: 10px;
+  background: linear-gradient(145deg, #5d6bbf, #4a58a8 75%, #4350a0);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.42), 0 3px 12px rgba(74, 88, 168, 0.3);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne button.issue-calendar-day-nocturne[aria-pressed='true'][aria-current='date']::after {
+  background: #ffffff;
+  filter: drop-shadow(0 0 1px rgba(78, 90, 168, 0.9)) drop-shadow(0 0 4px rgba(255, 255, 255, 0.9));
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-day-nocturne:focus-visible {
+  outline-color: #4f5cb0;
+  box-shadow: 0 0 0 4px rgba(79, 92, 176, 0.18);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-calendar-nocturne .issue-calendar-empty {
+  color: rgba(54, 57, 76, 0.72);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne:enabled:hover:where(:not(:active)) {
+    box-shadow: var(--nocturne-lift);
+  }
+}
+
+.issue-widget-nocturne .issue-calendar-nocturne button.issue-calendar-day-nocturne[aria-pressed='true']:active {
+  box-shadow: var(--nocturne-press);
+}
+
+.issue-widget-nocturne .issue-clock-nocturne {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 42px;
+  grid-template-rows: auto auto auto;
+  align-items: center;
+  padding: 0 3px 1px;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-weekday {
+  grid-column: 1;
+  grid-row: 1;
+  align-self: end;
+  margin: 0;
+  color: rgba(225, 225, 244, 0.59);
+  font-family: 'Inter Variable', 'Segoe UI', 'Noto Sans SC', sans-serif;
+  font-size: 8px;
+  font-weight: 400;
+  line-height: 1.35;
+  letter-spacing: 0.13em;
+  white-space: nowrap;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-time {
+  grid-column: 1;
+  grid-row: 2;
+  display: flex;
+  align-items: baseline;
+  gap: 0;
+  min-width: 0;
+  white-space: nowrap;
+  color: #fbfaff;
+  font-family: 'Inter Variable', 'Segoe UI', 'Noto Sans SC', sans-serif;
+  font-size: 37px;
+  font-weight: 300;
+  line-height: 1.04;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-time > .issue-clock-digit {
+  animation: jy-noctroll-in 240ms ease;
+}
+
+[data-app-hidden] .issue-widget-nocturne .issue-clock-nocturne > .issue-clock-time > .issue-clock-digit {
+  animation-play-state: paused;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-time > .issue-clock-seconds {
+  margin-left: 4px;
+  color: rgba(222, 224, 245, 0.72);
+  font-size: 10px;
+  font-weight: 400;
+  line-height: 1;
+  letter-spacing: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-time > .issue-clock-period {
+  margin-left: 4px;
+  color: rgba(221, 222, 241, 0.68);
+  font-family: 'Segoe UI', 'Noto Sans SC', sans-serif;
+  font-size: 10px;
+  font-weight: 500;
+  line-height: 1;
+  letter-spacing: 0.08em;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-zone {
+  grid-column: 1;
+  grid-row: 3;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  /* 行只占时钟列里月食列（42px）左侧的部分，再让 6px 间隙：不写这一条时，行框右缘与月食列
+     边界相切（两列 gap 为 0），长时区名省略后仍会一直画到图标正左边
+     （SPEC：长时区名不得使读数与月食相撞）。 */
+  max-inline-size: calc(100% - 48px);
+  min-width: 0;
+  margin: 3px 0 0;
+  overflow: hidden;
+  color: rgba(209, 207, 224, 0.67);
+  font-family: 'Inter Variable', 'Segoe UI', 'Noto Sans SC', sans-serif;
+  font-size: 9px;
+  font-weight: 400;
+  line-height: 1.3;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-zone > .issue-clock-zone-place {
+  /* 时区名是 flex 子项：只写 min-width:0 时 base size 仍是 max-content，收缩到 0 也不会让位，
+     text-overflow 更不会出现省略点——长时区名（如 America/Argentina/ComodRivadavia）会整段画到
+     网格第 2 列的月食图标下面，且不触发父行 overflow:hidden。这里让它可收缩并占满剩余宽度。 */
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-zone > .issue-clock-zone-offset {
+  flex: none;
+}
+
+.issue-widget-nocturne .issue-clock-nocturne > .issue-clock-zone > .issue-clock-zone-dot {
+  flex: none;
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #b8c1ff;
+  box-shadow: 0 0 7px rgba(184, 193, 255, 0.75);
+}
+
+@keyframes jy-noctroll-in {
+  from {
+    opacity: 0;
+    transform: translateY(0.24em);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-nocturne .issue-clock-nocturne > .issue-clock-time > .issue-clock-digit {
+    animation: none;
+  }
+  .issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-grid-nocturne-sliding {
+    animation: none;
+    transform: none;
+  }
+}
+
+[data-app-hidden] .issue-widget-nocturne .issue-calendar-nocturne .issue-calendar-grid-nocturne-sliding {
+  animation-play-state: paused;
+}
+
+/* ==== 内容区原生件配色（2026-10-20，#12 / SPEC 批次 B5a）：nocturne 暗侧的滚动条与原生控件
+   跟随**内容自身**的暗色方案 ====
+   与上方滚动条同一结构约束：滚动容器 .view-scroll 是 .juya-root / .jynoct 的**祖先**，
+   故同样用 :has() 向上匹配，把 color-scheme 直接落在滚动容器上（不是取色，滚动条与下拉/输入框
+   取的是该容器的 used color-scheme）。区域级声明压过从根元素继承来的值：应用主题为亮色时
+   内容区仍是暗色，两套配色互不覆盖。
+   不写 html/body/:root —— 主题级配色由 applyTheme 无条件写 root.style.colorScheme，本文件不碰；
+   变体覆盖按 AGENTS「变体覆盖选择器约定」用复合形式（变体属性与 .jynoct 恒挂同一根元素）。
+   仅 nocturne-dark 一条：nocturne-light 按 §9 不在本轮范围。 */
+
+.view-scroll:has([data-juya-variant='nocturne-dark'].jynoct) {
+  color-scheme: dark;
+}
+
+/* ---- 暗夜精修式天空与氛围（票 07）：指针受光边缘 + 晨雾／极光视差 + 稀疏星点。
+   天空是面板内绝对定位的独立层（与面板材质 `.issue-widget-panel::before` 互不相干），
+   pointer-events: none 不拦截输入。装配式分层：静态天空与动画固定在 `.issue-widget-sky::before`
+   （不被冻结规则改写），指针视差是独立的 `.issue-widget-parallax` 覆盖层，只靠 CSS 注册长度
+   `--nocturne-sky-dx/dy` 驱动的 `translate` 平移该层——不作用于动画载体，也不改变 AT 语义。
+   冻结（隐藏／非活跃／收起／减少动效）只暂停动画帧并把视差位移钉回 0，天空始终可见。
+   取色来源：暗侧 --jy-accent #8b97ff、极光 #6e7bff、星点 #d6ecff；
+   亮侧 晨霞 #ffd0b0、薰衣草 #eef0fb、靛蓝 #5b6386。均为装饰层，不承载信息。 ---- */
+.issue-widget-nocturne .issue-widget-sky,
+.issue-widget-nocturne .issue-widget-capsule {
+  position: relative;
+}
+
+.issue-widget-nocturne .issue-widget-capsule-wrap {
+  position: absolute;
+  inset: 0 0 auto auto;
+  display: flex;
+  width: max-content;
+  border-radius: 999px;
+}
+
+.issue-widget-nocturne .issue-widget-sky,
+.issue-widget-nocturne .issue-widget-capsule-sky {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  border-radius: inherit;
+  pointer-events: none;
+}
+
+.issue-widget-nocturne .issue-widget-sky {
+  z-index: 0;
+}
+
+.issue-widget-nocturne .issue-widget-capsule-sky {
+  z-index: -1;
+  background:
+    radial-gradient(70% 130% at 0% 0%, rgba(139, 151, 255, 0.3), transparent 76%),
+    radial-gradient(1.6px 1.6px at 82% 30%, rgba(255, 255, 255, 0.7) 0 40%, transparent 80%);
+  animation: jy-noct-sky-capsule 9s ease-in-out infinite alternate;
+}
+
+@keyframes jy-noct-sky-capsule {
+  from {
+    opacity: 0.7;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.issue-widget-nocturne-light .issue-widget-capsule-sky {
+  background:
+    radial-gradient(80% 150% at 12% 0%, rgba(255, 208, 176, 0.5), transparent 74%),
+    radial-gradient(60% 120% at 90% 100%, rgba(238, 240, 251, 0.9), transparent 76%);
+  animation: none;
+}
+
+.issue-widget-nocturne .issue-widget-sky::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background:
+    radial-gradient(70% 48% at 24% 4%, rgba(139, 151, 255, 0.16), transparent 72%),
+    radial-gradient(58% 40% at 78% 26%, rgba(110, 123, 255, 0.12), transparent 74%),
+    radial-gradient(46% 34% at 8% 58%, rgba(200, 90, 180, 0.06), transparent 76%);
+  animation: jy-noct-sky-aurora 23s ease-in-out infinite alternate;
+}
+
+@keyframes jy-noct-sky-aurora {
+  from {
+    opacity: 0.72;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-sky::before {
+  background:
+    radial-gradient(42% 46% at 24% 4%, rgba(139, 151, 255, 0.22), transparent 72%),
+    radial-gradient(3px 3px at 22% 16%, rgba(255, 255, 255, 0.78) 0 30%, transparent 70%),
+    radial-gradient(2.4px 2.4px at 71% 12%, rgba(214, 236, 255, 0.62) 0 30%, transparent 70%),
+    radial-gradient(58% 40% at 78% 26%, rgba(110, 123, 255, 0.12), transparent 74%),
+    radial-gradient(70% 48% at 8% 58%, rgba(139, 151, 255, 0.16), transparent 72%);
+}
+
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-sky::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  opacity: 0.2;
+  background:
+    /*
+    linear-gradient(to top, #8b97ff, transparent clamp(0px, calc(-1 * var(--nocturne-edge-y)), 10%)),
+    linear-gradient(to right, #d6ecff, transparent clamp(0px, var(--nocturne-edge-x), 10%)),
+    linear-gradient(to left, #d6ecff, transparent clamp(0px, calc(-1 * var(--nocturne-edge-x)), 10%)),
+    */
+    linear-gradient(to bottom, #8b97ff, transparent clamp(0px, var(--nocturne-edge-y), 10%));
+}
+
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-sky {
+  --nocturne-edge-x: calc(var(--nocturne-sky-dx, 0px) * -0.2);
+  --nocturne-edge-y: calc(var(--nocturne-sky-dy, 0px) * -0.2);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  :root:not([data-app-hidden]) .issue-widget-nocturne:not(.issue-widget-nocturne-light)[data-active='true'][data-expanded='true'] .issue-widget-sky {
+    transition: --nocturne-sky-dx 160ms ease-out, --nocturne-sky-dy 160ms ease-out;
+  }
+}
+
+.issue-widget-nocturne-light .issue-widget-sky::before {
+  background:
+    radial-gradient(72% 52% at 24% 4%, rgba(255, 208, 176, 0.34), transparent 72%),
+    radial-gradient(70% 46% at 78% 26%, rgba(238, 240, 251, 0.42), transparent 74%),
+    radial-gradient(52% 36% at 8% 58%, rgba(167, 200, 182, 0.16), transparent 72%);
+  animation: jy-noct-sky-haze 38s ease-in-out infinite alternate;
+}
+
+.issue-widget-nocturne .issue-widget-parallax {
+  position: absolute;
+  inset: -4% -6%;
+  pointer-events: none;
+  z-index: 0;
+  mix-blend-mode: screen;
+  translate: calc(var(--nocturne-sky-dx, 0px) * 0.1) calc(var(--nocturne-sky-dy, 0px) * 0.07);
+}
+
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-parallax {
+  opacity: 0.3;
+  background:
+    radial-gradient(42% 46% at 24% 4%, rgba(139, 151, 255, 0.55), transparent 72%),
+    radial-gradient(5% 7% at 78% 26%, rgba(184, 200, 255, 0.5), transparent 100%),
+    radial-gradient(4% 6% at 8% 58%, rgba(200, 170, 255, 0.35), transparent 100%);
+}
+
+.issue-widget-nocturne-light .issue-widget-parallax {
+  inset: -7% -10%;
+  translate: 0;
+  mix-blend-mode: normal;
+  opacity: 0.55;
+  background: radial-gradient(50.4% 37% at 26% 6.5%, rgba(255, 208, 176, 0.5), transparent 72%);
+}
+
+.issue-widget-nocturne-light .issue-widget-parallax::before,
+.issue-widget-nocturne-light .issue-widget-parallax::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  transition: inherit;
+}
+
+.issue-widget-nocturne-light .issue-widget-parallax::before {
+  background: radial-gradient(49% 32.7% at 76% 27%, rgba(226, 220, 255, 0.4), transparent 74%);
+  translate: calc(var(--haze-x, 0px) * -0.25) calc(var(--haze-y, 0px) * -0.25);
+}
+
+.issue-widget-nocturne-light .issue-widget-parallax::after {
+  background: radial-gradient(36.4% 25.6% at 11% 58%, rgba(167, 200, 182, 0.3), transparent 72%);
+  translate: calc(var(--haze-x, 0px) * -0.5) calc(var(--haze-y, 0px) * -0.5);
+}
+
+@media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+  :root:not([data-app-hidden]) .issue-widget-nocturne-light[data-active='true'][data-expanded='true'] .issue-widget-parallax {
+    --haze-x: calc(var(--nocturne-sky-dx, 0px) * 0.2);
+    --haze-y: calc(var(--nocturne-sky-dy, 0px) * 0.14);
+    translate: var(--haze-x) var(--haze-y);
+    transition: translate 220ms cubic-bezier(0.23, 1, 0.32, 1);
+  }
+}
+
+@keyframes jy-noct-sky-haze {
+  from {
+    transform: translate3d(-1%, 0.4%, 0) scale(1.02);
+  }
+  to {
+    transform: translate3d(1%, -0.4%, 0) scale(1.04);
+  }
+}
+
+[data-app-hidden] .issue-widget-nocturne .issue-widget-sky::before,
+[data-app-hidden] .issue-widget-nocturne-light .issue-widget-sky::before,
+[data-app-hidden] .issue-widget-nocturne .issue-widget-capsule-sky,
+.issue-widget-nocturne[data-sky='still'] .issue-widget-sky::before,
+.issue-widget-nocturne[data-sky='still'] .issue-widget-capsule-sky,
+.issue-widget-nocturne:not([data-active='true']) .issue-widget-sky::before,
+.issue-widget-nocturne:not([data-active='true']) .issue-widget-capsule-sky,
+.issue-widget.issue-widget-nocturne[data-expanded='false'] .issue-widget-sky::before,
+.issue-widget.issue-widget-nocturne[data-expanded='true'] .issue-widget-capsule-sky {
+  animation-play-state: paused;
+}
+
+.issue-widget-nocturne[data-sky='still'],
+.issue-widget-nocturne[data-sky='still'] .issue-widget-sky-cursor,
+[data-app-hidden] .issue-widget-nocturne,
+[data-app-hidden] .issue-widget-nocturne .issue-widget-sky-cursor,
+.issue-widget-nocturne:not([data-active='true']),
+.issue-widget.issue-widget-nocturne[data-expanded='false'] {
+  --nocturne-sky-dx: 0px;
+  --nocturne-sky-dy: 0px;
+  --nocturne-edge-x: 0px;
+  --nocturne-edge-y: 0px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget-nocturne .issue-widget-sky::before,
+  .issue-widget-nocturne .issue-widget-capsule-sky {
+    animation: none !important;
+    transform: none !important;
+  }
+  .issue-widget-nocturne-light .issue-widget-sky::before {
+    animation: none !important;
+    transform: none !important;
+  }
+  .issue-widget-nocturne .issue-widget-parallax {
+    display: none;
+  }
+  .issue-widget-nocturne[data-sky='still'],
+  .issue-widget-nocturne[data-sky='still'] .issue-widget-sky-cursor,
+  .issue-widget-nocturne .issue-widget-panel {
+    --nocturne-sky-dx: 0px;
+    --nocturne-sky-dy: 0px;
+    --nocturne-edge-x: 0px;
+    --nocturne-edge-y: 0px;
+  }
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-nocturne > .issue-clock-weekday {
+  color: rgba(49, 51, 68, 0.57);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-nocturne > .issue-clock-time {
+  color: #292b38;
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-nocturne > .issue-clock-time > .issue-clock-seconds,
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-nocturne > .issue-clock-time > .issue-clock-period {
+  color: rgba(53, 55, 72, 0.68);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-nocturne > .issue-clock-zone {
+  color: rgba(54, 57, 76, 0.72);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-nocturne > .issue-clock-zone > .issue-clock-zone-dot {
+  background: #697ac0;
+  box-shadow: 0 0 7px rgba(105, 122, 192, 0.42);
+}
+
+.issue-widget-nocturne .issue-clock-eclipse {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  justify-self: end;
+  align-self: center;
+  display: block;
+  width: 42px;
+  height: 42px;
+  overflow: visible;
+  pointer-events: none;
+  filter: drop-shadow(0 0 8px var(--nocturne-moon-halo));
+  --nocturne-moon-core-light: #252a3d;
+  --nocturne-moon-core-mid: #151a2c;
+  --nocturne-moon-core-dark: #090d19;
+  --nocturne-moon-core-rim: rgba(190, 200, 245, 0.28);
+  --nocturne-moon-ring-dim: #56658f;
+  --nocturne-moon-ring-mid: #a5b8ef;
+  --nocturne-moon-ring-bright: #dce7ff;
+  --nocturne-moon-point-color: #f8fbff;
+  --nocturne-moon-corona: #adbeff;
+  --nocturne-moon-halo: rgba(173, 190, 255, 0.2);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-clock-eclipse {
+  --nocturne-moon-core-light: #f4f0ed;
+  --nocturne-moon-core-mid: #e4dce0;
+  --nocturne-moon-core-dark: #c9bfcb;
+  --nocturne-moon-core-rim: rgba(255, 255, 255, 0.94);
+  --nocturne-moon-ring-dim: #8c819e;
+  --nocturne-moon-ring-mid: #c39b91;
+  --nocturne-moon-ring-bright: #f0cfad;
+  --nocturne-moon-point-color: #fff4df;
+  --nocturne-moon-corona: #e6b89a;
+  --nocturne-moon-halo: rgba(208, 158, 132, 0.22);
+}
+
 /* ==== 滚动条风格适配（2026-10-11）：橘鸦风格激活时内容区滚动条 thumb 跟随风格色板 ====
    约束与方案：滚动条伪元素挂在滚动容器（.juya-root 的祖先）上，而 --jy-* 变量定义在
    .juya-root（后代）——CSS 自定义属性只向下继承，滚动容器读不到任何 var(--jy-*)/var(--t-*)，
@@ -9693,16 +10604,137 @@
   background: #b37a5e;
 }
 
-/* ==== 内容区原生件配色（2026-10-20，#12 / SPEC 批次 B5a）：nocturne 暗侧的滚动条与原生控件
-   跟随**内容自身**的暗色方案 ====
-   与上方滚动条同一结构约束：滚动容器 .view-scroll 是 .juya-root / .jynoct 的**祖先**，
-   故同样用 :has() 向上匹配，把 color-scheme 直接落在滚动容器上（不是取色，滚动条与下拉/输入框
-   取的是该容器的 used color-scheme）。区域级声明压过从根元素继承来的值：应用主题为亮色时
-   内容区仍是暗色，两套配色互不覆盖。
-   不写 html/body/:root —— 主题级配色由 applyTheme 无条件写 root.style.colorScheme，本文件不碰；
-   变体覆盖按 AGENTS「变体覆盖选择器约定」用复合形式（变体属性与 .jynoct 恒挂同一根元素）。
-   仅 nocturne-dark 一条：nocturne-light 按 §9 不在本轮范围。 */
+.issue-widget-nocturne .issue-widget-capsule svg {
+  width: 14px;
+  height: 14px;
+  color: #d0d5ff;
+}
 
-.view-scroll:has([data-juya-variant='nocturne-dark'].jynoct) {
-  color-scheme: dark;
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-capsule svg {
+  color: #5b6386;
+}
+
+.issue-widget-nocturne .issue-widget-panel {
+  isolation: isolate;
+  border-color: rgba(255, 255, 255, 0.28);
+  border-radius: 24px;
+  background-color: rgba(19, 18, 32, 0.78);
+  background-image: none;
+  color: #f5f4fb;
+  -webkit-backdrop-filter: blur(24px) saturate(145%);
+  backdrop-filter: blur(24px) saturate(145%);
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -1px 0 rgba(255, 255, 255, 0.045);
+}
+
+.issue-widget-nocturne .issue-widget-panel::before {
+  content: '';
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  background:
+    linear-gradient(137deg, rgba(255, 255, 255, 0.105), transparent 37%),
+    radial-gradient(120% 52% at 7% 0%, rgba(161, 177, 255, 0.19), transparent 67%),
+    radial-gradient(70% 50% at 99% 25%, rgba(209, 202, 255, 0.08), transparent 70%),
+    linear-gradient(180deg, rgba(16, 19, 37, 0.06), rgba(10, 9, 18, 0.28));
+  opacity: 0.95;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.045),
+    inset 0 -18px 26px -24px rgba(0, 0, 0, 0.6);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-panel {
+  border-color: rgba(255, 255, 255, 0.84);
+  background-color: rgba(246, 246, 250, 0.82);
+  background-image: none;
+  color: #292a35;
+  box-shadow:
+    inset 0 1px 0 rgba(255, 255, 255, 0.96),
+    inset 0 -1px 0 rgba(81, 82, 110, 0.08);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-panel::before {
+  background:
+    linear-gradient(138deg, rgba(255, 255, 255, 0.72), rgba(255, 255, 255, 0.08) 43%),
+    radial-gradient(120% 52% at 7% 0%, rgba(159, 178, 228, 0.22), transparent 67%),
+    radial-gradient(70% 50% at 100% 54%, rgba(167, 151, 216, 0.13), transparent 70%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.17), rgba(243, 243, 250, 0.35));
+  opacity: 1;
+  box-shadow:
+    inset 0 0 0 1px rgba(255, 255, 255, 0.5),
+    inset 0 -18px 26px -24px rgba(49, 51, 75, 0.22);
+}
+
+.issue-widget-nocturne .issue-widget-rule {
+  border: 0;
+  background: linear-gradient(90deg, rgba(255, 255, 255, 0.02), rgba(220, 222, 255, 0.2) 48%, rgba(255, 255, 255, 0.02));
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-rule {
+  background: linear-gradient(90deg, rgba(81, 87, 122, 0.015), rgba(75, 83, 127, 0.23) 48%, rgba(81, 87, 122, 0.015));
+}
+
+.issue-widget-nocturne .issue-widget-panel .text-text-secondary {
+  color: rgba(209, 207, 224, 0.67);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-panel .text-text-secondary {
+  color: rgba(54, 57, 76, 0.72);
+}
+
+.issue-widget-nocturne .issue-widget-collapse-nocturne {
+  width: 25px;
+  height: 25px;
+  padding: 0;
+  border: 1px solid rgba(255, 255, 255, 0.16);
+  border-radius: 50%;
+  color: rgba(247, 247, 255, 0.9);
+  background: rgba(255, 255, 255, 0.07);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.13);
+}
+
+.issue-widget-nocturne .issue-widget-collapse-nocturne:hover {
+  background: rgba(255, 255, 255, 0.15);
+  border-color: rgba(255, 255, 255, 0.3);
+}
+
+.issue-widget-nocturne .issue-widget-collapse-nocturne:active {
+  transform: scale(0.92);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-collapse-nocturne {
+  color: #4f5675;
+  border-color: rgba(94, 101, 139, 0.2);
+  background: rgba(255, 255, 255, 0.42);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.83);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-collapse-nocturne:hover {
+  background: rgba(255, 255, 255, 0.78);
+  border-color: rgba(81, 94, 151, 0.35);
+}
+
+.issue-widget-nocturne .issue-widget-capsule {
+  border-color: rgba(255, 255, 255, 0.28);
+  background-color: rgba(19, 18, 32, 0.82);
+  background-image: linear-gradient(137deg, rgba(255, 255, 255, 0.09), transparent 42%);
+  color: #f5f4fb;
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  backdrop-filter: blur(18px) saturate(140%);
+  box-shadow:
+    0 12px 32px rgba(2, 3, 10, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 0.24);
+}
+
+.issue-widget-nocturne[data-issue-widget-variant='nocturne-light'] .issue-widget-capsule {
+  border-color: rgba(255, 255, 255, 0.84);
+  background-color: rgba(246, 246, 250, 0.86);
+  background-image: linear-gradient(138deg, rgba(255, 255, 255, 0.68), rgba(255, 255, 255, 0.08) 46%);
+  color: #292a35;
+  box-shadow:
+    0 12px 32px rgba(49, 51, 75, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }

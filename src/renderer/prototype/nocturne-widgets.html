@@ -1,0 +1,666 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Nocturne 小组件 · 重新设计探索</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=Manrope:wght@300;400;500;600&family=Noto+Sans+SC:wght@300;400;500;600&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      color-scheme: dark;
+      --ink: #f5f4fb;
+      --muted: #c2bfd0;
+      --faint: #9793a8;
+      --line: rgba(255,255,255,.17);
+      --line-soft: rgba(255,255,255,.095);
+      --surface: rgba(19,18,32,.78);
+      --surface-raised: rgba(255,255,255,.075);
+      --accent: #b8c0ff;
+      --accent-strong: #8998ff;
+      --sans: "Manrope","DM Sans","Noto Sans SC","Segoe UI",sans-serif;
+      --serif: "Noto Sans SC","Segoe UI",sans-serif;
+      --clock: "Manrope","DM Sans","Segoe UI",sans-serif;
+      --frame: #0b0a11;
+      --topbar: rgba(17,16,24,.96);
+      --shadow: 0 34px 76px rgba(0,0,0,.44), 0 8px 22px rgba(0,0,0,.25);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; min-height: 100%; }
+    body {
+      color: var(--ink);
+      background: var(--frame);
+      font: 400 13px/1.45 var(--sans);
+      -webkit-font-smoothing: antialiased;
+    }
+    button { color: inherit; font: inherit; }
+    .desk { min-height: 100vh; padding-bottom: 96px; }
+    .topbar {
+      position: sticky; top: 0; z-index: 20;
+      min-height: 58px; padding: 10px 24px;
+      display: flex; align-items: center; justify-content: space-between; gap: 22px;
+      background: var(--topbar); border-bottom: 1px solid rgba(255,255,255,.1);
+      backdrop-filter: blur(18px);
+    }
+    .identity { display: flex; align-items: center; gap: 12px; min-width: 220px; }
+    .mark {
+      width: 28px; height: 28px; display: grid; place-items: center; border-radius: 9px;
+      color: #dce0ff; background: linear-gradient(145deg,rgba(163,174,255,.25),rgba(163,174,255,.06));
+      border: 1px solid rgba(196,203,255,.22); font-size: 14px;
+    }
+    .identity strong { display: block; font-size: 12px; font-weight: 600; letter-spacing: .02em; }
+    .identity small { display: block; color: #9692a3; font-size: 10px; letter-spacing: .045em; }
+    .toolbar { display: flex; align-items: center; justify-content: flex-end; gap: 7px; flex-wrap: wrap; }
+    .control-group {
+      display: inline-flex; align-items: center; gap: 2px; padding: 3px;
+      background: rgba(255,255,255,.045); border: 1px solid rgba(255,255,255,.1);
+      border-radius: 11px;
+    }
+    .control-group button, .switch {
+      min-height: 28px; padding: 0 10px; border: 0; border-radius: 8px;
+      background: transparent; color: #b8b5c2; cursor: pointer; font-size: 11px;
+      transition: background .18s ease,color .18s ease,box-shadow .18s ease;
+    }
+    .control-group button[aria-pressed="true"] {
+      color: #f7f7ff; background: rgba(190,197,255,.16);
+      box-shadow: inset 0 0 0 1px rgba(198,204,255,.14);
+    }
+    .switch { border: 1px solid rgba(255,255,255,.12); background: rgba(255,255,255,.045); }
+    .switch:hover,.control-group button:hover { color: white; }
+    .body-wrap { padding: 26px 24px 0; max-width: 1480px; margin: 0 auto; }
+    .intro { display: flex; align-items: end; justify-content: space-between; gap: 24px; margin: 0 auto 18px; max-width: 1280px; }
+    .eyebrow { color: #a9b1ff; text-transform: uppercase; font-size: 10px; letter-spacing: .17em; font-weight: 600; }
+    h1 { margin: 5px 0 2px; font-size: clamp(19px,2.1vw,25px); font-weight: 500; letter-spacing: -.035em; }
+    .subline { margin: 0; max-width: 720px; color: #aaa6b6; font-size: 12px; }
+    .state-readout { color: #aaa6b6; font-size: 10px; text-align: right; line-height: 1.8; white-space: nowrap; }
+    .state-readout b { color: #e4e4f6; font-weight: 500; }
+    .canvas {
+      --canvas-width: 1280px;
+      position: relative; isolation: isolate; overflow: hidden;
+      width: min(var(--canvas-width),100%); aspect-ratio: 1.6; margin: 0 auto;
+      border-radius: 10px; background: #11101a center / 100% 100% no-repeat;
+      box-shadow: 0 28px 76px rgba(0,0,0,.38), 0 0 0 1px rgba(255,255,255,.1);
+      transition: width .3s cubic-bezier(.2,.75,.25,1), aspect-ratio .3s ease;
+    }
+    .canvas[data-width="narrow"] { --canvas-width: 560px; aspect-ratio: 560 / 800; }
+    .scene-caption {
+      position: absolute; z-index: 2; left: 15px; bottom: 13px;
+      padding: 5px 8px; border-radius: 7px; color: rgba(255,255,255,.74);
+      background: rgba(15,14,23,.48); border: 1px solid rgba(255,255,255,.12);
+      font-size: 9px; letter-spacing: .04em; backdrop-filter: blur(12px);
+    }
+    .mount { position: absolute; z-index: 5; top: 138px; right: 12px; width: 224px; }
+    .canvas[data-width="narrow"] .mount { top: 138px; right: 14px; bottom: auto; width: 224px; }
+    .widget {
+      position: relative; width: 100%; overflow: hidden; isolation: isolate;
+      color: var(--ink); border: 1px solid rgba(255,255,255,.28); border-radius: 24px;
+      background:
+        linear-gradient(137deg,rgba(255,255,255,.105),transparent 37%),
+        var(--surface);
+      box-shadow: var(--shadow), inset 0 1px 0 rgba(255,255,255,.32), inset 0 -1px 0 rgba(255,255,255,.045);
+      backdrop-filter: blur(24px) saturate(145%);
+      -webkit-backdrop-filter: blur(24px) saturate(145%);
+      transition: border-radius .36s cubic-bezier(.2,.8,.2,1), transform .25s ease, opacity .25s ease;
+    }
+    .widget::before {
+      content: ""; position: absolute; z-index: -1; inset: 0; pointer-events: none;
+      background:
+        radial-gradient(120% 52% at 7% 0%,rgba(161,177,255,.19),transparent 67%),
+        radial-gradient(70% 50% at 99% 25%,rgba(209,202,255,.08),transparent 70%),
+        linear-gradient(180deg,rgba(16,19,37,.06),rgba(10,9,18,.28));
+      opacity: .95;
+    }
+    .widget::after {
+      content: ""; position: absolute; inset: 1px; border-radius: inherit; pointer-events: none;
+      box-shadow: inset 0 0 0 1px rgba(255,255,255,.035);
+    }
+    .sky {
+      position: absolute; z-index: -1; inset: -20%; pointer-events: none; opacity: .86;
+      background:
+        radial-gradient(ellipse at 39% 17%,rgba(174,187,255,.20),transparent 34%),
+        radial-gradient(ellipse at 100% 54%,rgba(111,135,224,.14),transparent 38%),
+        radial-gradient(ellipse at 18% 92%,rgba(137,114,197,.12),transparent 42%);
+      filter: blur(15px); transform: translate3d(var(--px,0),var(--py,0),0);
+      transition: transform .35s ease-out;
+    }
+    .widget:hover .sky { --px: 3px; --py: -2px; }
+    .widget-top {
+      height: 37px; padding: 0 13px 0 15px; display: flex; align-items: center; justify-content: space-between;
+      position: relative; z-index: 2;
+    }
+    .widget-kicker { color: rgba(230,231,247,.62); font-size: 8px; letter-spacing: .14em; text-transform: uppercase; }
+    .fold {
+      width: 25px; height: 25px; display: grid; place-items: center; padding: 0;
+      border: 1px solid rgba(255,255,255,.16); border-radius: 50%; cursor: pointer;
+      color: rgba(247,247,255,.9); background: rgba(255,255,255,.07);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.13);
+      transition: background .18s ease, transform .18s ease,border-color .18s ease;
+    }
+    .fold:hover { background: rgba(255,255,255,.15); border-color: rgba(255,255,255,.3); }
+    .fold:active { transform: scale(.92); }
+    .fold svg { width: 12px; height: 12px; }
+    .clock-area { position: relative; padding: 3px 15px 14px; }
+    .clock-label { color: rgba(225,225,244,.59); font-size: 8px; letter-spacing: .13em; text-transform: uppercase; }
+    .clock-line { display: flex; align-items: baseline; gap: 7px; white-space: nowrap; }
+    .time {
+      color: #fbfaff; font: 300 43px/.99 var(--clock); letter-spacing: -.065em;
+      font-variant-numeric: tabular-nums lining-nums; text-shadow: 0 2px 22px rgba(194,200,255,.18);
+    }
+    .seconds { color: rgba(222,224,245,.72); font: 400 12px/1 var(--clock); font-variant-numeric: tabular-nums; }
+    .meridiem { color: rgba(221,222,241,.68); font: 500 9px/1 var(--sans); letter-spacing: .08em; }
+    .zone { margin-top: 5px; display: flex; align-items: center; gap: 7px; color: rgba(209,207,224,.67); font-size: 9px; }
+    .zone i { display: inline-block; width: 4px; height: 4px; border-radius: 50%; background: #b8c1ff; box-shadow: 0 0 7px rgba(184,193,255,.75); }
+    .calendar { position: relative; padding: 0 13px 13px; }
+    .calendar-rule { height: 1px; margin: 0 13px 10px; background: linear-gradient(90deg,rgba(255,255,255,.02),rgba(220,222,255,.2) 48%,rgba(255,255,255,.02)); }
+    .monthline { height: 30px; display: grid; grid-template-columns: 28px 1fr 28px; align-items: center; margin-bottom: 6px; }
+    .month-title { color: #f0eff8; text-align: center; font-size: 11px; font-weight: 500; letter-spacing: .015em; }
+    .month-title small { padding-left: 5px; color: rgba(215,215,232,.55); font: 400 8px var(--clock); letter-spacing: .08em; }
+    .month-nav {
+      width: 25px; height: 25px; justify-self: center; display: grid; place-items: center;
+      padding: 0; color: rgba(235,235,248,.74); border: 1px solid rgba(255,255,255,.115);
+      border-radius: 50%; background: rgba(255,255,255,.045); cursor: pointer;
+      transition: color .18s ease, background .18s ease, border-color .18s ease, transform .18s ease;
+    }
+    .month-nav:hover:enabled { color: white; background: rgba(185,194,255,.16); border-color: rgba(204,210,255,.34); }
+    .month-nav:active:enabled { transform: scale(.9); }
+    .month-nav:disabled { opacity: .28; cursor: default; }
+    .month-nav svg { width: 11px; height: 11px; }
+    .week,.days { display: grid; grid-template-columns: repeat(7,minmax(0,1fr)); text-align: center; }
+    .week { height: 23px; align-items: center; color: rgba(206,205,224,.54); font-size: 8px; font-weight: 500; }
+    .days { grid-auto-rows: 30px; align-items: center; }
+    .day {
+      position: relative; z-index: 0; width: 27px; height: 27px; justify-self: center;
+      display: grid; place-items: center; padding: 0; border: 1px solid transparent; border-radius: 9px;
+      color: rgba(230,229,241,.83); background: transparent; cursor: default;
+      font: 400 10px/1 var(--clock); font-variant-numeric: tabular-nums;
+      transition: transform .18s ease, color .18s ease,background .18s ease,box-shadow .18s ease,border-color .18s ease;
+    }
+    .day.issue { cursor: pointer; border-color: rgba(218,223,255,.23); background: rgba(235,237,255,.11); box-shadow: inset 0 1px 0 rgba(255,255,255,.12),0 2px 6px rgba(0,0,0,.13); }
+    .day.issue:hover { z-index: 2; color: white; border-color: rgba(226,231,255,.65); background: rgba(196,205,255,.26); box-shadow: 0 0 0 3px rgba(172,184,255,.1),0 5px 14px rgba(0,0,0,.2),inset 0 1px 0 rgba(255,255,255,.24); transform: translateY(-1px); }
+    .day.issue:active { transform: translateY(1px) scale(.96); background: rgba(153,166,255,.29); }
+    .day.today::after {
+      content: ""; position: absolute; z-index: 2; top: -3px; right: -3px; width: 7px; height: 7px;
+      border: 1px solid rgba(255,255,255,.82); border-radius: 50%;
+      background: #cbd1ff; box-shadow: 0 0 9px rgba(201,208,255,.7);
+    }
+    .day.current {
+      color: #20243b; border-color: rgba(248,249,255,.9);
+      background: linear-gradient(145deg,#e1e5ff,#aebaff 75%,#9caaff);
+      box-shadow: inset 0 1px 0 rgba(255,255,255,.83),0 3px 12px rgba(149,164,255,.28);
+      font-weight: 600;
+    }
+    .day.current.today::after { top: -4px; right: -4px; background: #fff; border-color: #737fc4; box-shadow: 0 0 0 1px rgba(255,255,255,.5),0 0 9px rgba(233,237,255,.9); }
+    .day.muted { color: rgba(204,202,218,.28); }
+    .empty-note {
+      display: none; min-height: 30px; margin: 2px 3px 0; align-items: center; justify-content: center; gap: 7px;
+      color: rgba(222,220,236,.58); font-size: 9px; border-top: 1px solid rgba(255,255,255,.07);
+    }
+    .empty-note::before { content: ""; width: 4px; height: 4px; border: 1px solid rgba(213,216,255,.55); border-radius: 50%; }
+    .widget[data-date="empty"] .empty-note { display: flex; }
+    .widget[data-date="empty"] .day.issue { cursor: default; background: transparent; border-color: transparent; box-shadow: none; color: rgba(230,229,241,.57); }
+    .widget[data-date="empty"] .day.issue:hover { transform: none; }
+    .widget:focus-within { outline: 2px solid rgba(178,190,255,.9); outline-offset: 3px; }
+    .widget :focus-visible { outline: 2px solid #dce1ff; outline-offset: 2px; }
+    .widget[data-variant="A"] .clock-area,
+    .widget[data-variant="C"] .clock-area {
+      display: grid; grid-template-columns: 1fr 44px; align-items: center;
+      padding: 2px 15px 12px;
+    }
+    .widget[data-variant="A"] .clock-label,
+    .widget[data-variant="C"] .clock-label { grid-column: 1; align-self: end; }
+    .widget[data-variant="A"] .clock-line,
+    .widget[data-variant="C"] .clock-line { grid-column: 1; grid-row: 2; margin-top: 4px; }
+    .widget[data-variant="A"] .time,
+    .widget[data-variant="C"] .time { font-size: 39px; }
+    .widget[data-variant="A"] .seconds,
+    .widget[data-variant="C"] .seconds { font-size: 10px; }
+    .widget[data-variant="A"] .zone,
+    .widget[data-variant="C"] .zone { grid-column: 1; grid-row: 3; margin-top: 4px; }
+    .widget[data-variant="A"] .monthline,
+    .widget[data-variant="C"] .monthline { margin-bottom: 3px; }
+    .widget[data-variant="A"] .widget-top { height: 33px; }
+    .widget[data-variant="A"] .calendar-rule { margin-bottom: 7px; }
+    .widget[data-variant="A"] .days,
+    .widget[data-variant="C"] .days { grid-auto-rows: 32px; }
+    .widget[data-variant="A"] .day,
+    .widget[data-variant="C"] .day { width: 28px; height: 28px; border-radius: 50%; }
+    .widget[data-variant="A"] .day.current,
+    .widget[data-variant="C"] .day.current { border-radius: 10px; }
+    .widget[data-variant="A"] .calendar,
+    .widget[data-variant="C"] .calendar { padding-bottom: 15px; }
+    .widget[data-variant="B"] .widget-top { height: 33px; }
+    .widget[data-variant="B"] .clock-area { display: grid; grid-template-columns: 1fr auto; align-items: end; padding: 2px 15px 13px; }
+    .widget[data-variant="B"] .clock-label { grid-column: 1 / -1; }
+    .widget[data-variant="B"] .clock-line { grid-column: 1; grid-row: 2; margin-top: 4px; }
+    .widget[data-variant="B"] .time { font-size: 38px; }
+    .widget[data-variant="B"] .zone { grid-column: 2; grid-row: 2; display: block; margin: 0 0 4px 7px; text-align: right; font-size: 8px; }
+    .widget[data-variant="B"] .zone i { margin-right: 4px; }
+    .widget[data-variant="B"] .calendar-rule { margin-bottom: 7px; }
+    .widget[data-variant="B"] .monthline { margin-bottom: 3px; }
+    .widget[data-variant="B"] .days { grid-auto-rows: 32px; }
+    .widget[data-variant="B"] .day { width: 28px; height: 28px; border-radius: 50%; }
+    .widget[data-variant="B"] .day.current { border-radius: 10px; }
+    .widget[data-variant="B"] .calendar { padding-bottom: 15px; }
+    .widget[data-variant="C"] { border-radius: 20px; }
+    .widget[data-variant="C"] .widget-top { height: 31px; padding-left: 15px; }
+    .moon {
+      display: none; grid-column: 2; grid-row: 1 / 4; align-self: center; justify-self: end;
+      width: 42px; height: 42px; overflow: visible;
+      filter: drop-shadow(0 0 8px var(--moon-halo-color));
+    }
+    .moon svg { display: block; width: 100%; height: 100%; overflow: visible; }
+    .widget[data-variant="A"] .moon,
+    .widget[data-variant="C"] .moon { display: block; }
+    .widget[data-variant="C"] .calendar-rule { margin: 0 0 7px; }
+    .widget[data-variant="C"] .monthline { margin-bottom: 3px; }
+    .widget[data-variant="C"] .week { border-bottom: 1px solid rgba(255,255,255,.065); }
+    .widget[data-variant="C"] .days { grid-auto-rows: 31px; }
+    .widget[data-variant="C"] .day { border-radius: 8px; }
+    .widget[data-variant="C"] .calendar { padding-bottom: 13px; }
+    .canvas[data-scheme="light"] .widget {
+      color: #292a35;
+      border-color: rgba(255,255,255,.84);
+      background:
+        linear-gradient(138deg,rgba(255,255,255,.72),rgba(255,255,255,.08) 43%),
+        var(--surface);
+      box-shadow: 0 24px 58px rgba(49,51,75,.2),0 5px 16px rgba(56,57,81,.12),
+        inset 0 1px 0 rgba(255,255,255,.96),inset 0 -1px 0 rgba(81,82,110,.08);
+    }
+    .canvas[data-scheme="light"] .widget::before {
+      background:
+        radial-gradient(120% 52% at 7% 0%,rgba(159,178,228,.22),transparent 67%),
+        radial-gradient(70% 50% at 100% 54%,rgba(167,151,216,.13),transparent 70%),
+        linear-gradient(180deg,rgba(255,255,255,.17),rgba(243,243,250,.35));
+      opacity: 1;
+    }
+    .canvas[data-scheme="light"] .sky {
+      background:
+        radial-gradient(ellipse at 35% 15%,rgba(251,195,173,.38),transparent 37%),
+        radial-gradient(ellipse at 100% 55%,rgba(157,183,219,.34),transparent 39%),
+        radial-gradient(ellipse at 16% 94%,rgba(192,173,220,.25),transparent 43%);
+    }
+    .canvas[data-scheme="light"] .widget-top .widget-kicker,
+    .canvas[data-scheme="light"] .clock-label { color: rgba(49,51,68,.57); }
+    .canvas[data-scheme="light"] .time { color: #292b38; text-shadow: 0 2px 16px rgba(112,126,173,.16); }
+    .canvas[data-scheme="light"] .seconds,
+    .canvas[data-scheme="light"] .meridiem { color: rgba(53,55,72,.68); }
+    .canvas[data-scheme="light"] .zone { color: rgba(54,57,76,.72); }
+    .canvas[data-scheme="light"] .zone i { background: #697ac0; box-shadow: 0 0 7px rgba(105,122,192,.42); }
+    .canvas[data-scheme="light"] .fold { color: #4f5675; border-color: rgba(94,101,139,.2); background: rgba(255,255,255,.42); box-shadow: inset 0 1px 0 rgba(255,255,255,.83); }
+    .canvas[data-scheme="light"] .fold:hover { background: rgba(255,255,255,.78); border-color: rgba(81,94,151,.35); }
+    .canvas[data-scheme="light"] .calendar-rule { background: linear-gradient(90deg,rgba(81,87,122,.015),rgba(75,83,127,.23) 48%,rgba(81,87,122,.015)); }
+    .canvas[data-scheme="light"] .month-title { color: #353746; }
+    .canvas[data-scheme="light"] .month-title small { color: rgba(60,62,82,.52); }
+    .canvas[data-scheme="light"] .month-nav { color: #535872; border-color: rgba(71,78,116,.17); background: rgba(255,255,255,.46); }
+    .canvas[data-scheme="light"] .month-nav:hover:enabled { color: #27315f; border-color: rgba(75,91,163,.4); background: rgba(144,158,224,.17); }
+    .canvas[data-scheme="light"] .week { color: rgba(61,63,82,.58); }
+    .canvas[data-scheme="light"] .day { color: rgba(46,48,64,.79); }
+    .canvas[data-scheme="light"] .day.issue { color: #34384f; border-color: rgba(93,103,154,.22); background: rgba(255,255,255,.55); box-shadow: inset 0 1px 0 rgba(255,255,255,.94),0 2px 7px rgba(67,72,111,.09); }
+    .canvas[data-scheme="light"] .day.issue:hover { color: #252b4e; border-color: rgba(75,91,163,.54); background: rgba(193,202,245,.62); box-shadow: 0 0 0 3px rgba(96,112,190,.1),0 5px 14px rgba(62,65,103,.14),inset 0 1px 0 rgba(255,255,255,.92); }
+    .canvas[data-scheme="light"] .day.current { color: #fff; border-color: rgba(65,78,155,.35); background: linear-gradient(145deg,#6979c5,#5263ad 75%,#46589f); box-shadow: inset 0 1px 0 rgba(255,255,255,.45),0 3px 12px rgba(80,96,167,.23); }
+    .canvas[data-scheme="light"] .day.muted { color: rgba(57,59,77,.27); }
+    .canvas[data-scheme="light"] .day.today::after { background: #fff; border-color: #6573a9; box-shadow: 0 0 0 1px rgba(255,255,255,.7),0 0 7px rgba(104,117,174,.45); }
+    .canvas[data-scheme="light"] .day.current.today::after { background: #fff; border-color: #465791; }
+    .canvas[data-scheme="light"] .empty-note { color: rgba(53,55,74,.62); border-top-color: rgba(69,74,111,.1); }
+    .canvas[data-scheme="light"] .moon { filter: drop-shadow(0 0 8px var(--moon-halo-color)); }
+    .widget[data-mode="clock"] .calendar,.widget[data-mode="clock"] .calendar-rule { display: none; }
+    .widget[data-mode="clock"] .clock-area { padding-bottom: 19px; }
+    .widget[data-mode="calendar"] .clock-area,.widget[data-mode="calendar"] .calendar-rule { display: none; }
+    .widget[data-mode="calendar"] .widget-top { height: 35px; }
+    .widget[data-mode="calendar"] .calendar { padding-top: 1px; }
+    .widget[data-mode="calendar"] .calendar-rule { display: block; }
+    .widget[data-mode="calendar"] .widget-top .widget-kicker { opacity: .65; }
+    .widget[data-collapsed="true"] { display: none; }
+    .capsule {
+      display: none; position: relative; margin-left: auto; min-height: 38px; max-width: 100%;
+      align-items: center; gap: 10px; padding: 0 12px 0 13px; overflow: hidden;
+      color: #f4f3ff; border: 1px solid rgba(255,255,255,.36); border-radius: 999px;
+      background: linear-gradient(120deg,rgba(26,25,43,.87),rgba(41,39,59,.78));
+      box-shadow: 0 12px 32px rgba(0,0,0,.32),inset 0 1px 0 rgba(255,255,255,.34);
+      backdrop-filter: blur(18px) saturate(130%); cursor: pointer;
+    }
+    .capsule::before { content: ""; position: absolute; inset: 0; pointer-events: none; background: radial-gradient(70% 190% at 0% 0%,rgba(184,195,255,.27),transparent 80%); }
+    .capsule time { position: relative; font: 500 12px var(--clock); font-variant-numeric: tabular-nums; letter-spacing: -.02em; }
+    .capsule .capsule-icon { position: relative; display: grid; place-items: center; color: #d0d5ff; }
+    .capsule svg { width: 14px; height: 14px; }
+    .canvas[data-collapsed="true"] .capsule { display: inline-flex; }
+    .canvas[data-width="narrow"] .mount { display: flex; justify-content: flex-end; }
+    .canvas[data-width="narrow"][data-collapsed="false"] .widget { max-height: 79vh; }
+    .hover-tip {
+      position: absolute; z-index: 6; display: none; max-width: 170px; padding: 7px 9px;
+      color: #f4f3ff; border-radius: 8px; background: rgba(18,17,29,.9);
+      border: 1px solid rgba(255,255,255,.15); box-shadow: 0 8px 22px rgba(0,0,0,.25);
+      font-size: 9px; pointer-events: none;
+    }
+    .canvas[data-width="narrow"] .scene-caption { left: 12px; bottom: 12px; }
+    .legend { display: flex; justify-content: space-between; align-items: center; gap: 18px; max-width: 1280px; margin: 12px auto 0; color: #888596; font-size: 10px; }
+    .legend-left { display: flex; gap: 15px; flex-wrap: wrap; }
+    .legend span { display: inline-flex; align-items: center; gap: 5px; }
+    .dot { width: 6px; height: 6px; border-radius: 50%; background: #d0d5ff; box-shadow: 0 0 7px rgba(204,211,255,.6); }
+    .key { color: #c4c1cf; font: 10px var(--clock); }
+    .switcher {
+      position: fixed; z-index: 30; left: 50%; bottom: 18px; transform: translateX(-50%);
+      display: flex; align-items: center; gap: 9px; padding: 7px 9px;
+      color: #f5f4fb; background: rgba(25,24,34,.94); border: 1px solid rgba(255,255,255,.15);
+      border-radius: 16px; box-shadow: 0 12px 36px rgba(0,0,0,.45),inset 0 1px 0 rgba(255,255,255,.08);
+      backdrop-filter: blur(22px);
+    }
+    .switch-arrow { width: 30px; height: 30px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; color: #deddea; background: transparent; cursor: pointer; font-size: 16px; }
+    .switch-arrow:hover { background: rgba(255,255,255,.1); color: white; }
+    .switch-label { min-width: 142px; text-align: center; font-size: 10px; line-height: 1.35; }
+    .switch-label strong { display: block; color: white; font-size: 11px; font-weight: 600; }
+    .switch-label small { display: block; color: #a9a6b5; font-size: 9px; }
+    button:focus-visible { outline: 2px solid #dbe0ff; outline-offset: 2px; }
+    @media (max-width: 780px) {
+      .topbar { align-items: flex-start; padding: 10px 14px; flex-direction: column; gap: 9px; }
+      .identity { min-width: auto; }
+      .toolbar { justify-content: flex-start; }
+      .body-wrap { padding: 18px 12px 0; }
+      .intro { align-items: flex-start; flex-direction: column; gap: 7px; }
+      .state-readout { text-align: left; }
+      .legend { align-items: flex-start; flex-direction: column; }
+    }
+    @media (max-width: 480px) {
+      .control-group button,.switch { padding-inline: 8px; font-size: 10px; }
+      .switcher { bottom: 10px; }
+      .switch-label { min-width: 125px; }
+      .mount { transform: scale(.88); transform-origin: top right; }
+      .canvas[data-width="narrow"] .mount { transform-origin: bottom right; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      *,*::before,*::after { scroll-behavior: auto !important; animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; }
+      .sky { transform: none !important; }
+    }
+  </style>
+</head>
+<body>
+  <main class="desk">
+    <header class="topbar">
+      <div class="identity">
+        <span class="mark" aria-hidden="true">✦</span>
+        <div><strong>Nocturne · Widget Studies</strong><small>THROWAWAY UI PROTOTYPE · 2026—12</small></div>
+      </div>
+      <div class="toolbar" aria-label="原型预览控制">
+        <div class="control-group" aria-label="主题">
+          <button data-set="scheme" data-value="light" type="button">破晓</button>
+          <button data-set="scheme" data-value="dark" type="button">星尘夜空</button>
+        </div>
+        <div class="control-group" aria-label="窗口宽度">
+          <button data-set="width" data-value="wide" type="button">1280</button>
+          <button data-set="width" data-value="narrow" type="button">560</button>
+        </div>
+        <div class="control-group" aria-label="展示状态">
+          <button data-set="mode" data-value="both" type="button">双开</button>
+          <button data-set="mode" data-value="clock" type="button">时钟</button>
+          <button data-set="mode" data-value="calendar" type="button">日历</button>
+        </div>
+        <div class="control-group" aria-label="日期情形">
+          <button data-set="date" data-value="normal" type="button">分开</button>
+          <button data-set="date" data-value="collision" type="button">重合</button>
+          <button data-set="date" data-value="empty" type="button">无期号</button>
+        </div>
+        <button class="switch" id="collapseToggle" type="button" aria-pressed="false">收起态</button>
+      </div>
+    </header>
+    <section class="body-wrap">
+      <div class="intro">
+        <div>
+          <div class="eyebrow">Nocturne / Reading widget</div>
+          <h1>把一小片天空，收进阅读边缘。</h1>
+          <p class="subline">三种连续玻璃薄面的排布探索。用真实 Nocturne 阅读页作底；方案改变信息层级，不切断天空材质。</p>
+        </div>
+        <div class="state-readout">当前比较 <b id="variantSummary">A · 月历 × 天际钟</b><br />模拟数据 · 2026 年 12 月</div>
+      </div>
+      <div class="canvas" id="canvas" data-scheme="dark" data-width="wide" data-collapsed="false">
+        <div class="mount">
+          <section class="widget" id="widget" data-variant="A" data-mode="both" data-date="normal" aria-label="Nocturne 阅读小组件预览">
+            <div class="sky" aria-hidden="true"></div>
+            <div class="widget-top">
+              <span class="widget-kicker">LOCAL TIME · BEIJING</span>
+              <button class="fold" id="fold" type="button" aria-label="收起阅读小组件" title="收起" aria-expanded="true">
+                <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="M3.2 5.8 8 10.1l4.8-4.3" stroke="currentColor" stroke-width="1.35" stroke-linecap="round" stroke-linejoin="round"/></svg>
+              </button>
+            </div>
+            <div class="clock-area">
+              <div class="clock-label">SATURDAY · LOCAL</div>
+              <div class="clock-line"><time class="time">09:41</time><span class="seconds">26</span><span class="meridiem">AM</span></div>
+              <div class="zone"><i></i><span>北京时间</span><span>UTC +08:00</span></div>
+              <span class="moon" aria-hidden="true">
+                <svg viewBox="0 0 48 48">
+                  <defs>
+                    <radialGradient id="eclipse-core" cx="31%" cy="25%" r="82%">
+                      <stop offset="0" stop-color="var(--moon-core-light)"/>
+                      <stop offset=".58" stop-color="var(--moon-core-mid)"/>
+                      <stop offset="1" stop-color="var(--moon-core-dark)"/>
+                    </radialGradient>
+                    <linearGradient id="eclipse-ring" gradientUnits="userSpaceOnUse" x1="8.1" y1="34.8" x2="35.7" y2="12.3">
+                      <stop offset="0" stop-color="var(--moon-ring-dim)" stop-opacity=".08"/>
+                      <stop offset=".3" stop-color="var(--moon-ring-dim)" stop-opacity=".18"/>
+                      <stop offset=".62" stop-color="var(--moon-ring-mid)" stop-opacity=".48"/>
+                      <stop offset=".88" stop-color="var(--moon-ring-bright)" stop-opacity=".9"/>
+                      <stop offset="1" stop-color="var(--moon-point-color)"/>
+                    </linearGradient>
+                    <radialGradient id="eclipse-corona" gradientUnits="userSpaceOnUse" cx="35.7" cy="12.3" r="15">
+                      <stop offset="0" stop-color="var(--moon-corona)" stop-opacity=".46"/>
+                      <stop offset=".22" stop-color="var(--moon-corona)" stop-opacity=".23"/>
+                      <stop offset=".56" stop-color="var(--moon-corona)" stop-opacity=".075"/>
+                      <stop offset="1" stop-color="var(--moon-corona)" stop-opacity="0"/>
+                    </radialGradient>
+                    <radialGradient id="eclipse-point" gradientUnits="userSpaceOnUse" cx="35.7" cy="12.3" r="7">
+                      <stop offset="0" stop-color="var(--moon-point-color)" stop-opacity=".78"/>
+                      <stop offset=".16" stop-color="var(--moon-point-color)" stop-opacity=".42"/>
+                      <stop offset=".48" stop-color="var(--moon-corona)" stop-opacity=".17"/>
+                      <stop offset="1" stop-color="var(--moon-corona)" stop-opacity="0"/>
+                    </radialGradient>
+                    <filter id="eclipse-soft-glow" x="-70%" y="-70%" width="240%" height="240%">
+                      <feGaussianBlur stdDeviation="1.35"/>
+                    </filter>
+                    <filter id="eclipse-wide-glow" x="-90%" y="-90%" width="280%" height="280%">
+                      <feGaussianBlur stdDeviation="3.2"/>
+                    </filter>
+                  </defs>
+                  <circle cx="24" cy="24" r="20" fill="url(#eclipse-corona)" filter="url(#eclipse-wide-glow)"/>
+                  <path d="M8.1 34.8 A17.15 17.15 0 0 1 35.7 12.3" fill="none" stroke="url(#eclipse-ring)" stroke-width="3.6" opacity=".52" filter="url(#eclipse-wide-glow)"/>
+                  <path d="M8.1 34.8 A17.15 17.15 0 0 1 35.7 12.3" fill="none" stroke="url(#eclipse-ring)" stroke-width="1.8" opacity=".72" filter="url(#eclipse-soft-glow)"/>
+                  <path d="M8.1 34.8 A17.15 17.15 0 0 1 35.7 12.3" fill="none" stroke="url(#eclipse-ring)" stroke-width=".82"/>
+                  <circle cx="24" cy="24" r="15.55" fill="url(#eclipse-core)" stroke="var(--moon-core-rim)" stroke-width=".5"/>
+                  <circle cx="35.7" cy="12.3" r="7" fill="url(#eclipse-point)"/>
+                  <circle cx="35.7" cy="12.3" r="3.3" fill="url(#eclipse-point)" filter="url(#eclipse-soft-glow)"/>
+                  <circle cx="35.7" cy="12.3" r="1.15" fill="var(--moon-point-color)"/>
+                </svg>
+              </span>
+            </div>
+            <div class="calendar-rule" aria-hidden="true"></div>
+            <div class="calendar">
+              <div class="monthline">
+                <button class="month-nav" id="prevMonth" type="button" aria-label="上个月">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m9.7 3.2-4.5 4.8 4.5 4.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+                <div class="month-title"><span id="monthLabel">2026 年 12 月</span><small>ISSUES</small></div>
+                <button class="month-nav" id="nextMonth" type="button" aria-label="下个月">
+                  <svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6.3 3.2 4.5 4.8-4.5 4.8" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>
+                </button>
+              </div>
+              <div class="week" aria-hidden="true"><span>日</span><span>一</span><span>二</span><span>三</span><span>四</span><span>五</span><span>六</span></div>
+              <div class="days" id="days" role="group" aria-label="2026 年 12 月期号日历"></div>
+              <div class="empty-note">本月暂无可切换期号</div>
+            </div>
+          </section>
+          <button class="capsule" id="capsule" type="button" aria-label="展开阅读小组件" title="展开阅读小组件">
+            <time>09:41</time><span class="capsule-icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><rect x="2.3" y="3.1" width="11.4" height="10.2" rx="2" stroke="currentColor" stroke-width="1.2"/><path d="M5.2 1.9v2.5M10.8 1.9v2.5M2.8 6.2h10.4" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/></svg></span>
+          </button>
+        </div>
+        <span class="scene-caption" id="sceneCaption">Nocturne · Starfall · 1280 / accepted reading-page capture</span>
+      </div>
+      <div class="legend">
+        <div class="legend-left"><span><i class="dot"></i>晨星 = 今天</span><span><i class="dot" style="background:#abb7ff;box-shadow:none"></i>发光键 = 当前期号</span><span>键盘焦点另有外环</span></div>
+        <div><span class="key">← / →</span> 切换构图 · 点选日期键模拟换期 · 收起 / 单开状态可交互</div>
+      </div>
+    </section>
+  </main>
+  <nav class="switcher" aria-label="切换构图方案">
+    <button class="switch-arrow" id="prevVariant" type="button" aria-label="上一个方案">‹</button>
+    <div class="switch-label" aria-live="polite"><strong id="switchName">A · 月历 × 天际钟</strong><small id="switchDesc">B 的圆键月历 + C 的月相时钟</small></div>
+    <button class="switch-arrow" id="nextVariant" type="button" aria-label="下一个方案">›</button>
+  </nav>
+  <script>
+    const variants = [
+      { id: "A", name: "月历 × 天际钟", desc: "B 的圆键月历 + C 的月相时钟" },
+      { id: "B", name: "月相日历", desc: "日历更醒目，时间收为轻盈题注" },
+      { id: "C", name: "极光天际", desc: "时间侧置，月相悬于星夜边缘" }
+    ];
+    const root = document.documentElement;
+    const canvas = document.querySelector("#canvas");
+    const widget = document.querySelector("#widget");
+    const params = new URLSearchParams(location.search);
+    const state = {
+      variant: ["A","B","C"].includes(params.get("variant")) ? params.get("variant") : "A",
+      scheme: params.get("scheme") === "light" ? "light" : "dark",
+      width: params.get("width") === "narrow" ? "narrow" : "wide",
+      mode: ["clock","calendar"].includes(params.get("mode")) ? params.get("mode") : "both",
+      date: ["collision","empty"].includes(params.get("date")) ? params.get("date") : "normal",
+      collapsed: params.get("collapsed") === "1",
+      monthOffset: 0,
+      chosenDay: null
+    };
+    const screenshotRoot = new URL("../../../docs/juyathemesworks/nocturne/", document.baseURI);
+    const screenshots = {
+      light: {
+        wide: new URL("nocturne-light-阅读页-1280-刊头与概览.png", screenshotRoot).href,
+        narrow: new URL("nocturne-light-窄窗-560-阅读页.png", screenshotRoot).href
+      },
+      dark: {
+        wide: new URL("nocturne-dark-阅读页-1280-刊头与概览.png", screenshotRoot).href,
+        narrow: new URL("nocturne-dark-窄窗-560-阅读页.png", screenshotRoot).href
+      }
+    };
+    const dateState = {
+      normal: { today: 12, current: 9, issues: [2,4,7,9,11,14,16,18,21,23,25,28,30] },
+      collision: { today: 12, current: 12, issues: [2,4,7,9,11,12,16,18,21,23,25,28,30] },
+      empty: { today: 12, current: null, issues: [] }
+    };
+    let monthDate = new Date(2026, 11 + state.monthOffset, 1);
+    const $ = (selector) => document.querySelector(selector);
+    function syncUrl() {
+      const url = new URL(location.href);
+      for (const key of ["variant","scheme","width","mode","date"]) url.searchParams.set(key, state[key]);
+      state.collapsed ? url.searchParams.set("collapsed","1") : url.searchParams.delete("collapsed");
+      history.replaceState(null,"",url);
+    }
+    function renderCalendar() {
+      monthDate = new Date(2026, 11 + state.monthOffset, 1);
+      const year = monthDate.getFullYear();
+      const month = monthDate.getMonth();
+      const daysInMonth = new Date(year,month + 1,0).getDate();
+      const start = new Date(year,month,1).getDay();
+      const rows = Math.ceil((start + daysInMonth) / 7);
+      const weekCount = state.width === "narrow" ? Math.max(5, rows) : rows;
+      const visibleDateState = state.monthOffset === 0 ? dateState[state.date] : { today: null, current: null, issues: [3,8,13,17,22,26] };
+      $("#monthLabel").textContent = `${year} 年 ${month + 1} 月`;
+      $("#days").setAttribute("aria-label",`${year} 年 ${month + 1} 月期号日历`);
+      $("#days").innerHTML = "";
+      for (let slot = 0; slot < weekCount * 7; slot++) {
+        const dayNumber = slot - start + 1;
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "day";
+        if (dayNumber < 1 || dayNumber > daysInMonth) {
+          button.classList.add("muted");
+          button.textContent = String(dayNumber < 1 ? new Date(year,month,0).getDate() + dayNumber : dayNumber - daysInMonth);
+          button.disabled = true;
+          button.tabIndex = -1;
+        } else {
+          button.textContent = String(dayNumber);
+          const isIssue = visibleDateState.issues.includes(dayNumber);
+          const isCurrent = visibleDateState.current === dayNumber;
+          const isToday = visibleDateState.today === dayNumber;
+          if (isIssue) button.classList.add("issue");
+          if (isCurrent) button.classList.add("current");
+          if (isToday) button.classList.add("today");
+          button.disabled = !isIssue || state.date === "empty";
+          button.setAttribute("aria-label",`${month + 1} 月 ${dayNumber} 日${isToday ? "，今天" : ""}${isCurrent ? "，当前期号" : isIssue ? "，可切换期号" : ""}`);
+          if (isCurrent) button.setAttribute("aria-current","date");
+          if (state.chosenDay === dayNumber && month === 11) button.setAttribute("aria-pressed","true");
+          button.addEventListener("click",() => {
+            state.chosenDay = dayNumber;
+            $("#sceneCaption").textContent = `已预览切换至 ${year}-${String(month + 1).padStart(2,"0")}-${String(dayNumber).padStart(2,"0")} · 原型状态`;
+            renderCalendar();
+          });
+        }
+        $("#days").append(button);
+      }
+      $("#prevMonth").disabled = state.monthOffset <= -1;
+      $("#nextMonth").disabled = state.monthOffset >= 1;
+      widget.dataset.date = state.date;
+    }
+    function render() {
+      widget.dataset.variant = state.variant;
+      widget.dataset.mode = state.mode;
+      widget.dataset.collapsed = String(state.collapsed);
+      canvas.dataset.scheme = state.scheme;
+      canvas.dataset.width = state.width;
+      canvas.dataset.collapsed = String(state.collapsed);
+      canvas.style.backgroundImage = `url("${screenshots[state.scheme][state.width]}")`;
+      canvas.style.setProperty("--surface",state.scheme === "light" ? "rgba(246,246,250,.82)" : "rgba(19,18,32,.78)");
+      canvas.style.setProperty("--ink",state.scheme === "light" ? "#282a34" : "#f5f4fb");
+      canvas.style.setProperty("--moon-core-light",state.scheme === "light" ? "#f4f0ed" : "#252a3d");
+      canvas.style.setProperty("--moon-core-mid",state.scheme === "light" ? "#e4dce0" : "#151a2c");
+      canvas.style.setProperty("--moon-core-dark",state.scheme === "light" ? "#c9bfcb" : "#090d19");
+      canvas.style.setProperty("--moon-core-rim",state.scheme === "light" ? "rgba(255,255,255,.94)" : "rgba(206,216,255,.2)");
+      canvas.style.setProperty("--moon-ring-dim",state.scheme === "light" ? "#8c819e" : "#56658f");
+      canvas.style.setProperty("--moon-ring-mid",state.scheme === "light" ? "#c39b91" : "#a5b8ef");
+      canvas.style.setProperty("--moon-ring-bright",state.scheme === "light" ? "#f0cfad" : "#dce7ff");
+      canvas.style.setProperty("--moon-point-color",state.scheme === "light" ? "#fff4df" : "#f8fbff");
+      canvas.style.setProperty("--moon-corona",state.scheme === "light" ? "#e6b89a" : "#adbeff");
+      canvas.style.setProperty("--moon-halo-color",state.scheme === "light" ? "rgba(208,158,132,.22)" : "rgba(167,189,255,.24)");
+      $("#sceneCaption").textContent = `Nocturne · ${state.scheme === "light" ? "Dawn" : "Starfall"} · ${state.width === "wide" ? "1280" : "560"} / accepted reading-page capture`;
+      $("#switchName").textContent = `${state.variant} · ${variants.find(v => v.id === state.variant).name}`;
+      $("#switchDesc").textContent = variants.find(v => v.id === state.variant).desc;
+      $("#variantSummary").textContent = `${state.variant} · ${variants.find(v => v.id === state.variant).name}`;
+      $("#fold").setAttribute("aria-expanded",String(!state.collapsed));
+      $("#fold").setAttribute("aria-label",state.collapsed ? "展开阅读小组件" : "收起阅读小组件");
+      $("#capsule").setAttribute("aria-label",state.collapsed ? "展开阅读小组件" : "收起阅读小组件");
+      $("#collapseToggle").setAttribute("aria-pressed",String(state.collapsed));
+      $("#collapseToggle").textContent = state.collapsed ? "展开态" : "收起态";
+      document.querySelectorAll("[data-set]").forEach((button) => {
+        const selected = state[button.dataset.set] === button.dataset.value;
+        button.setAttribute("aria-pressed",String(selected));
+      });
+      renderCalendar();
+      syncUrl();
+    }
+    function cycleVariant(delta) {
+      const index = variants.findIndex(item => item.id === state.variant);
+      state.variant = variants[(index + delta + variants.length) % variants.length].id;
+      render();
+    }
+    document.querySelectorAll("[data-set]").forEach(button => button.addEventListener("click",() => {
+      state[button.dataset.set] = button.dataset.value;
+      state.chosenDay = null;
+      render();
+    }));
+    $("#prevVariant").addEventListener("click",() => cycleVariant(-1));
+    $("#nextVariant").addEventListener("click",() => cycleVariant(1));
+    $("#fold").addEventListener("click",() => { state.collapsed = true; render(); });
+    $("#capsule").addEventListener("click",() => { state.collapsed = false; render(); });
+    $("#collapseToggle").addEventListener("click",() => { state.collapsed = !state.collapsed; render(); });
+    $("#prevMonth").addEventListener("click",() => { state.monthOffset--; state.chosenDay = null; render(); });
+    $("#nextMonth").addEventListener("click",() => { state.monthOffset++; state.chosenDay = null; render(); });
+    document.addEventListener("pointerdown",event => {
+      if (state.width !== "narrow" || state.collapsed) return;
+      if (event.target instanceof Node && !$(".mount").contains(event.target)) {
+        state.collapsed = true;
+        render();
+      }
+    });
+    document.addEventListener("keydown",event => {
+      if (["INPUT","TEXTAREA"].includes(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+      if (event.key === "ArrowLeft") { event.preventDefault(); cycleVariant(-1); }
+      if (event.key === "ArrowRight") { event.preventDefault(); cycleVariant(1); }
+      if (event.key === "Escape" && state.width === "narrow" && !state.collapsed) { state.collapsed = true; render(); }
+    });
+    render();
+  </script>
+</body>
+</html>

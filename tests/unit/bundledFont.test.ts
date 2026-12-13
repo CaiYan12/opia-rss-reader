@@ -16,8 +16,6 @@ const root = join(__dirname, '../..')
 const fontCss = join(root, 'src/renderer/styles/fonts.css')
 const fontDir = join(root, 'src/renderer/assets/fonts')
 const licenseFile = join(root, 'resources/licenses/archivo-OFL.txt')
-const FAMILY = 'Archivo Variable'
-
 function sourceFiles(directory = join(root, 'src')): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
     const path = join(directory, entry.name)
@@ -35,13 +33,13 @@ function innermostSelector(text: string, index: number): string {
   return text.slice(start + 1, open)
 }
 
-function familyReferences(path: string): { selector: string; line: number }[] {
+function familyReferences(path: string, family: string): { selector: string; line: number }[] {
   // 注释里的族名不是引用（provenance 说明常提到字体名），先剥掉再找。
   const text = readFileSync(path, 'utf8')
     .replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
     .replace(/(^|\s)\/\/[^\n]*/g, (comment) => comment.replace(/[^\n]/g, ' '))
   const references: { selector: string; line: number }[] = []
-  for (let index = text.indexOf(FAMILY); index >= 0; index = text.indexOf(FAMILY, index + FAMILY.length)) {
+  for (let index = text.indexOf(family); index >= 0; index = text.indexOf(family, index + family.length)) {
     references.push({
       selector: innermostSelector(text, index).trim(),
       line: text.slice(0, index).split('\n').length
@@ -51,10 +49,12 @@ function familyReferences(path: string): { selector: string; line: number }[] {
 }
 
 describe('随包字体', () => {
+  const FAMILY = 'Archivo Variable'
+
   it('字体文件与许可文本都在仓库里，许可可核对', () => {
     const fonts = existsSync(fontDir) ? readdirSync(fontDir).filter((name) => name.endsWith('.woff2')) : []
-    expect(fonts).toEqual(['archivo-latin-standard-normal.woff2'])
-    const bytes = readFileSync(join(fontDir, fonts[0]))
+    expect(fonts.sort()).toEqual(['archivo-latin-standard-normal.woff2', 'inter-variable-latin-normal.woff2'])
+    const bytes = readFileSync(join(fontDir, 'archivo-latin-standard-normal.woff2'))
     expect(bytes.byteLength).toBeGreaterThan(0)
 
     // fonts.css 头部记录的字节数与 SHA-256 必须与实际文件一致，来源记录才不会悄悄漂移。
@@ -82,13 +82,43 @@ describe('随包字体', () => {
 
   it('字体族名只在 @font-face 与报刊式作用域内被引用', () => {
     const outsideScope = sourceFiles().flatMap((path) =>
-      familyReferences(path)
+      familyReferences(path, FAMILY)
         .filter(({ selector }) => selector !== '@font-face' && !/newsprint/.test(selector))
         .map(({ selector, line }) => `${relative(root, path)}:${line}（规则头：${selector || '无'}）`)
     )
     expect(outsideScope).toEqual([])
 
-    const scoped = familyReferences(fontCss).filter(({ selector }) => /newsprint/.test(selector))
+    const scoped = familyReferences(fontCss, FAMILY).filter(({ selector }) => /newsprint/.test(selector))
     expect(scoped.length, '字体必须在报刊式小组件作用域内可用').toBeGreaterThan(0)
+  })
+})
+
+describe('随包字体 · Inter Variable（暗夜精修式小组件）', () => {
+  const interFile = join(fontDir, 'inter-variable-latin-normal.woff2')
+  const interLicense = join(root, 'resources/licenses/inter-OFL.txt')
+  const FAMILY = 'Inter Variable'
+  const scope = '.issue-widget-nocturne'
+
+  it('字体文件与 Inter 项目许可随包，fonts.css 记录的字节数与 SHA-256 可核对', () => {
+    expect(existsSync(interFile), 'Inter Variable 字体文件缺失').toBe(true)
+    const bytes = readFileSync(interFile)
+    const css = readFileSync(fontCss, 'utf8')
+    expect(css, 'fonts.css 记录的字节数与实际文件不一致').toContain(`${bytes.byteLength} 字节`)
+    expect(css.match(/Inter Variable[\s\S]{0,400}?SHA-256 ([0-9A-F]{64})/)?.[1], 'fonts.css 记录的 SHA-256 与实际文件不一致')
+      .toBe(createHash('sha256').update(bytes).digest('hex').toUpperCase())
+    const license = readFileSync(interLicense, 'utf8')
+    expect(license).toContain('SIL Open Font License, Version 1.1')
+    expect(license).toContain('The Inter Project Authors')
+  })
+
+  it('Inter Variable 只在 @font-face 与暗夜精修式小组件作用域内被引用', () => {
+    const outsideScope = sourceFiles().flatMap((path) =>
+      familyReferences(path, FAMILY)
+        .filter(({ selector }) => selector !== '@font-face' && !selector.startsWith(`${scope} `))
+        .map(({ selector, line }) => `${relative(root, path)}:${line}（规则头：${selector || '无'}）`)
+    )
+    expect(outsideScope).toEqual([])
+    expect(familyReferences(join(root, 'src/renderer/juya/juya.css'), FAMILY).some(({ selector }) => selector.startsWith(`${scope} `)))
+      .toBe(true)
   })
 })

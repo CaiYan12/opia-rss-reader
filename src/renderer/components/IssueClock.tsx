@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import type { ReadingWidgetSettings } from '../../shared/types'
 
 const LCD_SEGMENTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
@@ -13,6 +13,57 @@ const LCD_DIGITS: Record<string, string> = {
   '7': 'abc',
   '8': 'abcdefg',
   '9': 'abcdfg'
+}
+
+const ECLIPSE_ARC = 'M8.1 34.8 A17.15 17.15 0 0 1 35.7 12.3'
+
+function EclipseEmblem(): JSX.Element {
+  const uid = `eclipse-${useId().replace(/[^\w-]/g, '')}`
+  const ref = (name: string): string => `url(#${uid}-${name})`
+  return (
+    <svg className="issue-clock-eclipse" viewBox="0 0 48 48" aria-hidden="true" focusable="false">
+      <defs>
+        <radialGradient id={`${uid}-core`} cx="31%" cy="25%" r="82%">
+          <stop offset="0" stopColor="var(--nocturne-moon-core-light)" />
+          <stop offset=".58" stopColor="var(--nocturne-moon-core-mid)" />
+          <stop offset="1" stopColor="var(--nocturne-moon-core-dark)" />
+        </radialGradient>
+        <linearGradient id={`${uid}-ring`} gradientUnits="userSpaceOnUse" x1="8.1" y1="34.8" x2="35.7" y2="12.3">
+          <stop offset="0" stopColor="var(--nocturne-moon-ring-dim)" stopOpacity=".08" />
+          <stop offset=".3" stopColor="var(--nocturne-moon-ring-dim)" stopOpacity=".18" />
+          <stop offset=".62" stopColor="var(--nocturne-moon-ring-mid)" stopOpacity=".48" />
+          <stop offset=".88" stopColor="var(--nocturne-moon-ring-bright)" stopOpacity=".9" />
+          <stop offset="1" stopColor="var(--nocturne-moon-point-color)" />
+        </linearGradient>
+        <radialGradient id={`${uid}-corona`} gradientUnits="userSpaceOnUse" cx="35.7" cy="12.3" r="15">
+          <stop offset="0" stopColor="var(--nocturne-moon-corona)" stopOpacity=".46" />
+          <stop offset=".22" stopColor="var(--nocturne-moon-corona)" stopOpacity=".23" />
+          <stop offset=".56" stopColor="var(--nocturne-moon-corona)" stopOpacity=".075" />
+          <stop offset="1" stopColor="var(--nocturne-moon-corona)" stopOpacity="0" />
+        </radialGradient>
+        <radialGradient id={`${uid}-point`} gradientUnits="userSpaceOnUse" cx="35.7" cy="12.3" r="7">
+          <stop offset="0" stopColor="var(--nocturne-moon-point-color)" stopOpacity=".78" />
+          <stop offset=".16" stopColor="var(--nocturne-moon-point-color)" stopOpacity=".42" />
+          <stop offset=".48" stopColor="var(--nocturne-moon-corona)" stopOpacity=".17" />
+          <stop offset="1" stopColor="var(--nocturne-moon-corona)" stopOpacity="0" />
+        </radialGradient>
+        <filter id={`${uid}-soft-glow`} x="-70%" y="-70%" width="240%" height="240%">
+          <feGaussianBlur stdDeviation="1.35" />
+        </filter>
+        <filter id={`${uid}-wide-glow`} x="-90%" y="-90%" width="280%" height="280%">
+          <feGaussianBlur stdDeviation="3.2" />
+        </filter>
+      </defs>
+      <circle cx="24" cy="24" r="20" fill={ref('corona')} filter={ref('wide-glow')} />
+      <path d={ECLIPSE_ARC} fill="none" stroke={ref('ring')} strokeWidth="3.6" opacity=".52" filter={ref('wide-glow')} />
+      <path d={ECLIPSE_ARC} fill="none" stroke={ref('ring')} strokeWidth="1.8" opacity=".72" filter={ref('soft-glow')} />
+      <path d={ECLIPSE_ARC} fill="none" stroke={ref('ring')} strokeWidth=".82" />
+      <circle cx="24" cy="24" r="15.55" fill={ref('core')} stroke="var(--nocturne-moon-core-rim)" strokeWidth=".5" />
+      <circle cx="35.7" cy="12.3" r="7" fill={ref('point')} />
+      <circle cx="35.7" cy="12.3" r="3.3" fill={ref('point')} filter={ref('soft-glow')} />
+      <circle cx="35.7" cy="12.3" r="1.15" fill="var(--nocturne-moon-point-color)" />
+    </svg>
+  )
 }
 
 function LcdDigits({ value, size }: { value: string; size: 'main' | 'seconds' | 'task' }): JSX.Element {
@@ -32,13 +83,14 @@ function LcdDigits({ value, size }: { value: string; size: 'main' | 'seconds' | 
   )
 }
 
-export function IssueClock({ active, compact, settings, y2k = false, pop = false, synthwave = false }: {
+export function IssueClock({ active, compact, settings, y2k = false, pop = false, synthwave = false, nocturne = false }: {
   active: boolean
   compact: boolean
   settings: ReadingWidgetSettings['clock']
   y2k?: boolean
   pop?: boolean
   synthwave?: boolean
+  nocturne?: boolean
 }): JSX.Element {
   const [now, setNow] = useState(() => new Date())
   const showSeconds = !compact && settings.showSeconds
@@ -90,6 +142,31 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
   const minutes = Math.abs(offset % 60)
   const utc = `UTC${offset < 0 ? '−' : '+'}${Math.floor(Math.abs(offset) / 60)}${minutes ? `:${String(minutes).padStart(2, '0')}` : ''}`
   const seconds = showSeconds ? String(now.getSeconds()).padStart(2, '0') : ''
+  if (nocturne) {
+    const weekday = new Intl.DateTimeFormat('zh-CN', { weekday: 'long' }).format(now)
+    const tail = seconds ? `:${seconds}` : ''
+    return (
+      <div className="issue-clock issue-clock-nocturne" role="group" aria-label="本地时钟">
+        <p className="issue-clock-weekday">{weekday}</p>
+        <span className="sr-only">{`${text}${tail}${period ? ` ${period}` : ''}`}</span>
+        <time dateTime={now.toISOString()} aria-hidden="true" className="issue-clock-time">
+          {Array.from(text, (digit, index) => (
+            <span key={`${index}-${digit}`} className="issue-clock-digit">{digit}</span>
+          ))}
+          {tail && <span className="issue-clock-seconds">{tail}</span>}
+          {period && <span className="issue-clock-period" aria-hidden="true">{period}</span>}
+        </time>
+        {settings.showZone && (
+          <p className="issue-clock-zone">
+            <i className="issue-clock-zone-dot" aria-hidden="true" />
+            <span className="issue-clock-zone-place" title={zone}>{zone}</span>
+            <span className="issue-clock-zone-offset">{utc}</span>
+          </p>
+        )}
+        <EclipseEmblem />
+      </div>
+    )
+  }
   if (synthwave) {
     const readoutParts = [`${text}${seconds ? `:${seconds}` : ''}`, period, settings.showZone ? `${zone} ${utc}` : '']
     const readout = readoutParts.filter(Boolean).join(' ')

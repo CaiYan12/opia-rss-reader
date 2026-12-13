@@ -41,3 +41,20 @@
 [data-issue-widget-variant^='newsprint90s'] {
   --issue-widget-digits-font: 'Archivo Variable', SimHei, 'Noto Sans SC', sans-serif;
 }
+
+/* 暗夜精修式小组件字体：Inter Variable
+ *
+ * 来源：https://rsms.me/inter/font-files/InterVariable.woff2（取自 2026-12-12）
+ *       上游 https://github.com/rsms/inter，版权 Copyright (c) 2016 The Inter Project Authors
+ * 许可：SIL Open Font License 1.1，全文随包见 resources/licenses/inter-OFL.txt
+ * 文件：src/renderer/assets/fonts/inter-variable-latin-normal.woff2（352240 字节，
+ *       SHA-256 693B77D4F32EE9B8BFC995589B5FAD5E99ADF2832738661F5402F9978429A8E3）
+ *
+ * 仅由 juya.css 的暗夜精修式小组件规则引用（tests/unit/bundledFont.test.ts 守卫）。 */
+@font-face {
+  font-family: 'Inter Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url('../assets/fonts/inter-variable-latin-normal.woff2') format('woff2-variations');
+}

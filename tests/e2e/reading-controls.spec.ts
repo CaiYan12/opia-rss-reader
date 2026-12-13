@@ -885,10 +885,1255 @@ test('系统主题替换当前阅读模板后，按新正文宽度重新决定�
   await expect(reader.locator('[data-juya-variant="nocturne-dark"]')).toBeVisible()
   await expect(panel).toBeVisible()
   await expect(panel).toHaveCSS('background-image', 'none')
+  await expect
+    .poll(() => panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+    .toMatch(/radial-gradient/)
   await page.evaluate(() => {
     window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: false }))
   })
   await expect(capsule).toBeVisible()
+})
+
+for (const nocturne of ['light', 'dark'] as const) {
+  test(`暗夜精修式 ${nocturne} 侧展开为一片连续玻璃薄面，读正文仍是视觉中心`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await loadApp(page, 'default', {
+      settings: { themeMode: nocturne, juyaLightStyleId: 'nocturne', juyaDarkStyleId: 'nocturne' }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const variant = `nocturne-${nocturne}`
+    const root = reader.locator('.issue-widget-nocturne')
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const collapse = root.getByRole('button', { name: '收起阅读小组件' })
+
+    await expect(reader.locator(`[data-juya-variant="${variant}"]`).first()).toBeVisible()
+    await expect(root).toHaveCount(1)
+    await expect(root).toHaveAttribute('data-issue-widget-variant', variant)
+    await expect(panel).toHaveCount(1)
+    await expect(root.locator('.issue-widget-glass-surface')).toHaveCount(0)
+    await expect
+      .poll(() => panel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+      .toMatch(/radial-gradient/)
+    const shell = await panel.evaluate((element) => {
+      const style = getComputedStyle(element)
+      const before = getComputedStyle(element, '::before')
+      return {
+        image: style.backgroundImage,
+        blur: style.backdropFilter,
+        inset: before.boxShadow
+      }
+    })
+    // 半透明玻璃：面板自身不铺实心图，正文仍在背后经模糊可读；细微分隔与受光内描边挂在玻璃层上。
+    expect(shell.image).toBe('none')
+    expect(shell.blur).toMatch(/blur\(/)
+    expect(shell.inset).toMatch(/inset/)
+    // 控件、读数和可访问名称原样保留 —— 连续表面只是外观，不改变共享行为。
+    await expect(collapse).toBeVisible()
+    await expect(panel.getByText('阅读小组件', { exact: true })).toHaveCount(0)
+    await expect(panel.getByRole('group', { name: /^期号日历 2026年8月$/ })).toBeVisible()
+    const readout = panel.locator('time.issue-clock-time')
+    await expect(readout).toBeVisible()
+    // 与其他变体同一条语义：面板内的时分读数是一枚 time（视觉排布 aria-hidden，
+    // 朗读串在同级 sr-only），不因换表面退化成普通 span。
+    await expect(readout).toHaveAttribute('aria-hidden', 'true')
+    await expect(readout).toHaveAttribute('dateTime', /.+/)
+    await expect(readout).toHaveCount(1)
+    // 默认设置为 12 小时制 + 秒数：读数仍按设置完整呈现，只是换了表面。
+    await expect(readout).toContainText('01:04:05')
+    await expect(readout).toContainText('PM')
+    const clock = await readout.boundingBox()
+    const calendar = await panel.getByRole('group', { name: /^期号日历/ }).boundingBox()
+    expect(clock).not.toBeNull()
+    expect(calendar).not.toBeNull()
+    expect(calendar!.y).toBeGreaterThan(clock!.y + clock!.height - 1)
+    const panelWidth = await panel.evaluate((element) => element.getBoundingClientRect().width)
+    expect(panelWidth).toBeCloseTo(224)
+
+    await panel.screenshot({ path: testInfo.outputPath(`${variant}-panel.png`) })
+  })
+}
+
+for (const nocturne of ['light', 'dark'] as const) {
+  test(`暗夜精修式 ${nocturne} 侧悬停只保留玻璃内阴影，收起键不离开右上角`, async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await loadApp(page, 'default', {
+      settings: { themeMode: nocturne, juyaLightStyleId: 'nocturne', juyaDarkStyleId: 'nocturne' }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
+    const shadow = (): Promise<string> =>
+      panel.evaluate((element) => getComputedStyle(element).boxShadow)
+
+    const resting = await shadow()
+    expect(resting).toMatch(/inset/)
+    await panel.hover()
+    await expect.poll(shadow).toBe(resting)
+    expect(await shadow()).toMatch(/inset/)
+
+    const panelBox = await panel.boundingBox()
+    const keyBox = await collapse.boundingBox()
+    expect(panelBox).not.toBeNull()
+    expect(keyBox).not.toBeNull()
+    const gap = await panel.evaluate((element) => {
+      const style = getComputedStyle(element)
+      const border = Number.parseFloat(style.borderRightWidth) || 0
+      const padding = Number.parseFloat(style.paddingRight) || 0
+      return element.getBoundingClientRect().right - border - padding
+    })
+    expect(keyBox!.x + keyBox!.width).toBeCloseTo(gap, 1)
+    expect(keyBox!.x).toBeGreaterThan(panelBox!.x + panelBox!.width / 2)
+  })
+}
+
+test.describe('暗夜精修式期号日历 Nocturne04', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  const issue = (date: string): ReturnType<typeof juyaArticle> =>
+    juyaArticle({
+      guid: `https://daily.juya.uk/issues/${date}/`,
+      link: `https://daily.juya.uk/issues/${date}/`,
+      title: date,
+      pubDate: `${date}T08:00:00Z`
+    })
+
+  const loaded = async (page: Page, nocturne: 'light' | 'dark', articles = [juyaArticle(), issue('2026-08-27'), issue('2026-09-02')]) => {
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles,
+      settings: {
+        themeMode: nocturne,
+        juyaLightStyleId: 'nocturne',
+        juyaDarkStyleId: 'nocturne',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'sunday', initialMonth: 'device' },
+          clock: { ...widgets.clock, enabled: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    return { panel, calendar: panel.getByRole('group', { name: /期号日历/ }) }
+  }
+
+  for (const nocturne of ['light', 'dark'] as const) {
+    test(`${nocturne} 侧日历为圆键七列网格，当前期号聚光方键、今天四芒星与焦点外环各自可辨`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+      const { panel, calendar } = await loaded(page, nocturne, [juyaArticle(), issue('2026-09-27'), issue('2026-08-27')])
+      const grid = calendar.locator('.issue-calendar-grid')
+      const prev = calendar.getByRole('button', { name: '上个月' })
+      const next = calendar.getByRole('button', { name: '下个月' })
+      const current = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+      const available = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+      const blank = calendar.getByTitle('2026年8月29日 · 无期号')
+
+      await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+      await expect(calendar.locator('.issue-calendar-weekday')).toHaveText(['日', '一', '二', '三', '四', '五', '六'])
+      const columns = await grid.evaluate((el) => getComputedStyle(el).gridTemplateColumns.split(' ').length)
+      expect(columns).toBe(7)
+
+      const nav = await prev.evaluate((el) => getComputedStyle(el).borderRadius)
+      expect(nav).toMatch(/(50%|9999px)/)
+      const navBox = (await prev.boundingBox())!
+      expect(navBox.width).toBeCloseTo(navBox.height, 0)
+      const gridBox = (await grid.boundingBox())!
+      expect(navBox.x).toBeCloseTo(gridBox.x, 0)
+      const nextBox = (await next.boundingBox())!
+      expect(nextBox.x + nextBox.width).toBeCloseTo(gridBox.x + gridBox.width, 0)
+      await expect(calendar.locator('.issue-calendar-month')).toHaveCSS('text-align', 'center')
+
+      const availableRadius = await available.evaluate((el) => getComputedStyle(el).borderRadius)
+      expect(availableRadius).toMatch(/(50%|9999px)/)
+
+      const shape = await current.evaluate((el) => {
+        const style = getComputedStyle(el)
+        const today = getComputedStyle(el, '::after')
+        return {
+          radius: style.borderRadius,
+          background: style.backgroundImage,
+          todayContent: today.content,
+          todayShape: today.clipPath + today.maskImage,
+          inset: style.boxShadow
+        }
+      })
+      expect(shape.radius).not.toMatch(/(50%|9999px)/)
+      expect(shape.background).toMatch(/gradient/)
+      expect(shape.inset).toMatch(/inset/)
+      expect(shape.todayContent).not.toBe('none')
+      expect(shape.todayShape).toMatch(/polygon|url/)
+
+      const blankState = await blank.evaluate((el) => {
+        const alpha = (value: string): number => Number(value.match(/[\d.]+/g)?.[3] ?? 1)
+        const cell = getComputedStyle(el)
+        return { cell: alpha(cell.color), blank: cell.clipPath === 'none' }
+      })
+      expect(blankState.blank).toBe(true)
+      expect(blankState.cell).toBeLessThan(0.4)
+      expect(blankState.cell).toBeGreaterThan(0)
+
+      await available.focus()
+      const focus = await available.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { width: style.outlineWidth, style: style.outlineStyle }
+      })
+      expect(Number.parseFloat(focus.width)).toBeGreaterThanOrEqual(1)
+      expect(focus.style).not.toBe('none')
+      const currentOutline = await current.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { width: style.outlineWidth, style: style.outlineStyle, color: style.outlineColor }
+      })
+      expect(currentOutline.style).not.toBe('none')
+      expect(currentOutline).not.toEqual(focus)
+
+      await panel.screenshot({ path: testInfo.outputPath(`nocturne-${nocturne}-calendar-panel.png`) })
+      await grid.screenshot({ path: testInfo.outputPath(`nocturne-${nocturne}-calendar-grid.png`) })
+    })
+  }
+
+  test('今天无期号时有星无键，空月保留日期网格与旁注，六周月份完整且翻月换期恢复阅读位置', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const { panel, calendar } = await loaded(page, 'dark', [juyaArticle(), issue('2026-08-27'), issue('2026-10-02')])
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const scroller = activeTab(page).locator('.view-scroll')
+
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    const todayBlank = calendar.getByTitle('2026年8月29日 · 无期号')
+    const todayStar = await todayBlank.evaluate((el) => {
+      const star = getComputedStyle(el, '::after')
+      return { content: star.content, shape: star.clipPath }
+    })
+    expect(todayStar.content).not.toBe('none')
+    expect(todayStar.shape).toMatch(/polygon|url/)
+    expect(await todayBlank.evaluate((el) => getComputedStyle(el).backgroundColor)).toMatch(/rgba\(0, 0, 0, 0\)|transparent/)
+    expect(await todayBlank.evaluate((el) => el.tagName)).toBe('SPAN')
+
+    await next.press('Enter')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await expect(calendar.locator('.issue-calendar-empty')).toHaveText('本月无期号')
+    await expect(calendar.locator('.issue-calendar-grid')).toBeVisible()
+    expect(await calendar.locator('.issue-calendar-grid .issue-calendar-day').count()).toBe(30)
+    await next.press('Enter')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+    await expect(calendar.locator('.issue-calendar-empty')).toHaveCount(0)
+    await expect(next).toBeDisabled()
+
+    await scroller.evaluate((el) => { el.scrollTop = 240 })
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(240)
+    await calendar.getByRole('button', { name: '2026年10月2日', exact: true }).press('Enter')
+    await expect(calendar.getByRole('button', { name: '2026年10月2日', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(0)
+    await prev.press('Enter')
+    await prev.press('Enter')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await calendar.getByRole('button', { name: '2026年8月28日', exact: true }).press('Enter')
+    await expect(calendar.getByRole('button', { name: '2026年8月28日', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate((el) => el.scrollTop)).toBe(240)
+    await expect(panel).toBeVisible()
+  })
+})
+
+
+test.describe('暗夜精修式日历反馈 Nocturne05', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  const issue = (date: string): ReturnType<typeof juyaArticle> =>
+    juyaArticle({
+      guid: `https://daily.juya.uk/issues/${date}/`,
+      link: `https://daily.juya.uk/issues/${date}/`,
+      title: date,
+      pubDate: `${date}T08:00:00Z`
+    })
+
+  const loaded = async (page: Page, nocturne: 'light' | 'dark', reducedMotion: 'reduce' | 'no-preference') => {
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), issue('2026-08-27'), issue('2026-09-27'), issue('2026-10-02'), issue('2026-12-02')],
+      settings: {
+        themeMode: nocturne,
+        juyaLightStyleId: 'nocturne',
+        juyaDarkStyleId: 'nocturne',
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'sunday', initialMonth: 'device' },
+          clock: { ...widgets.clock, enabled: false }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    return { panel, calendar: panel.getByRole('group', { name: /期号日历/ }) }
+  }
+
+  for (const nocturne of ['light', 'dark'] as const) {
+    test(`${nocturne} 侧日期阴影与邻键反光双向渐变`, async ({ page }) => {
+      const { calendar } = await loaded(page, nocturne, 'no-preference')
+      const day = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+      const current = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+      await day.waitFor()
+      await page.evaluate(() => document.fonts.ready)
+      await calendar.hover()
+      await page.mouse.move(0, 0)
+      await calendar.evaluate(element => {
+        element.addEventListener('transitionend', event => {
+          if (!(event instanceof TransitionEvent) || !(event.target instanceof HTMLElement)) return
+          if (event.propertyName === 'box-shadow' || (event.pseudoElement === '::before' && event.propertyName === 'opacity')) {
+            event.target.dataset.lastTransition = event.propertyName
+          }
+        })
+      })
+      for (const [target, adjacent] of [[day, current], [current, day]] as const) {
+        await target.hover()
+        await expect(target).toHaveAttribute('data-last-transition', 'box-shadow')
+        await expect(adjacent).toHaveAttribute('data-last-transition', 'opacity')
+        await calendar.evaluate(element => {
+          element.querySelectorAll('[data-last-transition]').forEach(key => key.removeAttribute('data-last-transition'))
+        })
+        await page.mouse.move(0, 0)
+        await expect(target).toHaveAttribute('data-last-transition', 'box-shadow')
+        await expect(adjacent).toHaveAttribute('data-last-transition', 'opacity')
+      }
+    })
+
+    test(`${nocturne} 侧翻月沿方向短滑、导航不动，连点停在最后月份`, async ({ page }, testInfo) => {
+      const { panel, calendar } = await loaded(page, nocturne, 'no-preference')
+      const grid = calendar.locator('.issue-calendar-grid')
+      const next = calendar.getByRole('button', { name: '下个月' })
+      const prev = calendar.getByRole('button', { name: '上个月' })
+
+      await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+      await expect(panel).toHaveCSS('transform', 'none')
+      const navBox = (await next.boundingBox())!
+      const panelBox = (await panel.boundingBox())!
+      expect((await grid.evaluate((el) => el.getAnimations())).length).toBe(0)
+
+      const turn = (button: Locator) => button.evaluate(async (element) => {
+        const host = element.closest('.issue-calendar')!
+        ;(element as HTMLButtonElement).click()
+        await Promise.resolve()
+        const animations = host.querySelector('.issue-calendar-grid')!.getAnimations()
+        const effect = animations[0]?.effect as KeyframeEffect
+        return { count: animations.length, start: effect.getKeyframes()[0].transform, duration: effect.getTiming().duration }
+      })
+      const forward = await turn(next)
+      expect(forward.start).toMatch(/translateX\(7px\)/)
+      expect(Number(forward.duration)).toBeLessThan(400)
+      await expect(next).toHaveCSS('transform', 'none')
+      expect((await next.boundingBox())!.x).toBeCloseTo(navBox.x, 0)
+
+      await turn(next)
+      await turn(next)
+      const reverse = await turn(prev)
+      await expect(calendar).toHaveAccessibleName('期号日历 2026年10月')
+      expect(reverse.count).toBe(1)
+      expect(reverse.start).toMatch(/translateX\(-7px\)/)
+      expect((await grid.evaluate((el) => el.getAnimations())).length).toBeLessThanOrEqual(1)
+      await expect.poll(() => grid.evaluate((el) => el.getAnimations().length)).toBe(0)
+      expect(await grid.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+      expect(await calendar.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+      expect((await panel.boundingBox())!.x).toBeCloseTo(panelBox.x, 0)
+      expect((await panel.boundingBox())!.y).toBeCloseTo(panelBox.y, 0)
+      await expect(calendar).toBeVisible()
+      await panel.screenshot({ path: testInfo.outputPath(`nocturne-${nocturne}-calendar-settled.png`) })
+    })
+  }
+
+  test('悬停受光、按下面内陷不移位、禁用键无反馈，四芒星与当前键叠合、焦点可辨', async ({ page }, testInfo) => {
+    const { calendar } = await loaded(page, 'dark', 'no-preference')
+    const key = (name: string): Locator => calendar.getByRole('button', { name, exact: true })
+    const current = key('2026年8月28日')
+    const neighbor = key('2026年8月27日')
+    const read = (locator: Locator): Promise<{ shadow: string; transform: string; outline: string }> =>
+      locator.evaluate((el) => {
+        const style = getComputedStyle(el)
+        return { shadow: style.boxShadow, transform: style.transform, outline: style.outlineStyle }
+      })
+
+    const rest = await read(neighbor)
+    await neighbor.hover()
+    const settle = (key: Locator) => key.evaluate(async element => {
+      await Promise.allSettled(element.getAnimations().map(animation => animation.finished))
+    })
+    await settle(neighbor)
+    const hover = await read(neighbor)
+    expect(hover.shadow).not.toBe(rest.shadow)
+    expect(hover.transform).toBe('none')
+    expect((await read(current)).shadow).not.toBe(hover.shadow)
+    await calendar.screenshot({ path: testInfo.outputPath('nocturne-dark-calendar-hover.png') })
+
+    const before = (await current.boundingBox())!
+    await current.hover()
+    await expect.poll(async () => (await read(current)).shadow).toBe(hover.shadow)
+    await page.mouse.down()
+    await settle(current)
+    const down = await read(current)
+    expect(down.shadow.match(/inset/g)).toHaveLength(2)
+    expect(down.shadow).not.toBe(hover.shadow)
+    expect(down.transform).toBe('none')
+    expect((await current.boundingBox())!.x).toBeCloseTo(before.x, 0)
+    await page.mouse.move(0, 0)
+    await page.mouse.up()
+    expect((await current.boundingBox())!.x).toBeCloseTo(before.x, 0)
+    await expect(current).toHaveAttribute('aria-pressed', 'true')
+
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    await expect(prev).toBeDisabled()
+    const disabledShadow = await prev.evaluate(element => getComputedStyle(element).boxShadow)
+    await prev.hover({ force: true, position: { x: 2, y: 2 } })
+    await page.mouse.down()
+    await expect(prev).toHaveCSS('transform', 'none')
+    await expect(prev).toHaveCSS('box-shadow', disabledShadow)
+    await page.mouse.up()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+
+    await page.keyboard.press('Tab')
+    await neighbor.focus()
+    expect(await neighbor.evaluate((el) => el.matches(':focus-visible'))).toBe(true)
+    const focus = await read(neighbor)
+    expect(focus.outline).toBe('solid')
+
+    await current.focus()
+    const pair = await current.evaluate((el) => {
+      const star = getComputedStyle(el, '::after')
+      return { content: star.content, shape: star.clipPath, outline: getComputedStyle(el).outlineStyle }
+    })
+    expect(pair.content).not.toBe('none')
+    expect(pair.shape).toMatch(/polygon|url/)
+    expect(pair.outline).toBe('solid')
+    expect(await current.evaluate((el) => getComputedStyle(el).borderRadius)).not.toMatch(/50%/)
+    expect(await neighbor.evaluate((el) => getComputedStyle(el).borderRadius)).toMatch(/50%/)
+    await calendar.screenshot({ path: testInfo.outputPath('nocturne-dark-calendar-focus.png') })
+  })
+
+  test('减少动效时翻月无滑动，月份与按键反馈仍可用', async ({ page }) => {
+    const { calendar } = await loaded(page, 'dark', 'reduce')
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const key = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    const grid = calendar.locator('.issue-calendar-grid')
+    expect(await grid.evaluate((el) => el.getAnimations().length)).toBe(0)
+    expect(await grid.evaluate((el) => getComputedStyle(el).transform)).toBe('none')
+    await calendar.getByRole('button', { name: '上个月' }).click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await key.focus()
+    await expect(key).toHaveCSS('outline-style', 'solid')
+    const resting = await key.evaluate((el) => getComputedStyle(el).boxShadow)
+    await key.hover()
+    expect(await key.evaluate((el) => getComputedStyle(el).boxShadow)).not.toBe(resting)
+    await expect(key).toHaveCSS('transform', 'none')
+  })
+})
+
+test.describe('暗夜精修式胶囊与窄窗 Nocturne06', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  const issue = (date: string): ReturnType<typeof juyaArticle> =>
+    juyaArticle({
+      guid: `https://daily.juya.uk/issues/${date}/`,
+      link: `https://daily.juya.uk/issues/${date}/`,
+      title: date,
+      pubDate: `${date}T08:00:00Z`
+    })
+
+  const loaded = async (page: Page, width: number, clock: boolean, calendar: boolean, expanded = true, themeMode: 'light' | 'dark' = 'dark') => {
+    await page.setViewportSize({ width, height: width < 1200 ? 560 : 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), issue('2026-08-27'), issue('2026-09-02')],
+      settings: {
+        themeMode,
+        juyaLightStyleId: 'nocturne',
+        juyaDarkStyleId: 'nocturne',
+        issueWidgetExpanded: expanded,
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, weekStartsOn: 'sunday', initialMonth: 'device', enabled: calendar },
+          clock: { ...widgets.clock, enabled: clock }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    return {
+      reader,
+      root: reader.locator('.issue-widget-nocturne'),
+      panel: reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true }),
+      capsule: reader.getByRole('button', { name: '展开阅读小组件' }),
+      collapse: reader.getByRole('button', { name: '收起阅读小组件' })
+    }
+  }
+
+  for (const [clock, calendar] of [[true, true], [true, false], [false, true]] as const) {
+    test(`启用时钟=${clock} 日历=${calendar} 时不保留禁用区，胶囊随内容收窄`, async ({ page }, testInfo) => {
+      const { reader, root, panel, capsule } = await loaded(page, 1600, clock, calendar)
+      const calendarRegion = panel.getByRole('group', { name: /期号日历/ })
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expect(panel.locator('.issue-clock-nocturne')).toHaveCount(clock ? 1 : 0)
+      await expect(calendarRegion).toHaveCount(calendar ? 1 : 0)
+      const panelBox = (await panel.boundingBox())!
+      const clockBox = clock ? await panel.locator('.issue-clock-nocturne').boundingBox() : null
+      const calendarBox = calendar ? await calendarRegion.boundingBox() : null
+      expect(panelBox.width).toBeCloseTo(224)
+      if (clockBox && calendarBox) expect(clockBox.y + clockBox.height).toBeLessThanOrEqual(calendarBox.y)
+      else expect(clockBox ?? calendarBox).not.toBeNull()
+
+      await expect(panel).toHaveCSS('transition-duration', '0s')
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await reader.getByRole('button', { name: '收起阅读小组件' }).click()
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(reader.locator('.issue-widget-panel')).toHaveCSS('transform', 'none')
+      await expect(reader.locator('.issue-widget-panel')).toHaveCSS('visibility', 'hidden')
+      await expect(capsule).toBeVisible()
+      await expect(capsule.locator('time')).toHaveCount(clock ? 1 : 0)
+      await expect(capsule.locator('svg')).toHaveCount(calendar ? 1 : 0)
+      if (clock) await expect(capsule.locator('time')).toHaveText(/^01:04\s*PM$/)
+      await expect(capsule).toHaveCSS('height', '28px')
+      expect(await capsule.evaluate(button => button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight)).toBe(true)
+      expect((await capsule.boundingBox())!.width).toBe(clock ? (calendar ? 72 : 52) : 28)
+      await capsule.screenshot({ path: testInfo.outputPath(`nocturne06-capsule-${Number(clock)}${Number(calendar)}.png`) })
+
+      await capsule.click()
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      if (calendar) await expect(calendarRegion).toHaveAccessibleName('期号日历 2026年8月')
+      await reader.locator('.issue-widget-panel').screenshot({ path: testInfo.outputPath(`nocturne06-panel-${Number(clock)}${Number(calendar)}.png`) })
+    })
+  }
+
+  for (const theme of ['light', 'dark'] as const) {
+    test(`${theme} 鼠标收起面板到胶囊并移走焦点时，外圈不会闪现文字色`, async ({ page }) => {
+      const { root, capsule, collapse } = await loaded(page, 1600, true, true, true, theme)
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      const outlines = await root.locator('.issue-widget-capsule').evaluateHandle(button => {
+        const colors: string[] = []
+        button.addEventListener('transitionrun', event => {
+          if (event instanceof TransitionEvent && event.target === button && event.propertyName === 'outline-color') {
+            colors.push(getComputedStyle(button).outlineColor)
+          }
+        })
+        return colors
+      })
+      await collapse.click()
+      await expect(capsule).toBeFocused()
+      await expect(root).not.toHaveAttribute('data-pointer-fold')
+      await expect(capsule).toHaveCSS('outline-style', 'none')
+      await capsule.blur()
+      await expect(capsule).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
+      expect(await outlines.jsonValue()).toEqual([])
+    })
+
+    test(`${theme} 胶囊高光沿玻璃内缘跟随指针并淡入淡出，读数与热区不动`, async ({ page }) => {
+      const { capsule, collapse } = await loaded(page, 1000, true, true, false, theme)
+      await expect(capsule).toBeVisible()
+      const box = (await capsule.boundingBox())!
+      const time = await capsule.locator('time').boundingBox()
+      const rim = capsule.locator('.issue-widget-capsule-rim')
+      await expect(rim).toHaveCSS('mask-composite', 'exclude, exclude')
+      await expect(rim).toHaveCSS('mask-clip', 'content-box, border-box')
+      await expect(rim).toHaveCSS('padding', '2px')
+      await expect(rim).toHaveCSS('pointer-events', 'none')
+      const shine = () => rim.evaluate(element => {
+        const style = getComputedStyle(element, '::before')
+        const matrix = new DOMMatrixReadOnly(style.transform === 'none' ? undefined : style.transform)
+        return { opacity: Number(style.opacity), x: matrix.m41, y: matrix.m42, duration: style.transitionDuration }
+      })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await page.mouse.move(box.x + 12, box.y + 9)
+      await expect.poll(async () => (await shine()).opacity).toBe(0.5)
+      expect((await shine()).duration).not.toBe('0s')
+      await expect.poll(async () => (await shine()).x).toBeLessThan(-20)
+      await expect.poll(async () => (await shine()).y).toBeLessThan(-4)
+      await page.mouse.move(box.x + box.width - 12, box.y + box.height - 9)
+      await expect.poll(async () => (await shine()).x).toBeGreaterThan(20)
+      await expect.poll(async () => (await shine()).y).toBeGreaterThan(4)
+      expect(await capsule.evaluate(button => button.scrollWidth <= button.clientWidth && button.scrollHeight <= button.clientHeight)).toBe(true)
+      expect(await capsule.boundingBox()).toEqual(box)
+      expect(await capsule.locator('time').boundingBox()).toEqual(time)
+      await page.mouse.move(box.x - 20, box.y)
+      await expect.poll(shine).toMatchObject({ opacity: 0, x: 0, y: 0 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await capsule.hover({ position: { x: 12, y: 9 } })
+      expect(await shine()).toMatchObject({ opacity: 0.5, x: 0, y: 0, duration: '0s' })
+      await capsule.click()
+      await collapse.click()
+      await expect(capsule).toHaveCSS('outline-style', 'none')
+      await capsule.press('Enter')
+      await page.keyboard.press('Escape')
+      await expect(capsule).toBeFocused()
+      await expect(capsule).toHaveCSS('outline-style', 'solid')
+      await expect(capsule).toHaveCSS('outline-offset', '2px')
+    })
+
+    test(`${theme} 开合中段只显示连续的玻璃外壳，反向操作从当前轮廓接续`, async ({ page }) => {
+      const { root, capsule, collapse } = await loaded(page, 1000, true, true, false, theme)
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await expect(capsule).toBeVisible()
+      const sample = async (opening: boolean, progress: number) => root.evaluate((element, args) => {
+        const surface = element.querySelector<HTMLElement>('.issue-widget-panel')!
+        const compact = element.querySelector<HTMLElement>('.issue-widget-capsule-wrap')!
+        const toggle = element.querySelector<HTMLElement>(args.opening ? '.issue-widget-capsule' : '.issue-widget-collapse-nocturne')!
+        const before = getComputedStyle(surface).clipPath
+        toggle.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: 1 }))
+        return Promise.resolve().then(() => {
+          const animations = element.getAnimations({ subtree: true }).filter(animation => animation instanceof CSSTransition)
+          const shape = animations.find(animation => animation.transitionProperty === 'clip-path')!
+          const duration = Number(shape.effect!.getComputedTiming().duration)
+          for (const animation of animations) {
+            animation.pause()
+            animation.currentTime = 0
+          }
+          const start = getComputedStyle(surface).clipPath
+          for (const animation of animations) animation.currentTime = duration * args.progress
+          const opacity = (node: Element) => Number(getComputedStyle(node).opacity)
+          return {
+            before, start, clip: getComputedStyle(surface).clipPath, glass: opacity(surface),
+            capsule: opacity(compact), clock: opacity(surface.querySelector('.issue-clock-nocturne')!),
+            dates: opacity(surface.querySelector('.issue-calendar-nocturne')!)
+          }
+        })
+      }, { opening, progress })
+      const opening = await sample(true, 0.25)
+      expect(opening.clip).not.toEqual(opening.start)
+      expect(opening.glass).toBeGreaterThan(0.9)
+      expect([opening.clock, opening.dates, opening.capsule]).toEqual([0, 0, 0])
+      const reverse = await sample(false, 0.5)
+      expect(reverse.start).toEqual(reverse.before)
+      expect(reverse.clip).not.toEqual(reverse.start)
+      const settle = () => root.evaluate(element => {
+        for (const animation of element.getAnimations({ subtree: true })) {
+          if (animation instanceof CSSTransition) animation.finish()
+        }
+      })
+      await settle()
+      await expect(capsule).toBeFocused()
+      await capsule.click()
+      await settle()
+      await expect(collapse).toBeFocused()
+      const closing = await sample(false, 0.5)
+      expect(closing.glass).toBeGreaterThan(0.9)
+      expect([closing.clock, closing.dates, closing.capsule]).toEqual([0, 0, 0])
+      await settle()
+      await capsule.press('Enter')
+      await expect(collapse).toBeFocused()
+      expect(await root.locator('.issue-widget-panel').evaluate(node => node.getAnimations().length)).toBe(0)
+    })
+  }
+
+  test('窄窗临时展开以外部点击与换期收起，Esc 回胶囊，宽窗偏好与浏览月份保留', async ({ page }) => {
+    const { reader, root, panel, capsule } = await loaded(page, 1000, true, true)
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeVisible()
+
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(reader.getByRole('button', { name: '收起阅读小组件' })).toBeFocused()
+    await page.keyboard.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+
+    await capsule.press('Enter')
+    await calendar.getByRole('button', { name: '下个月' }).click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await page.mouse.click(20, 300)
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+
+    await capsule.press('Enter')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await calendar.getByRole('button', { name: '2026年9月2日', exact: true }).press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(capsule).toBeFocused()
+
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect(reader.locator('.issue-widget-panel')).toHaveCSS('transition', 'none')
+  })
+
+  test('全部关闭时浮窗与胶囊都不出现', async ({ page }) => {
+    await loaded(page, 1000, false, false)
+    await expect(activeTab(page).locator('.issue-widget-nocturne')).toHaveCount(0)
+    await expect(activeTab(page).getByRole('button', { name: '展开阅读小组件' })).toHaveCount(0)
+  })
+})
+
+
+test.describe('暗夜精修式天空与氛围 Nocturne07', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`${themeMode} 四边与四角视差不撑开滚动区，收起后天空贴合胶囊`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await loadApp(page, 'default', {
+        articles: [juyaArticle()],
+        settings: { themeMode, juyaLightStyleId: 'nocturne', juyaDarkStyleId: 'nocturne' }
+      })
+      await openFirstArticle(page)
+      const root = activeTab(page).locator('.issue-widget-nocturne')
+      const panel = root.locator('.issue-widget-panel')
+      await expect(root).toHaveAttribute('data-sky', 'animated')
+      await panel.hover()
+      await page.evaluate(() => document.fonts.ready)
+      const size = () => panel.evaluate(element => [
+        element.clientWidth, element.clientHeight, element.scrollWidth, element.scrollHeight
+      ])
+      const baseline = await size()
+      expect(baseline.slice(0, 2)).toEqual(baseline.slice(2))
+      const restingShadow = await panel.evaluate(element => getComputedStyle(element).boxShadow)
+      const box = (await panel.boundingBox())!
+      for (const horizontal of [0.08, 0.5, 0.92]) {
+        for (const vertical of [0.08, 0.5, 0.92]) {
+          if (horizontal === 0.5 && vertical === 0.5) continue
+          await panel.hover({ position: { x: box.width * horizontal, y: box.height * vertical } })
+          await expect(root).toHaveAttribute('data-sky-pointer', 'true')
+          await expect(panel.locator('.issue-widget-parallax')).not.toHaveCSS('translate', '0px')
+          expect(await size()).toEqual(baseline)
+        }
+      }
+      if (themeMode === 'dark') {
+        const glow = await panel.locator('.issue-widget-sky').evaluate(element => {
+          const style = getComputedStyle(element, '::after')
+          return { opacity: Number(style.opacity), image: style.backgroundImage }
+        })
+        expect(glow.opacity).toBeGreaterThan(0)
+        expect(glow.opacity).toBeLessThanOrEqual(0.2)
+        expect(glow.image).toContain('linear-gradient')
+      } else {
+        const haze = panel.locator('.issue-widget-parallax')
+        await expect(haze).toHaveCSS('transition-property', 'translate')
+        await haze.evaluate(element => Promise.all(element.getAnimations().map(animation => animation.finished)))
+        await expect(panel).toHaveCSS('box-shadow', restingShadow)
+        expect(await panel.locator('.issue-widget-sky').evaluate(element =>
+          getComputedStyle(element, '::after').backgroundImage
+        )).toBe('none')
+        await page.mouse.move(0, 0)
+        await expect(haze).toHaveCSS('translate', '0px')
+      }
+      await root.getByRole('button', { name: '收起阅读小组件' }).click()
+      const capsuleSky = root.locator('.issue-widget-capsule-sky')
+      await expect(capsuleSky).toBeVisible()
+      expect(await capsuleSky.evaluate(element =>
+        parseFloat(getComputedStyle(element).borderRadius) >= element.clientHeight / 2
+      )).toBe(true)
+    })
+  }
+
+  const skyStyle = async (sky: Locator) => sky.evaluate((el) => {
+    const layer = el.querySelector<HTMLElement>('.issue-widget-sky')!
+    const after = getComputedStyle(layer, '::before')
+    return {
+      background: after.backgroundImage,
+      position: getComputedStyle(layer).position,
+      pointerEvents: getComputedStyle(layer).pointerEvents,
+      playState: after.animationPlayState,
+      animation: after.animationName,
+      transform: after.transform
+    }
+  })
+  const skyPaint = async (sky: Locator) => {
+    const shot = await sky.screenshot()
+    const box = (await sky.boundingBox())!
+    return { bytes: shot.length, height: box.height, width: box.width }
+  }
+
+  test('天空在滚动前后都可见，收起、隐藏与非活跃时暂停，减少动效时指针不再产生位移', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 700 })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [juyaArticle(), juyaArticle({ guid: 'https://daily.juya.uk/issues/2026-08-27/', link: 'https://daily.juya.uk/issues/2026-08-27/', title: '2026-08-27', pubDate: '2026-08-27T08:00:00Z' })],
+      settings: { themeMode: 'dark', juyaDarkStyleId: 'nocturne', readingWidgets: { ...widgets, calendar: { ...widgets.calendar, enabled: true } } }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-nocturne')
+    const sky = root.locator('.issue-widget-panel')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(root).toHaveAttribute('data-active', 'true')
+
+    // 无头页的 document.hidden 为真，应用启动即挂 data-app-hidden；先模拟可见，再按真实交互逐步验证暂停门。
+    const setHidden = (hidden: boolean) => page.evaluate((next) => {
+      const root = document.documentElement
+      if (next) root.setAttribute('data-app-hidden', '')
+      else root.removeAttribute('data-app-hidden')
+      document.dispatchEvent(new Event('visibilitychange'))
+    }, hidden)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await setHidden(false)
+
+    const assertSkyVisible = async (label: string) => {
+      const style = await skyStyle(sky)
+      expect(style.background, `${label} 天空背景应立即绘制`).not.toBe('none')
+      expect(style.background, `${label} 天空须是本变体的渐变`).toContain('radial-gradient')
+      expect(style.position, `${label} 天空层应是面板内固定层`).toBe('absolute')
+      expect(style.pointerEvents, `${label} 装饰不拦截输入`).toBe('none')
+      const paint = await skyPaint(sky)
+      expect(paint.bytes, `${label} 面板实际绘制出像素`).toBeGreaterThan(2000)
+      expect(paint.height, `${label} 面板有可绘制面积`).toBeGreaterThan(120)
+      return style
+    }
+    const before = await assertSkyVisible('滚动前')
+    expect(before.animation).toContain('jy-noct-sky-')
+    await sky.screenshot({ path: testInfo.outputPath('nocturne07-sky-before-scroll.png') })
+
+    const scroller = reader.locator('.view-scroll').first()
+    await scroller.evaluate((el) => { el.scrollTop = 700 })
+    await expect.poll(() => scroller.evaluate((el) => Math.round(el.scrollTop))).toBeGreaterThan(200)
+    const after = await assertSkyVisible('滚动后')
+    expect(after.animation, '滚动不改变天空动画').toBe(before.animation)
+    expect(after.background, '滚动不改变天空背景').toBe(before.background)
+    await sky.screenshot({ path: testInfo.outputPath('nocturne07-sky-after-scroll.png') })
+    await scroller.evaluate((el) => { el.scrollTop = 0 })
+
+    const staticSky = (await skyStyle(sky)).background
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const calm = await skyStyle(sky)
+    expect(calm.animation, '减少动效时撤掉天空动画').toBe('none')
+    expect(calm.transform, '减少动效时晨雾漂移复位').toBe('none')
+    expect(calm.background, '减少动效保留静态天空').toBe(staticSky)
+    const layerBox = async () => (await root.locator('.issue-widget-sky').boundingBox())!
+    const beforePointer = await layerBox()
+    await sky.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      el.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + 12, clientY: box.top + 8, bubbles: true }))
+      el.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width - 12, clientY: box.top + box.height - 8, bubbles: true }))
+    })
+    expect(await sky.evaluate((el) => el.querySelectorAll('.issue-widget-sky-cursor').length), '减少动效时不挂指针光点').toBe(0)
+    expect((await skyStyle(sky)).background, '减少动效时指针不改变天空').toBe(staticSky)
+    const afterPointer = await layerBox()
+    expect(afterPointer.x, '指针视差不动面板与文字').toBeCloseTo(beforePointer.x, 1)
+    expect(afterPointer.y, '指针视差不动面板与文字').toBeCloseTo(beforePointer.y, 1)
+
+    // 指针进入面板：视差只挪背景位置，不得把 ::after 的动画与背景一起撤掉。
+    const skyDetail = async (label: string) => {
+      const state = await sky.evaluate((el) => {
+        const layer = el.querySelector<HTMLElement>('.issue-widget-sky')!
+        const after = getComputedStyle(layer, '::before')
+        const parallax = el.querySelector<HTMLElement>('.issue-widget-parallax')
+        return {
+          background: after.backgroundImage,
+          animation: after.animationName,
+          dx: getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim(),
+          dy: getComputedStyle(el).getPropertyValue('--nocturne-sky-dy').trim(),
+          translate: parallax ? getComputedStyle(parallax).translate : '',
+          bytes: 0
+        }
+      })
+      state.bytes = (await sky.screenshot()).length
+      expect(state.background, `${label} 指针下天空背景仍在`).not.toBe('none')
+      expect(state.background, `${label} 指针下仍绘制渐变`).toContain('gradient')
+      expect(state.bytes, `${label} 天空仍画出像素`).toBeGreaterThan(2000)
+      return state
+    }
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await setHidden(false)
+    const restSky = await skyDetail('指针离开时')
+    const panelBox = (await sky.boundingBox())!
+    const skyLayer = root.locator('.issue-widget-sky')
+    await skyLayer.evaluate(element => {
+      element.addEventListener('transitionend', event => {
+        if (event.target === element && (event as TransitionEvent).propertyName === '--nocturne-sky-dy') {
+          element.setAttribute('data-test-moves', String(Number(element.getAttribute('data-test-moves')) + 1))
+        }
+      })
+    })
+    await page.mouse.move(panelBox.x + panelBox.width / 4, panelBox.y + 40)
+    await expect(skyLayer, '移入时视差和顶光渐进跟随').toHaveAttribute('data-test-moves', '1')
+    await expect.poll(async () => sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim())).not.toBe(restSky.dx)
+    const hoverSky = await skyDetail('指针进入时')
+    expect(hoverSky.dx, '指针进入后视差位移随指针改变').not.toBe(restSky.dx)
+    expect(hoverSky.translate, '视差层位置随指针移动').not.toBe(restSky.translate)
+    expect(hoverSky.animation, '指针视差不得撤掉天空动画载体').toContain('jy-noct-sky-')
+    expect(hoverSky.background, '指针视差不得改变天空渐变').toBe(restSky.background)
+    await page.mouse.move(4, 4)
+    await expect(skyLayer, '移出时视差和顶光渐进复位').toHaveAttribute('data-test-moves', '2')
+    await expect.poll(async () => sky.evaluate((el) => el.querySelectorAll('.issue-widget-sky-cursor').length)).toBe(0)
+    const leftSky = await skyDetail('指针离开后')
+    expect(leftSky.dx, '指针离开后视差归零').toBe(restSky.dx)
+    const px = (v: string) => (v.match(/-?[\d.]+px/g) ?? ['0px']).map((n) => Number.parseFloat(n))
+    expect(px(leftSky.translate).every((n) => n === 0), '指针离开后视差层回到静止位置').toBe(true)
+    expect(leftSky.background).toBe(restSky.background)
+
+    // 运行中切到减少动效：先在指针进入状态（dx 已偏移），再切换，位移须立即归零，之后指针移动不再生效。
+    await page.mouse.move(panelBox.x + panelBox.width / 4, panelBox.y + 40)
+    await expect.poll(async () => sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim())).not.toBe('0px')
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await expect.poll(async () => sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim())).toBe('0px')
+    await expect.poll(async () => sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dy').trim())).toBe('0px')
+    const stillPos = '0px'
+    await page.mouse.move(panelBox.x + 24, panelBox.y + 24)
+    await page.mouse.move(panelBox.x + panelBox.width - 24, panelBox.y + panelBox.height - 24, { steps: 4 })
+    expect(await sky.evaluate((el) => el.querySelectorAll('.issue-widget-sky-cursor').length), '冻结态不挂指针锚点').toBe(0)
+    expect(await sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim()), '冻结态指针位置不变').toBe(stillPos)
+    expect(await sky.evaluate((el) => el.querySelectorAll('.issue-widget-parallax').length), '减少动效不渲染视差层').toBe(0)
+    await page.mouse.move(4, 4)
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await setHidden(false)
+
+    await root.getByRole('button', { name: '收起阅读小组件' }).click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const collapsed = await skyStyle(sky)
+    expect(collapsed.playState, '收起后天空暂停').toBe('paused')
+    expect(collapsed.background, '收起后静态天空仍在').not.toBe('none')
+    await root.locator('.issue-widget-capsule').screenshot({ path: testInfo.outputPath('nocturne07-sky-collapsed.png') })
+    expect(await root.locator('.issue-widget-capsule-sky').evaluate((el) => getComputedStyle(el).background), '胶囊保留一角天空').toContain('gradient')
+    await root.getByRole('button', { name: '展开阅读小组件' }).click()
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+
+    // 阅读标签不活跃：React 的 data-active 是来源；直接改写它验证 CSS 暂停门（切标签交互由 Nocturne06 覆盖）。
+    await root.evaluate((el) => el.setAttribute('data-active', 'false'))
+    const inactive = await skyStyle(sky)
+    expect(inactive.playState, '阅读标签不活跃时天空暂停').toBe('paused')
+    expect(inactive.background, '非活跃时静态天空仍在').not.toBe('none')
+    await root.evaluate((el) => el.setAttribute('data-active', 'true'))
+
+    // 应用在 visibilitychange 时按 document.hidden 同步该标记；页面可见时立即清掉。
+    // 这里仅验证「标记存在时的 CSS 暂停门」，故置标后不再派发会触发应用同步的事件。
+    await page.evaluate(() => document.documentElement.setAttribute('data-app-hidden', ''))
+    const hiddenState = await skyStyle(sky)
+    expect(hiddenState.playState, '窗口不可见时天空暂停（data-app-hidden 前缀）').toBe('paused')
+    expect(hiddenState.background, '隐藏时保留静态天空').not.toBe('none')
+    await sky.screenshot({ path: testInfo.outputPath('nocturne07-sky-hidden.png') })
+    await setHidden(false)
+
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    const bright = await skyStyle(sky)
+    expect(bright.background, '冻结后恢复仍保留天空').not.toBe('none')
+    await root.dispatchEvent('pointermove', { clientX: 10, clientY: 10, bubbles: true })
+    expect((await skyStyle(sky)).background, '指针受光不会把天空刷掉').not.toBe('none')
+    const textBox = (await reader.locator('.juya-issue').first().boundingBox())!
+    await sky.evaluate((el) => {
+      const box = el.getBoundingClientRect()
+      el.dispatchEvent(new PointerEvent('pointermove', { clientX: box.left + box.width - 20, clientY: box.top + 30, bubbles: true }))
+    })
+    expect((await reader.locator('.juya-issue').first().boundingBox())!.x, '指针光影不移动正文').toBeCloseTo(textBox.x, 1)
+    await expect(root).toHaveAttribute('data-active', 'true')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+  })
+})
+
+test.describe('暗夜精修式本地时钟 Nocturne02', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('时分、星期题注、时区圆点与 42px 月食列按设备时间排布，设置收整后不留空位', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date('2026-08-28T13:04:05Z') })
+    await page.clock.pauseAt(new Date('2026-08-28T13:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'dark',
+        juyaDarkStyleId: 'nocturne',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.locator('.issue-clock-nocturne')
+    const readout = panel.getByRole('group', { name: '本地时钟', exact: true })
+
+    await page.evaluate(() => document.fonts.ready)
+    await expect(readout).toMatchAriaSnapshot(`
+      - group "本地时钟":
+        - paragraph: 星期五
+        - text: 09:04:05 PM
+        - paragraph: Asia/Shanghai UTC+8
+    `)
+    await expect(clock).toHaveCount(1)
+    await expect(clock.locator('.issue-clock-weekday')).toHaveText('星期五')
+    await expect(clock.locator('.issue-clock-time')).toHaveAttribute('aria-hidden', 'true')
+    await expect(clock.locator('.issue-clock-digit')).toHaveText(['0', '9', ':', '0', '4'])
+    await expect(clock.locator('.issue-clock-seconds')).toHaveText(':05')
+    await expect(clock.locator('.issue-clock-period')).toHaveAttribute('aria-hidden', 'true')
+    await expect(clock.locator('.issue-clock-period')).toHaveText('PM')
+    await expect(clock.locator('.issue-clock-period')).toHaveCount(1)
+    await expect(clock.locator('.issue-clock-zone')).toContainText('Asia/Shanghai')
+    await expect(clock.locator('.issue-clock-zone')).toContainText('UTC+8')
+    await expect(clock.locator('.issue-clock-zone-dot')).toHaveCount(1)
+    await expect(clock.locator('.issue-clock-zone-dot')).toHaveCSS('width', '4px')
+
+    const layout = await clock.evaluate((element) => {
+      const clockStyle = getComputedStyle(element)
+      const timeStyle = getComputedStyle(element.querySelector('.issue-clock-time')!)
+      const panelBox = (element.closest('.issue-widget-panel') as HTMLElement).getBoundingClientRect()
+      const columns = clockStyle.gridTemplateColumns.split(' ').map(Number.parseFloat)
+      const columnsRight = element.getBoundingClientRect().right
+      const textRight = Math.max(
+        ...[...element.querySelectorAll('.issue-clock-time, .issue-clock-zone')]
+          .map((node) => node.getBoundingClientRect().right)
+      )
+      return {
+        columns,
+        clockRight: columnsRight,
+        textRight,
+        panelWidth: panelBox.width,
+        timeFamily: timeStyle.fontFamily,
+        tabular: timeStyle.fontVariantNumeric,
+        zoneLeft: element.querySelector('.issue-clock-zone')!.getBoundingClientRect().left,
+        timeLeft: element.querySelector('.issue-clock-time')!.getBoundingClientRect().left
+      }
+    })
+    expect(layout.panelWidth).toBeCloseTo(224)
+    expect(layout.columns).toHaveLength(2)
+    expect(layout.columns[1]).toBeCloseTo(42, 1)
+    expect(layout.clockRight - layout.textRight).toBeGreaterThanOrEqual(42)
+    expect(layout.timeFamily).toContain('Inter Variable')
+    expect(layout.tabular).toContain('tabular-nums')
+    expect(layout.zoneLeft).toBeCloseTo(layout.timeLeft, 0)
+
+    const fonts = await getPlatformFontsForSelector(page, '.issue-widget-nocturne .issue-clock-digit')
+    writeFileSync(testInfo.outputPath('platform-fonts.json'), JSON.stringify(fonts, null, 2), 'utf8')
+    expect(fonts).toContainEqual(expect.objectContaining({ familyName: 'Inter Variable', isCustomFont: true }))
+    await panel.screenshot({ path: testInfo.outputPath('nocturne-dark-clock-panel.png') })
+    await clock.screenshot({ path: testInfo.outputPath('nocturne-dark-clock.png') })
+
+    await page.clock.runFor(1_000)
+    await page.clock.runFor(1_000)
+    await expect(clock.locator('.issue-clock-seconds')).toHaveText(':07')
+    await clock.locator('.issue-clock-digit').evaluateAll((nodes) => nodes.forEach((node) => node.setAttribute('data-mark', 'seen')))
+    await page.clock.runFor(58_000)
+    await expect(readout.locator('.issue-clock-digit')).toHaveText(['0', '9', ':', '0', '5'])
+    await expect(readout.locator('.issue-clock-digit:not([data-mark])')).toHaveCount(1)
+    expect(await readout.locator('.issue-clock-digit:not([data-mark])').evaluate((node) => node.textContent)).toBe('5')
+    const secondsAnimated = await clock.locator('.issue-clock-seconds').evaluate((node) => node.getAnimations().length)
+    expect(secondsAnimated).toBe(0)
+
+    await openSettings(page)
+    await page.getByRole('radio', { name: '24 小时制' }).check()
+    await page.getByRole('switch', { name: '显示秒数' }).uncheck()
+    await page.getByRole('switch', { name: '显示地区与 UTC 偏移' }).uncheck()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    await expect(readout).toMatchAriaSnapshot(`
+      - group "本地时钟":
+        - paragraph: 星期五
+        - text: 21:05
+    `)
+    await expect(clock.locator('.issue-clock-period')).toHaveCount(0)
+    await expect(clock.locator('.issue-clock-seconds')).toHaveCount(0)
+    await expect(clock.locator('.issue-clock-zone')).toHaveCount(0)
+    const compact = await clock.evaluate((element) => {
+      const columns = getComputedStyle(element).gridTemplateColumns.split(' ').map(Number.parseFloat)
+      return { columns, caption: element.querySelector('.issue-clock-weekday') !== null }
+    })
+    expect(compact.columns).toHaveLength(2)
+    expect(compact.columns[1]).toBeCloseTo(42, 1)
+    expect(compact.caption).toBe(true)
+    await clock.screenshot({ path: testInfo.outputPath('nocturne-dark-clock-compact.png') })
+  })
+
+})
+
+// 长时区名（真实 IANA 名称，比夹具里的 America/North_Dakota/New_Salem 更长）：
+// 读数按 SPEC「换字、长时区名和设置变更均不得使读数与月食相撞」必须收缩省略。
+test.describe('暗夜精修式长时区名 Nocturne02b', () => {
+  test.use({ timezoneId: 'America/Argentina/Buenos_Aires' })
+
+  test('长时区名在时钟列内省略，不画到月食图标下面', async ({ page }, testInfo) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.install({ time: new Date('2026-08-28T13:04:05Z') })
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'nocturne',
+        readingWidgets: { ...widgets, clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true } }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.locator('.issue-clock-nocturne')
+    const place = clock.locator('.issue-clock-zone-place')
+    await expect(place).not.toHaveText('America/North_Dakota/New_Salem')
+    // Chromium 会把 IANA 链接名归一成规范名（America/Argentina/Buenos_Aires → America/Buenos_Aires）。
+    await expect(place).toHaveText(/^America\/Buenos_Aires$/)
+    await page.evaluate(() => document.fonts.ready)
+    const facts = await clock.evaluate((element) => {
+      const place = element.querySelector('.issue-clock-zone-place') as HTMLElement
+      const zone = element.querySelector('.issue-clock-zone') as HTMLElement
+      const eclipse = element.querySelector('.issue-clock-eclipse') as HTMLElement
+      return {
+        placeClient: place.clientWidth,
+        placeScroll: place.scrollWidth,
+        zoneRight: zone.getBoundingClientRect().right,
+        eclipseLeft: eclipse.getBoundingClientRect().left,
+        clockRight: element.getBoundingClientRect().right
+      }
+    })
+    expect(facts.zoneRight).toBeLessThanOrEqual(facts.clockRight - 42 + 0.5)
+    expect(facts.zoneRight).toBeLessThan(facts.eclipseLeft)
+    expect(facts.placeScroll, '较长时区名应被省略而不是完整铺开').toBeGreaterThan(facts.placeClient)
+    await clock.screenshot({ path: testInfo.outputPath('nocturne-light-clock-long-zone.png') })
+  })
+})
+
+test.describe('暗夜精修式月食装饰 Nocturne03', () => {
+  test.use({ timezoneId: 'America/North_Dakota/New_Salem' })
+
+  for (const nocturne of ['light', 'dark'] as const) {
+    test(`${nocturne} 侧月食同形、弧光不压长时区读数，并在整页中保持静态`, async ({ page }, testInfo) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      const time = new Date('2026-08-28T13:04:05Z')
+      await page.clock.install({ time })
+      await page.clock.pauseAt(time)
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode: nocturne,
+          juyaLightStyleId: 'nocturne',
+          juyaDarkStyleId: 'nocturne',
+          readingWidgets: {
+            ...widgets,
+            clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+      const clock = panel.locator('.issue-clock-nocturne')
+      const eclipse = clock.locator('.issue-clock-eclipse')
+
+      await expect(eclipse).toHaveCount(1)
+      await expect(eclipse).toHaveAttribute('aria-hidden', 'true')
+      await expect(clock.locator('.issue-clock-zone-place')).toHaveText('America/North_Dakota/New_Salem')
+      expect(await clock.locator('.issue-clock-zone-place').evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+      await expect(page.locator('.issue-widget-nocturne')).toHaveAttribute('data-issue-widget-variant', `nocturne-${nocturne}`)
+
+      const geometry = await eclipse.evaluate((element) => {
+        const svg = element as SVGSVGElement
+        const box = (node: Element): DOMRect => node.getBoundingClientRect()
+        const moon = svg.querySelector('circle[r="15.55"]')!
+        const arc = svg.querySelectorAll('path')
+        const clock = svg.closest('.issue-clock-nocturne')!
+        const texts = ['.issue-clock-time', '.issue-clock-zone'].map((s) => clock.querySelector(s)!)
+        const ids = [...svg.querySelectorAll('[id]')].map((node) => node.id)
+        const refs = [...svg.querySelectorAll('[fill^="url("], [stroke^="url("], [filter^="url("]')]
+          .flatMap((node) => ['fill', 'stroke', 'filter'].map((a) => node.getAttribute(a) ?? ''))
+          .filter((value) => value.startsWith('url('))
+        return {
+          svg: box(svg),
+          moon: box(moon),
+          arcs: [...arc].map((node) => ({ d: node.getAttribute('d'), stroke: node.getAttribute('stroke'), width: box(node).width })),
+          textsRight: Math.max(...texts.map((node) => box(node).right)),
+          ids,
+          missingRefs: refs.filter((ref) => !ids.includes(ref.slice(5, -1))),
+          style: getComputedStyle(clock.querySelector('.issue-clock-eclipse stop')!),
+          moonFill: getComputedStyle(moon).fill,
+          pointerEvents: getComputedStyle(svg).pointerEvents,
+          hours: clock.querySelector('.issue-clock-time')!.textContent
+        }
+      })
+      expect(geometry.missingRefs).toEqual([])
+      expect(new Set(geometry.ids).size).toBe(geometry.ids.length)
+      expect(geometry.ids.every((id) => id.startsWith('eclipse-'))).toBe(true)
+      expect(geometry.svg.width).toBeCloseTo(42)
+      expect(geometry.svg.height).toBeCloseTo(42)
+      const moonR = await eclipse.locator('circle[r="15.55"]').getAttribute('r')
+      expect(Number(moonR)).toBeCloseTo(15.55)
+      expect(geometry.arcs).toHaveLength(3)
+      for (const arc of geometry.arcs) expect(arc.d).toBe('M8.1 34.8 A17.15 17.15 0 0 1 35.7 12.3')
+      expect(geometry.textsRight).toBeLessThanOrEqual(geometry.svg.left)
+      expect(geometry.pointerEvents).toBe('none')
+      expect(geometry.moonFill).toContain('url(')
+
+      const palette = await clock.locator('svg > circle[r="20"]').first().evaluate((node) => {
+        const svg = node.closest('svg')!
+        const stops = [...svg.querySelectorAll('svg > defs radialGradient')].find((g) => g.id.endsWith('-core'))!
+        const colors = [...stops.children].map((s) => getComputedStyle(s).stopColor)
+        return { corona: getComputedStyle(node).fill, core: colors }
+      })
+      expect(palette.core).toEqual(nocturne === 'light' ? ['rgb(244, 240, 237)', 'rgb(228, 220, 224)', 'rgb(201, 191, 203)'] : ['rgb(37, 42, 61)', 'rgb(21, 26, 44)', 'rgb(9, 13, 25)'])
+
+      await panel.screenshot({ path: testInfo.outputPath(`nocturne-${nocturne}-eclipse-panel.png`) })
+      await eclipse.screenshot({ path: testInfo.outputPath(`nocturne-${nocturne}-eclipse.png`) })
+      await page.screenshot({ path: testInfo.outputPath(`nocturne-${nocturne}-reading.png`) })
+
+      await page.clock.runFor(90_000)
+      await expect(clock.locator('.issue-clock-eclipse')).toHaveCount(1)
+      expect(await eclipse.evaluate((node) => node.getAnimations().length)).toBe(0)
+      const after = await eclipse.evaluate((node) => {
+        const svg = node as SVGSVGElement
+        return [...svg.querySelectorAll('[id]')].map((n) => n.id)
+      })
+      expect(after).toEqual(geometry.ids)
+    })
+  }
+})
+
+test('暗夜精修式玻璃薄面只在对应变体生效，切到其他风格或通用阅读时表面与专属类一起退场', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await loadApp(page, 'default', {
+    settings: { themeMode: 'dark', juyaDarkStyleId: 'nocturne' }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const readonlyPanel = reader.locator('.issue-widget-panel')
+  const nocturneRoot = reader.locator('.issue-widget-nocturne')
+  await expect(nocturneRoot).toHaveCount(1)
+  const nocturneSurface = await readonlyPanel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage)
+  expect(nocturneSurface).toMatch(/radial-gradient/)
+  await expect(panel).toBeVisible()
+
+  const styleTrigger = page.getByText('暗色风格', { exact: true }).locator('xpath=..').getByRole('button').first()
+  const menu = page.locator('.menu-pop')
+  const choose = async (name: string): Promise<void> => {
+    await openSettings(page)
+    await styleTrigger.click()
+    await menu.getByText(name, { exact: true }).click()
+    await expect(menu).toBeHidden()
+    await readerTab.click()
+  }
+
+  await choose('纸感精读式')
+  await expect(reader.locator('[data-juya-variant="folio-dark"]')).toBeVisible()
+  await expect(nocturneRoot).toHaveCount(0)
+  await expect(panel.locator('.issue-clock-eclipse')).toHaveCount(0)
+  await expect(readonlyPanel).toBeVisible()
+  await expect
+    .poll(() => readonlyPanel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+    .not.toBe(nocturneSurface)
+
+  await choose('关闭（使用通用样式）')
+  await expect(reader.locator('.reader-body')).toBeVisible()
+  await expect(nocturneRoot).toHaveCount(0)
+  await expect(readonlyPanel).toBeVisible()
+  await expect(readonlyPanel).toHaveCSS('background-image', 'none')
+
+  await choose('暗夜精修式')
+  await expect(reader.locator('[data-juya-variant="nocturne-dark"]')).toBeVisible()
+  await expect(nocturneRoot).toHaveCount(1)
+  await expect
+    .poll(() => readonlyPanel.evaluate((element) => getComputedStyle(element, '::before').backgroundImage))
+    .toBe(nocturneSurface)
 })
 
 test('Folio 书目式读数突出小时分钟，跨秒不位移，纸面随亮暗侧切换', async ({ page }) => {

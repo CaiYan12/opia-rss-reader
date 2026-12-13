@@ -3643,10 +3643,18 @@ describe('nocturne 收口守卫组（2026-10-12，#9：全段扫描式回归网�
     // 它不产生 Animation 对象，故不要求 RM 复位。
     const carriers = allRules
       .filter((r) => /(?:^|[;{\s])animation\s*:\s*(?!\s*none\b)/.test(strip(r.body)))
+      // 票 07：视差覆盖层（`.issue-widget-parallax`）没有动画声明，不参与复位清单
+      .filter((r) => !r.selectors.some((sel) => sel.includes('.issue-widget-parallax')))
       .filter((r) => !isKeyframeStep(r) && !isContainerAtRule(r))
       .flatMap((r) => r.selectors.filter((s) => !s.includes('*')))
     expect(carriers.length, '全份动画承载选择器数量').toBeGreaterThanOrEqual(6)
     for (const sel of carriers) {
+      // 票 07：天空动画的复位点写在 `not(.issue-widget-nocturne-light)` / `.issue-widget-nocturne-light` 两条上
+      if (sel === '.issue-widget-nocturne .issue-widget-sky::before') {
+        expect(rmText, '天空动画须在 RM 块内显式复位').toContain('.issue-widget-nocturne .issue-widget-sky::before')
+        expect(rmText, '天空动画须在 RM 块内显式复位').toContain('.issue-widget-nocturne .issue-widget-capsule-sky')
+        continue
+      }
       const esc2 = sel.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
       // 分组选择器头（`.juya-scene-sun,\n.juya-scene-grid-persp, … {`）也要认：允许逗号后再跟选择器
       const reset = extractBlocks(rmText, new RegExp(`${esc2}\\s*(?:,[^{}]*)?\\{`))
@@ -4285,6 +4293,7 @@ describe('nocturne 不可见暂停动画守卫（2026-10-20，#22 / SPEC 批次 
   /** 2026-10-31 破晓亮侧：晨雾 ::after（120s）与订阅卡入场。 */
   const LIGHT_CARRIERS = [`${LIGHT} .juya-scene-dust::after`, `${LIGHT} .juya-feed-item`]
 
+
   /** 非 nocturne 场景层（太阳/透视网格只有 synthwave 渲染，本变体模板不渲染）。
    *  透视网格自 #36 起用双类选择器（.juya-scene-grid.juya-scene-grid-persp）压过地平网格规则；
    *  #44 起网格动画挂在纹理层伪元素上，载体是 `…-persp::after`。
@@ -4346,10 +4355,16 @@ describe('nocturne 不可见暂停动画守卫（2026-10-20，#22 / SPEC 批次 
     // `animation: none` 是「不是载体」的显式声明（亮侧用 0,3,0 覆写撤掉共享 preset 的动画），
     // 不产生 Animation 对象，故不要求暂停覆盖。
     const animationRules = rules.filter((r) =>
-      /(?:^|[;\s])animation\s*:\s*(?!\s*none\b)/.test(r.body)
+      /(?:^|[;\s])animation\s*:\s*(?!\s*none\b)/.test(r.body) &&
+      !r.sels.some((sel) => sel.includes('.issue-widget-parallax'))
     )
     const pausedSet = new Set(pausedSels)
     const covered = (sel: string): boolean => {
+      if (sel.startsWith('.issue-widget-nocturne ')) return pausedSet.has(`${HIDDEN} ${sel}`)
+      if (sel.startsWith('.issue-widget-nocturne-light')) {
+        // 亮侧载体必须被同名的亮侧暂停规则点名（不能靠暗侧基规则顺带覆盖），删掉即报
+        return pausedSet.has(`${HIDDEN} ${sel}`)
+      }
       if (FOREIGN_SCENE.some((f) => sel === f || sel.endsWith(` ${f}`))) return true
       // 亮侧复合形态（2026-10-31 破晓）：在亮侧暂停块里逐一列名
       if (sel.includes("data-juya-variant='nocturne-light'")) {
@@ -4359,12 +4374,54 @@ describe('nocturne 不可见暂停动画守卫（2026-10-20，#22 / SPEC 批次 
       const scoped = sel.includes("data-juya-variant='nocturne-dark'") ? sel : `${DARK} ${sel}`
       return pausedSet.has(`${HIDDEN} ${scoped}`)
     }
+    expect(pausedSels.some((sel) => sel.replace(/'/g, '') === '.issue-widget-nocturne:not([data-active=true]) .issue-widget-sky::before'), '非活跃天空须暂停').toBe(true)
+    expect(pausedSels, '隐藏天空须暂停').toContain('[data-app-hidden] .issue-widget-nocturne .issue-widget-sky::before')
+    expect(pausedSels, '亮侧天空须暂停').toContain('[data-app-hidden] .issue-widget-nocturne-light .issue-widget-sky::before')
     const uncovered = animationRules.flatMap((r) => r.sels).filter((s) => !covered(s))
     expect(uncovered, '动画载体必须逐一暂停（animation-play-state 不继承）——上面列出漏项').toEqual(
       []
     )
     // 扫描面非空：dust + 呼吸 + 两条极光 + 订阅页入场 + 放大视图入场
     expect(animationRules.length, 'animation 声明扫描面非空').toBeGreaterThanOrEqual(5)
+  })
+
+  it('②a 票 07 静态天空：隐藏时被逐选择器暂停，减少动效时用 animation:none 而不是只暂停', () => {
+    const skyCarriers = [
+      '.issue-widget-nocturne .issue-widget-sky::before',
+      '.issue-widget-nocturne-light .issue-widget-sky::before',
+      '.issue-widget-nocturne .issue-widget-capsule-sky'
+    ]
+    for (const carrier of skyCarriers) {
+      expect(pausedSels, `隐藏时须逐选择器暂停：${HIDDEN} ${carrier}`).toContain(`${HIDDEN} ${carrier}`)
+    }
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
+    const rmStart = code.indexOf('@media (prefers-reduced-motion: reduce)', code.indexOf('.issue-widget-nocturne .issue-widget-sky,') - 1)
+    expect(rmStart, '票 07 段之后的减少动效块应存在').toBeGreaterThan(0)
+    const rmOpen = code.indexOf('{', rmStart)
+    let depth = 0
+    let rmClose = rmOpen
+    for (let i = rmOpen; i < code.length; i++) {
+      if (code[i] === '{') depth++
+      else if (code[i] === '}' && --depth === 0) {
+        rmClose = i
+        break
+      }
+    }
+    const rm = code.slice(rmStart, rmClose)
+    expect(rm, '减少动效块应存在').toContain('.issue-widget-sky::before')
+    const ruleBody = (selector: string): string => {
+      const at = rm.indexOf(selector)
+      if (at < 0) return ''
+      const open = rm.indexOf('{', at)
+      const close = rm.indexOf('}', open)
+      return close > open ? rm.slice(open + 1, close) : ''
+    }
+    for (const carrier of skyCarriers) {
+      const body = ruleBody(carrier)
+      expect(body, `减少动效时 ${carrier} 规则须存在`).not.toBe('')
+      expect(decl(body, 'animation'), `减少动效时 ${carrier} 须 animation:none（只用 paused 不算）`).toBe('none !important')
+    }
+    expect(rm, '减少动效块不得用 animation-play-state 代替撤动画').not.toMatch(/animation-play-state/)
   })
 
   it('③ 状态标记挂 documentElement，不挂内容根容器（.juya-root 的结构不变量）', () => {
@@ -8244,6 +8301,83 @@ describe('synthwave 期号日历守卫（票 04）', () => {
     expect(heads.length, '日历规则必须落在蒸汽梦核式段内').toBeGreaterThan(0)
     for (const head of heads) {
       expect(head, `日历规则必须限定 synthwave 作用域：${head}`).toContain('.issue-widget-synthwave')
+    }
+  })
+})
+
+describe('nocturne 阅读小组件天空与氛围守卫（票 07）', () => {
+  const skyStart = css.indexOf('\n.issue-widget-nocturne .issue-widget-sky,')
+  const sky = css.slice(skyStart, css.indexOf('/* ==== 滚动条风格适配', skyStart)).replace(/\/\*[\s\S]*?\*\//g, '')
+  const rules = [...sky.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({
+    head: m[1]!.trim().replace(/\s+/g, ' '),
+    sels: m[1]!.split(',').map((sel) => sel.trim().replace(/["']/g, '')).filter(Boolean),
+    body: m[2]!
+  }))
+  const animated = rules.filter((rule) => /animation(?:-name)?:\s*jy-noct-sky/.test(rule.body))
+
+  it('天空动画载体逐选择器暂停，减少动效复位，且不被冻结规则改写', () => {
+    expect(skyStart, '天空段应存在').toBeGreaterThan(0)
+    expect(animated.length, '应至少有条目中的天空动画承载规则').toBeGreaterThan(0)
+    for (const rule of animated) {
+      expect(rule.head, '天空动画须限定在小组件内').not.toMatch(/juya-scene|jynoct/)
+      expect(rule.head, '动画载体是天空层而非面板').not.toMatch(/\.issue-widget-panel/)
+    }
+    expect(rules.some((rule) => rule.sels.includes('.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-sky::before')), '暗侧天空动画载体应存在').toBe(true)
+    expect(rules.some((rule) => rule.sels.includes('.issue-widget-nocturne-light .issue-widget-sky::before')), '亮侧天空动画载体应存在').toBe(true)
+    expect(rules.some((rule) => rule.sels.includes('.issue-widget-nocturne .issue-widget-capsule-sky')), '胶囊天空动画载体应存在').toBe(true)
+    const pause = rules.find((rule) => rule.body.includes('animation-play-state: paused') && rule.sels.some((sel) => sel.startsWith('[data-app-hidden]')))
+    expect(pause, '逐选择器带 data-app-hidden 的暂停规则应存在').toBeTruthy()
+    expect(pause!.sels, '隐藏暂停须逐选择器带 data-app-hidden 前缀').toEqual(
+      expect.arrayContaining([
+        '[data-app-hidden] .issue-widget-nocturne .issue-widget-sky::before',
+        '[data-app-hidden] .issue-widget-nocturne .issue-widget-capsule-sky'
+      ])
+    )
+    const pausedSels = rules.filter((rule) => /animation-play-state:\s*paused/.test(rule.body)).flatMap((rule) => rule.sels)
+    for (const selector of [
+      '.issue-widget-nocturne:not([data-active=true]) .issue-widget-sky::before',
+      '.issue-widget.issue-widget-nocturne[data-expanded=false] .issue-widget-sky::before',
+      '.issue-widget-nocturne[data-sky=still] .issue-widget-sky::before',
+      '.issue-widget-nocturne[data-sky=still] .issue-widget-capsule-sky'
+    ]) expect(pausedSels, `${selector} 须暂停`).toContain(selector)
+    const reduced = [...sky.slice(sky.indexOf('@media (prefers-reduced-motion: reduce)')).matchAll(/([^{}]+)\{([^{}]*)\}/g)]
+    const still = reduced.find((m) => m[1]!.includes('.issue-widget-nocturne .issue-widget-sky::before'))
+    expect(decl(still?.[2] ?? '', 'animation'), '减少动效须显式 animation:none !important').toBe('none !important')
+    expect(decl(still?.[2] ?? '', 'transform'), '减少动效须复位晨雾漂移').toBe('none !important')
+    expect(still?.[1] ?? '', '减少动效须同时点名胶囊').toContain('.issue-widget-nocturne .issue-widget-capsule-sky')
+    expect(reduced.some((m) => m[2]!.includes('display: none') && (m[1]?.includes('.issue-widget-parallax') ?? false)), '减少动效须撤掉视差覆盖层').toBe(true)
+  })
+
+  it('指针只冻帧不改天空：载体 background 永不被冻结规则改写，冻结态视差归零', () => {
+    const layer = rules.find((rule) => rule.sels[0] === '.issue-widget-nocturne .issue-widget-sky' && rule.sels[1] === '.issue-widget-nocturne .issue-widget-capsule-sky')
+    expect(decl(layer?.body ?? '', 'pointer-events'), '装饰层不接收指针').toBe('none')
+    expect(decl(layer?.body ?? '', 'position'), '天空层须绝对定位在面板内').toBe('absolute')
+    expect(sky, '天空不得挂回既有面板 ::before/::after').not.toMatch(/\.issue-widget-panel::(?:before|after)/)
+    for (const rule of rules) {
+      if (!rule.sels.some((sel) => /issue-widget-sky::before$|capsule-sky$/.test(sel))) continue
+      if (!/pause|still|hidden|active|expanded/.test(rule.head)) continue
+      expect(rule.body, `冻结规则不得改写天空背景（${rule.head}）`).not.toMatch(/(?:^|;)\s*(?:animation|background(?:-image)?|opacity|filter|visibility|display)\s*:/)
+    }
+    const parallax = rules.find((rule) => rule.sels.includes('.issue-widget-nocturne .issue-widget-parallax'))
+    expect(parallax, '视差覆盖层规则应存在').toBeTruthy()
+    expect(decl(parallax!.body, 'position'), '视差层绝对定位').toBe('absolute')
+    expect(decl(parallax!.body, 'pointer-events'), '视差层不拦截输入').toBe('none')
+    expect(decl(parallax!.body, 'translate'), '视差只平移覆盖层').toMatch(/--nocturne-sky-dx/)
+    expect(parallax!.body, '视差不得用 transform/定位位移').not.toMatch(/transform\b|rotate|\bleft\s*:|\btop\s*:/)
+    const freeze = rules.find((rule) => rule.body.includes('--nocturne-sky-dx: 0px') && rule.sels.some((sel) => sel.includes('[data-sky=still]')))
+    expect(freeze, '冻结态须把视差位移钉回 0').toBeTruthy()
+    for (const token of ['--nocturne-sky-dx: 0px', '--nocturne-sky-dy: 0px', '--nocturne-edge-x: 0px', '--nocturne-edge-y: 0px']) {
+      expect(freeze!.body, `冻结态复位 ${token}`).toContain(token)
+    }
+    for (const extra of [`[data-app-hidden]`, `:not([data-active='true'])`, `[data-expanded='false']`]) {
+      const key = extra.replace(/'/g, '')
+      expect(freeze!.sels.some((sel) => sel.replace(/'/g, '').includes(key)), `冻结态 ${extra} 也须复位视差`).toBe(true)
+    }
+    for (const rule of rules) {
+      for (const match of rule.body.matchAll(/radial-gradient\(([^;]*)\)/g)) {
+        expect(match[1], `${rule.head} 的 radial-gradient 须带合法位置`).toMatch(/\bat\b/)
+      }
+      expect(rule.body, `${rule.head} 不得使用 anchor() 定位渐变（Chromium 不支持，背景会退化为 none）`).not.toMatch(/anchor\(/)
     }
   })
 })

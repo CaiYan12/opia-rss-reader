@@ -4658,6 +4658,8 @@
      面板左右会各露出一条没染色的竖带（2026-12-09 用户截图指出）。滚动手势与
      scroll-padding-bottom 不受影响，溢出内容仍可滚。 */
   scrollbar-width: none;
+  scroll-padding-block-start: 12px;
+  scroll-padding-block-end: 16px;
   border: 1px solid var(--jysw-w-seam);
   border-radius: 16px;
   color: var(--jysw-w-ink);
@@ -10884,6 +10886,7 @@
     1px 2px 0 rgb(95 82 66 / .06),
     inset 0 0 0 1px rgb(255 254 246 / .65);
   isolation: isolate;
+  scrollbar-width: none;
   transform-origin: top right;
   transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 0s;
 }
@@ -10916,7 +10919,8 @@
 }
 
 .issue-widget-editorial .issue-widget-panel::-webkit-scrollbar {
-  width: 5px;
+  width: 0;
+  height: 0;
 }
 
 .issue-widget-editorial .issue-widget-panel::-webkit-scrollbar-thumb {
@@ -11185,7 +11189,7 @@
 .issue-widget-editorial .issue-calendar-editorial {
   position: relative;
   margin-top: 8px;
-  padding: 13px 13px 10px;
+  padding: 13px 13px 17px;
   color: var(--ed-ink);
   border-top: 1px solid var(--ed-rule);
 }
@@ -11193,7 +11197,7 @@
 .issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial {
   margin-top: 0;
   padding-top: 18px;
-  padding-bottom: 12px;
+  padding-bottom: 19px;
   border-top: 0;
 }
 
@@ -11247,9 +11251,15 @@
 }
 
 .issue-widget-editorial .issue-calendar-editorial-number {
+  display: inline-block;
   font: italic 38px/.9 var(--ed-serif);
   font-variant-numeric: lining-nums;
-  letter-spacing: -.07em;
+  letter-spacing: -.06em;
+  white-space: nowrap;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-month {
+  gap: 7px;
 }
 
 .issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial-number {
@@ -11257,22 +11267,25 @@
 }
 
 .issue-widget-editorial .issue-calendar-editorial-slash {
-  width: 8px;
-  height: 26px;
+  width: 4px;
+  height: 25px;
   flex: none;
-  background: linear-gradient(72deg, transparent 39%, var(--ed-red) 42%, var(--ed-red) 57%, transparent 60%);
+  border-left: 1px solid var(--ed-red);
+  transform: skewX(-16deg);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-name {
   display: grid;
   min-width: 0;
   gap: 5px;
-  padding-left: 1px;
+  padding-left: 4px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-name b {
   color: var(--ed-ink);
   font: 700 8px/1 var(--ed-label);
+  font-style: normal;
+  font-synthesis: none;
   letter-spacing: .09em;
   white-space: nowrap;
 }
@@ -11280,6 +11293,8 @@
 .issue-widget-editorial .issue-calendar-editorial-name span {
   color: var(--ed-quiet);
   font: 10px/1 var(--ed-label);
+  font-style: normal;
+  font-synthesis: none;
   letter-spacing: .12em;
 }
 
@@ -11347,8 +11362,8 @@
 
 .issue-widget-editorial .issue-calendar-editorial-grid {
   grid-auto-rows: 28px;
-  row-gap: 1px;
-  padding-top: 4px;
+  row-gap: 0;
+  padding-top: 7px;
   align-items: center;
 }
 
@@ -11566,10 +11581,6 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 
   .issue-widget-editorial .issue-calendar-editorial-nav button,
   .issue-widget-editorial .issue-calendar-editorial-day {
-    transition: none !important;
-  }
-
-  .issue-widget-editorial .issue-widget-panel {
     transition: none !important;
   }
 

@@ -302,13 +302,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 展开后回到面板顶部：波普式、报刊式与蒸汽梦核式的单开收拢会改变面板高度，收起时的
       // 滚动位置在再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
       if (expanded && collapsible && panel.current) panel.current.scrollTop = 0
+      if (expanded && editorial && panel.current) panel.current.scrollLeft = 0
       if (nocturne && !expanded && document.activeElement !== capsule.current) {
         capsule.current?.toggleAttribute('data-pointer-focus', pointerFold)
       }
       target.current?.focus({ preventScroll: true })
       focusTarget.current = null
     }
-  }, [active, expanded, collapsible, nocturne, pointerFold])
+  }, [active, expanded, collapsible, nocturne, pointerFold, editorial])
 
   useEffect(() => {
     if (!active || wide || !expanded) return

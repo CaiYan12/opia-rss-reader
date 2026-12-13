@@ -10298,8 +10298,6 @@
 .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-sky::before {
   background:
     radial-gradient(42% 46% at 24% 4%, rgba(139, 151, 255, 0.22), transparent 72%),
-    radial-gradient(3px 3px at 22% 16%, rgba(255, 255, 255, 0.78) 0 30%, transparent 70%),
-    radial-gradient(2.4px 2.4px at 71% 12%, rgba(214, 236, 255, 0.62) 0 30%, transparent 70%),
     radial-gradient(58% 40% at 78% 26%, rgba(110, 123, 255, 0.12), transparent 74%),
     radial-gradient(70% 48% at 8% 58%, rgba(139, 151, 255, 0.16), transparent 72%);
 }
@@ -10309,19 +10307,58 @@
   position: absolute;
   inset: 0;
   border-radius: inherit;
+  background: linear-gradient(to bottom, #8b97ff, transparent clamp(0px, var(--nocturne-edge-y), 10%));
   opacity: 0.2;
-  background:
-    /*
-    linear-gradient(to top, #8b97ff, transparent clamp(0px, calc(-1 * var(--nocturne-edge-y)), 10%)),
-    linear-gradient(to right, #d6ecff, transparent clamp(0px, var(--nocturne-edge-x), 10%)),
-    linear-gradient(to left, #d6ecff, transparent clamp(0px, calc(-1 * var(--nocturne-edge-x)), 10%)),
-    */
-    linear-gradient(to bottom, #8b97ff, transparent clamp(0px, var(--nocturne-edge-y), 10%));
 }
 
 .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-sky {
   --nocturne-edge-x: calc(var(--nocturne-sky-dx, 0px) * -0.2);
   --nocturne-edge-y: calc(var(--nocturne-sky-dy, 0px) * -0.2);
+}
+
+.issue-widget-nocturne .issue-widget-stars {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 1;
+}
+
+/* 星点独立于视差父层：不继承 `.issue-widget-parallax` 的透明度，保持在原
+   22%/16%、71%/12% 位置。容器不挂动画，两颗星各用不同时长与负延迟独立明灭；
+   峰值 0.66 / 0.6 克制。指针视差只作用于下方的 `.issue-widget-parallax`。 */
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::before,
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+}
+
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::before {
+  background: radial-gradient(3px 3px at 22% 16%, rgba(255, 255, 255, 0.9) 0 30%, transparent 70%);
+  animation: jy-noct-sky-star-a 11s ease-in-out 1.3s infinite alternate;
+}
+
+.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::after {
+  background: radial-gradient(2.4px 2.4px at 71% 12%, rgba(214, 236, 255, 0.62) 0 30%, transparent 70%);
+  animation: jy-noct-sky-star-b 14s ease-in-out -4.7s infinite alternate;
+}
+
+@keyframes jy-noct-sky-star-a {
+  from {
+    opacity: 0.34;
+  }
+  to {
+    opacity: 0.66;
+  }
+}
+
+@keyframes jy-noct-sky-star-b {
+  from {
+    opacity: 0.46;
+  }
+  to {
+    opacity: 0.6;
+  }
 }
 
 @media (prefers-reduced-motion: no-preference) {
@@ -10348,11 +10385,16 @@
 }
 
 .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-parallax {
-  opacity: 0.3;
+  opacity: 1;
+  overflow: hidden;
   background:
-    radial-gradient(42% 46% at 24% 4%, rgba(139, 151, 255, 0.55), transparent 72%),
+    radial-gradient(42% 46% at 24% 4%, rgba(139, 151, 255, 0.165), transparent 72%),
     radial-gradient(5% 7% at 78% 26%, rgba(184, 200, 255, 0.5), transparent 100%),
     radial-gradient(4% 6% at 8% 58%, rgba(200, 170, 255, 0.35), transparent 100%);
+}
+
+.issue-widget-nocturne-light .issue-widget-stars {
+  display: none;
 }
 
 .issue-widget-nocturne-light .issue-widget-parallax {
@@ -10407,14 +10449,23 @@
 .issue-widget-nocturne:not([data-active='true']) .issue-widget-sky::before,
 .issue-widget-nocturne:not([data-active='true']) .issue-widget-capsule-sky,
 .issue-widget.issue-widget-nocturne[data-expanded='false'] .issue-widget-sky::before,
-.issue-widget.issue-widget-nocturne[data-expanded='true'] .issue-widget-capsule-sky {
+.issue-widget.issue-widget-nocturne[data-expanded='true'] .issue-widget-capsule-sky,
+[data-app-hidden] .issue-widget-nocturne .issue-widget-stars::before,
+[data-app-hidden] .issue-widget-nocturne .issue-widget-stars::after,
+[data-app-hidden] .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::before,
+[data-app-hidden] .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::after,
+.issue-widget-nocturne[data-sky='still'] .issue-widget-stars::before,
+.issue-widget-nocturne[data-sky='still'] .issue-widget-stars::after,
+.issue-widget-nocturne:not([data-active='true']) .issue-widget-stars::before,
+.issue-widget-nocturne:not([data-active='true']) .issue-widget-stars::after,
+.issue-widget.issue-widget-nocturne[data-expanded='false'] .issue-widget-stars::before,
+.issue-widget.issue-widget-nocturne[data-expanded='false'] .issue-widget-stars::after {
   animation-play-state: paused;
 }
 
 .issue-widget-nocturne[data-sky='still'],
-.issue-widget-nocturne[data-sky='still'] .issue-widget-sky-cursor,
+[data-app-hidden] .issue-widget-nocturne .issue-widget-parallax,
 [data-app-hidden] .issue-widget-nocturne,
-[data-app-hidden] .issue-widget-nocturne .issue-widget-sky-cursor,
 .issue-widget-nocturne:not([data-active='true']),
 .issue-widget.issue-widget-nocturne[data-expanded='false'] {
   --nocturne-sky-dx: 0px;
@@ -10425,7 +10476,9 @@
 
 @media (prefers-reduced-motion: reduce) {
   .issue-widget-nocturne .issue-widget-sky::before,
-  .issue-widget-nocturne .issue-widget-capsule-sky {
+  .issue-widget-nocturne .issue-widget-capsule-sky,
+  .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::before,
+  .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::after {
     animation: none !important;
     transform: none !important;
   }
@@ -10436,8 +10489,13 @@
   .issue-widget-nocturne .issue-widget-parallax {
     display: none;
   }
+  .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::before {
+    opacity: 0.52;
+  }
+  .issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::after {
+    opacity: 0.54;
+  }
   .issue-widget-nocturne[data-sky='still'],
-  .issue-widget-nocturne[data-sky='still'] .issue-widget-sky-cursor,
   .issue-widget-nocturne .issue-widget-panel {
     --nocturne-sky-dx: 0px;
     --nocturne-sky-dy: 0px;

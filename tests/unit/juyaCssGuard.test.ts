@@ -4375,9 +4375,12 @@ describe('nocturne 不可见暂停动画守卫（2026-10-20，#22 / SPEC 批次 
       return pausedSet.has(`${HIDDEN} ${scoped}`)
     }
     expect(pausedSels.some((sel) => sel.replace(/'/g, '') === '.issue-widget-nocturne:not([data-active=true]) .issue-widget-sky::before'), '非活跃天空须暂停').toBe(true)
+    for (const pseudo of ['::before', '::after']) {
+      expect(pausedSels, `星点 ${pseudo} 须被隐藏门点名`).toContain(`[data-app-hidden] .issue-widget-nocturne .issue-widget-stars${pseudo}`)
+    }
     expect(pausedSels, '隐藏天空须暂停').toContain('[data-app-hidden] .issue-widget-nocturne .issue-widget-sky::before')
     expect(pausedSels, '亮侧天空须暂停').toContain('[data-app-hidden] .issue-widget-nocturne-light .issue-widget-sky::before')
-    const uncovered = animationRules.flatMap((r) => r.sels).filter((s) => !covered(s))
+    const uncovered = animationRules.flatMap((r) => r.sels).filter((s) => !covered(s) && !pausedSet.has(`${HIDDEN} ${s}`))
     expect(uncovered, '动画载体必须逐一暂停（animation-play-state 不继承）——上面列出漏项').toEqual(
       []
     )
@@ -8380,6 +8383,173 @@ describe('nocturne 阅读小组件天空与氛围守卫（票 07）', () => {
       expect(rule.body, `${rule.head} 不得使用 anchor() 定位渐变（Chromium 不支持，背景会退化为 none）`).not.toMatch(/anchor\(/)
     }
   })
+})
+
+describe('nocturne 评审修复守卫（第 7 步 S1 / S3 / R1）', () => {
+  const source = readFileSync(join(process.cwd(), 'src/renderer/components/IssueWidget.tsx'), 'utf-8')
+  const rules = cssRules()
+  const ruleFor = (selector: string) => rules.find((rule) => rule.text === selector)
+
+  it('S1：风格条件由变体集合派生，各集合与改动前逐项等价', () => {
+    const sets = widgetVariantSets(source)
+    const collapsible = ['y2k-light', 'y2k-dark', 'pop-light', 'pop-dark', 'newsprint90s-light', 'newsprint90s-dark', 'synthwave-light', 'synthwave-dark', 'nocturne-light', 'nocturne-dark']
+    expect(sets.styleIds.sort()).toEqual(['folio', 'newsprint90s', 'nocturne', 'pop', 'synthwave', 'y2k'])
+    for (const [style, ids] of Object.entries(sets.variants)) expect([...ids].sort(), style).toEqual([`${style}-light`, `${style}-dark`].sort())
+    expect(sets.y2k).toEqual(['y2k-light', 'y2k-dark'])
+    expect(sets.collapsible.sort()).toEqual([...collapsible].sort())
+    expect(sets.clockOnly.sort()).toEqual([...collapsible].sort())
+    expect(sets.calendarOnly.sort()).toEqual(collapsible.filter((id) => !id.startsWith('y2k-')).sort())
+    expect(sets.y2kClass).toBe('issue-widget-y2k')
+    expect(sets.nocturneLightClass).toBe('issue-widget-nocturne-light')
+    expect(sets.clockOnly, '单开时钟集合不得另起一份清单').toEqual(sets.collapsible)
+    expect(source.split(/\r?\n/).filter((line) => /variantId === '[^']+-light' \|\| variantId === '[^']+-dark'/.test(line))).toEqual([])
+  })
+
+  it('S3：星点仍在独立层，不继承视差父层的 0.3 / 负 inset；无旧 cursor，指针不触发重渲染', () => {
+    expect(ruleFor('.issue-widget-nocturne .issue-widget-stars'), '星点独立父层存在').toBeTruthy()
+    expect(decl(ruleFor('.issue-widget-nocturne .issue-widget-stars')?.body ?? '', 'inset'), '星点层不从负 inset 取样').toBe('0')
+    expect(decl(ruleFor('.issue-widget-nocturne .issue-widget-stars')?.body ?? '', 'opacity'), '容器自身不继承 0.3').toBe('1')
+    expect(css, '旧 cursor CSS 已清除').not.toContain('issue-widget-sky-cursor')
+    expect(source, '不再渲染 cursor 元素或状态').not.toMatch(/issue-widget-sky-cursor|setPointerSky|data-sky-pointer/)
+  })
+
+  it('R1：两颗星在独立层原位置各自明灭，错相、克制；极光另用一组关键帧', () => {
+    const base = ruleFor('.issue-widget-nocturne .issue-widget-stars')
+    const a = ruleFor('.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::before')
+    const b = ruleFor('.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars::after')
+    expect(decl(a?.body ?? '', 'background'), '第一颗星保持 22%/16%').toContain('at 22% 16%')
+    expect(decl(b?.body ?? '', 'background'), '第二颗星保持 71%/12%').toContain('at 71% 12%')
+    const timing = (body: string) => decl(body, 'animation').split(/\s+/)
+    const ta = timing(a?.body ?? '')
+    const tb = timing(b?.body ?? '')
+    expect(ta[0], '第一颗星独立动画').toBe('jy-noct-sky-star-a')
+    expect(tb[0], '第二颗星独立动画').toBe('jy-noct-sky-star-b')
+    expect(Number.parseFloat(ta[1] ?? ''), '两颗星时长各自独立且不等').not.toBe(Number.parseFloat(tb[1] ?? ''))
+    expect(Number.parseFloat(ta[3] ?? ''), '两颗星各自负延迟，相位错开').not.toBe(Number.parseFloat(tb[3] ?? ''))
+    expect(decl(base?.body ?? '', 'opacity'), '容器不继承视差父层的 0.3').toBe('1')
+    for (const body of [a?.body ?? '', b?.body ?? '']) {
+      expect(body, '星点不随视差位移').not.toMatch(/\b(?:translate|transform)\s*:/)
+      for (const value of body.matchAll(/opacity:\s*([\d.]+)/g)) expect(Number.parseFloat(value[1])).toBeLessThanOrEqual(0.78)
+    }
+    for (const rule of rules) {
+      if (!/^\.issue-widget-nocturne:not\(\.issue-widget-nocturne-light\)[^{]*\.issue-widget-parallax::(?:before|after)$/.test(rule.text)) continue
+      expect(decl(rule.body, 'background'), `视差伪元素不得挂星点：${rule.text}`).not.toContain('radial-gradient')
+    }
+    expect(rules.filter((rule) => decl(rule.body, 'animation').startsWith('jy-noct-sky-aurora')).length, '极光独立明灭').toBe(1)
+  })
+
+  it('R1：独立星点层自身明灭，视差父层不得整体压暗三成', () => {
+    const stars = rules.find((rule) => rule.text === '.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars')
+    expect(stars?.body ?? '', '星点容器不共享帧').not.toMatch(/\banimation\s*:/)
+    expect(decl(ruleFor('.issue-widget-nocturne .issue-widget-stars')?.body ?? '', 'opacity'), '容器不得整体压暗').toBe('1')
+    for (const [name, from, to] of [['jy-noct-sky-star-a', '0.34', '0.66'], ['jy-noct-sky-star-b', '0.46', '0.6']]) {
+      const start = css.indexOf(`@keyframes ${name}`)
+      const frames = css.slice(start, css.indexOf('\n}', css.indexOf('\n}', start) + 1))
+      expect(frames.match(/\bfrom\s*\{[^}]*opacity:\s*([\d.]+)/)?.[1], `${name} 起始明度`).toBe(from)
+      expect(frames.match(/\bto\s*\{[^}]*opacity:\s*([\d.]+)/)?.[1], `${name} 峰值明度`).toBe(to)
+      expect([from, to].every((value) => Number.parseFloat(value) <= 0.78), `${name} 峰值克制`).toBe(true)
+    }
+    const parallax = ruleFor('.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-parallax')
+    expect(decl(parallax?.body ?? '', 'opacity'), '视差层 opacity 1 不放大背景').toBe('1')
+    for (const rule of rules) {
+      if (!/^\.issue-widget-nocturne:not\(\.issue-widget-nocturne-light\) \.issue-widget-parallax$/.test(rule.text)) continue
+      expect(decl(rule.body, 'background'), '视差层不再承载星点').not.toContain('at 22% 16%')
+      expect(decl(rule.body, 'background'), '视差层不再承载星点').not.toContain('at 71% 12%')
+    }
+  })
+
+  it('R1：减少动效静态可见；隐藏、收起、非活跃两层星点均暂停', () => {
+    const reduced = rules.filter((rule) => /@media \(prefers-reduced-motion: reduce\)$/.test(rule.context))
+    for (const [pseudo, opacity] of [['::before', '0.52'], ['::after', '0.54']]) {
+      const target = `.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-stars${pseudo}`
+      const grouped = reduced.find((rule) => rule.text.split(',').map((text) => text.trim()).includes(target))
+      expect(grouped, `reduce 停帧点名 ${pseudo}`).toBeTruthy()
+      expect(decl(grouped?.body ?? '', 'animation'), `${pseudo} 减少动效停帧`).toBe('none !important')
+      const found = reduced.find((rule) => rule.text === target)
+      expect(found, `reduce 保留 ${pseudo} 静态明度`).toBeTruthy()
+      expect(decl(found?.body ?? '', 'opacity'), `${pseudo} 静态可见`).toBe(opacity)
+    }
+    const paused = rules.filter((rule) => decl(rule.body, 'animation') === 'none !important' || decl(rule.body, 'animation-play-state') === 'paused').flatMap((rule) => rule.text.split(',').map((text) => text.trim()))
+    for (const state of ['[data-app-hidden]', `[data-sky='still']`, `:not([data-active='true'])`, `[data-expanded='false']`]) {
+      for (const pseudo of ['::before', '::after']) {
+        expect(paused.some((text) => text.includes(state) && text.endsWith(`.issue-widget-stars${pseudo}`)), `${state} ${pseudo} 暂停`).toBe(true)
+      }
+    }
+    expect(rules.some((rule) => /@media \(prefers-reduced-motion: reduce\)$/.test(rule.context) && rule.text === '.issue-widget-nocturne .issue-widget-parallax' && decl(rule.body, 'display') === 'none'), '减少动效隐藏视差层').toBe(true)
+  })
+
+  it('R1：暗侧视差父层离开归零，不遗留 0.3×位移的边框', () => {
+    const reset = rules.filter((rule) => decl(rule.body, '--nocturne-sky-dx') === '0px' && decl(rule.body, '--nocturne-sky-dy') === '0px')
+    const resetSelectors = reset.flatMap((rule) => rule.text.split(',').map((text) => text.trim()))
+    for (const selector of ['[data-app-hidden]', '[data-sky=\'still\']', ':not([data-active=\'true\'])', '[data-expanded=\'false\']']) {
+      expect(resetSelectors.filter((text) => text.includes(selector)).length, `${selector} 有物理归零规则`).toBeGreaterThan(0)
+    }
+    expect(reset.some((rule) => rule.text.includes('.issue-widget-parallax') && rule.text.includes('[data-app-hidden]')), '隐藏时视差层本身归零').toBe(true)
+    const effect = rules.find((rule) => rule.text === '.issue-widget-nocturne:not(.issue-widget-nocturne-light) .issue-widget-parallax')
+    expect(decl(effect?.body ?? '', 'overflow'), '视差放大 0.165 后不得溢出边框').toBe('hidden')
+  })
+
+  function cssRules(src = css): Array<{ text: string; body: string; context: string }> {
+    const clean = src.replace(/\/\*[\s\S]*?\*\//g, (comment) => comment.replace(/[^\n]/g, ' '))
+    const out: Array<{ text: string; body: string; context: string }> = []
+    const stack: string[] = []
+    let start = 0
+    for (let i = 0; i < clean.length; i++) {
+      if (clean[i] === '{') {
+        const head = clean.slice(start, i).trim().replace(/\s+/g, ' ')
+        if (head.startsWith('@')) stack.push(head)
+        else {
+          let depth = 1
+          let end = i + 1
+          for (; end < clean.length && depth; end++) {
+            if (clean[end] === '{') depth++
+            else if (clean[end] === '}') depth--
+          }
+          out.push({ text: head, body: clean.slice(i + 1, end - 1), context: stack.join(' > ') })
+          i = end - 1
+        }
+        start = i + 1
+      } else if (clean[i] === '}') {
+        stack.pop()
+        start = i + 1
+      } else if (clean[i] === ';') start = i + 1
+    }
+    return out
+  }
+
+  function widgetVariantSets(src: string): {
+    styleIds: string[]
+    variants: Record<string, string[]>
+    y2k: string[]
+    collapsible: string[]
+    clockOnly: string[]
+    calendarOnly: string[]
+    y2kClass: string
+    nocturneLightClass: string
+  } {
+    const values = (name: string): string[] => {
+      const declaration = new RegExp(`const ${name}[^=\\n]* = \\[`).exec(src)
+      const open = declaration ? declaration.index : -1
+      if (open < 0) return []
+      const close = src.indexOf('\n]', open)
+      return [...src.slice(open, close).matchAll(/'([a-z0-9-]+)'/g)].map((match) => match[1]!)
+    }
+    const table = src.slice(src.indexOf('const styleVariants'), src.indexOf('\n}', src.indexOf('const styleVariants')))
+    const variants = Object.fromEntries([...table.matchAll(/^\s{2}(\w+): \[([^\]]*)\]/gm)].map((match) => [
+      match[1]!,
+      [...match[2]!.matchAll(/'([a-z0-9-]+)'/g)].map((id) => id[1]!)
+    ]))
+    return {
+      styleIds: Object.keys(variants),
+      variants,
+      y2k: variants.y2k ?? [],
+      collapsible: values('collapsibleIds'),
+      clockOnly: values('collapsibleIds'),
+      calendarOnly: values('singleOpenCalendarIds'),
+      y2kClass: src.match(/y2k: '(issue-widget-y2k)'/)?.[1] ?? '',
+      nocturneLightClass: src.match(/nocturneLight: '(issue-widget-nocturne-light)'/)?.[1] ?? ''
+    }
+  }
 })
 
 describe('synthwave 亮侧 A+B 日期键守卫（2026-12-10）', () => {

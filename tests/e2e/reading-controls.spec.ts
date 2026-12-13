@@ -1,10 +1,20 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { mkdirSync, writeFileSync } from 'node:fs'
 import { inflateSync } from 'node:zlib'
-import { DEFAULT_SETTINGS } from '../../src/shared/types'
+import { DEFAULT_SETTINGS, type Article } from '../../src/shared/types'
 import { juyaArticle } from './helpers'
 import { getPlatformFontsForSelector } from './platform-fonts'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
+
+/** Nocturne 日历/胶囊夹具共用：期号链接同时作 guid，标题与发布日期由同一天派生。 */
+function nocturneIssue(date: string): Article {
+  return juyaArticle({
+    guid: `https://daily.juya.uk/issues/${date}/`,
+    link: `https://daily.juya.uk/issues/${date}/`,
+    title: date,
+    pubDate: `${date}T08:00:00Z`
+  })
+}
 
 /** 读取 transform 的平移量（`matrix(a, b, c, d, tx, ty)` 的 tx/ty；`none` 视作 0）。
  *
@@ -995,15 +1005,7 @@ for (const nocturne of ['light', 'dark'] as const) {
 test.describe('暗夜精修式期号日历 Nocturne04', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  const issue = (date: string): ReturnType<typeof juyaArticle> =>
-    juyaArticle({
-      guid: `https://daily.juya.uk/issues/${date}/`,
-      link: `https://daily.juya.uk/issues/${date}/`,
-      title: date,
-      pubDate: `${date}T08:00:00Z`
-    })
-
-  const loaded = async (page: Page, nocturne: 'light' | 'dark', articles = [juyaArticle(), issue('2026-08-27'), issue('2026-09-02')]) => {
+  const loaded = async (page: Page, nocturne: 'light' | 'dark', articles = [juyaArticle(), nocturneIssue('2026-08-27'), nocturneIssue('2026-09-02')]) => {
     const widgets = DEFAULT_SETTINGS.readingWidgets
     await loadApp(page, 'default', {
       articles,
@@ -1028,7 +1030,7 @@ test.describe('暗夜精修式期号日历 Nocturne04', () => {
       await page.setViewportSize({ width: 1600, height: 900 })
       await page.emulateMedia({ reducedMotion: 'reduce' })
       await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
-      const { panel, calendar } = await loaded(page, nocturne, [juyaArticle(), issue('2026-09-27'), issue('2026-08-27')])
+      const { panel, calendar } = await loaded(page, nocturne, [juyaArticle(), nocturneIssue('2026-09-27'), nocturneIssue('2026-08-27')])
       const grid = calendar.locator('.issue-calendar-grid')
       const prev = calendar.getByRole('button', { name: '上个月' })
       const next = calendar.getByRole('button', { name: '下个月' })
@@ -1103,7 +1105,7 @@ test.describe('暗夜精修式期号日历 Nocturne04', () => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
-    const { panel, calendar } = await loaded(page, 'dark', [juyaArticle(), issue('2026-08-27'), issue('2026-10-02')])
+    const { panel, calendar } = await loaded(page, 'dark', [juyaArticle(), nocturneIssue('2026-08-27'), nocturneIssue('2026-10-02')])
     const prev = calendar.getByRole('button', { name: '上个月' })
     const next = calendar.getByRole('button', { name: '下个月' })
     const scroller = activeTab(page).locator('.view-scroll')
@@ -1148,21 +1150,13 @@ test.describe('暗夜精修式期号日历 Nocturne04', () => {
 test.describe('暗夜精修式日历反馈 Nocturne05', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  const issue = (date: string): ReturnType<typeof juyaArticle> =>
-    juyaArticle({
-      guid: `https://daily.juya.uk/issues/${date}/`,
-      link: `https://daily.juya.uk/issues/${date}/`,
-      title: date,
-      pubDate: `${date}T08:00:00Z`
-    })
-
   const loaded = async (page: Page, nocturne: 'light' | 'dark', reducedMotion: 'reduce' | 'no-preference') => {
     const widgets = DEFAULT_SETTINGS.readingWidgets
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion })
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
     await loadApp(page, 'default', {
-      articles: [juyaArticle(), issue('2026-08-27'), issue('2026-09-27'), issue('2026-10-02'), issue('2026-12-02')],
+      articles: [juyaArticle(), nocturneIssue('2026-08-27'), nocturneIssue('2026-09-27'), nocturneIssue('2026-10-02'), nocturneIssue('2026-12-02')],
       settings: {
         themeMode: nocturne,
         juyaLightStyleId: 'nocturne',
@@ -1343,21 +1337,13 @@ test.describe('暗夜精修式日历反馈 Nocturne05', () => {
 test.describe('暗夜精修式胶囊与窄窗 Nocturne06', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  const issue = (date: string): ReturnType<typeof juyaArticle> =>
-    juyaArticle({
-      guid: `https://daily.juya.uk/issues/${date}/`,
-      link: `https://daily.juya.uk/issues/${date}/`,
-      title: date,
-      pubDate: `${date}T08:00:00Z`
-    })
-
   const loaded = async (page: Page, width: number, clock: boolean, calendar: boolean, expanded = true, themeMode: 'light' | 'dark' = 'dark') => {
     await page.setViewportSize({ width, height: width < 1200 ? 560 : 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
     const widgets = DEFAULT_SETTINGS.readingWidgets
     await loadApp(page, 'default', {
-      articles: [juyaArticle(), issue('2026-08-27'), issue('2026-09-02')],
+      articles: [juyaArticle(), nocturneIssue('2026-08-27'), nocturneIssue('2026-09-02')],
       settings: {
         themeMode,
         juyaLightStyleId: 'nocturne',
@@ -1604,7 +1590,6 @@ test.describe('暗夜精修式天空与氛围 Nocturne07', () => {
         for (const vertical of [0.08, 0.5, 0.92]) {
           if (horizontal === 0.5 && vertical === 0.5) continue
           await panel.hover({ position: { x: box.width * horizontal, y: box.height * vertical } })
-          await expect(root).toHaveAttribute('data-sky-pointer', 'true')
           await expect(panel.locator('.issue-widget-parallax')).not.toHaveCSS('translate', '0px')
           expect(await size()).toEqual(baseline)
         }
@@ -1653,6 +1638,31 @@ test.describe('暗夜精修式天空与氛围 Nocturne07', () => {
     const shot = await sky.screenshot()
     const box = (await sky.boundingBox())!
     return { bytes: shot.length, height: box.height, width: box.width }
+  }
+  /** 指针每次移动都触发一帧的整棵浮窗重渲染：在面板、天空层、视差层各插一支不承载视觉的探针，
+   *  并记录视差层的 `translate`。只写 CSS 变量时探针保留、位移持续改变；若 pointermove 回到 setState，
+   *  React 会以新的 DOM 抹掉探针。 */
+  type PointerTrace = HTMLElement & {
+    moveTrace?: { count: number; parallax: string[]; keeps: boolean[] }
+  }
+  const tracePointerMoves = (sky: Locator) => sky.evaluate((element) => {
+    const host = element as PointerTrace
+    const parallax = element.querySelector<HTMLElement>('.issue-widget-parallax')!
+    const trace = host.moveTrace = { count: 0, parallax: [], keeps: [] }
+    host.addEventListener('pointermove', () => {
+      trace.count += 1
+      trace.parallax.push(getComputedStyle(parallax).translate)
+      trace.keeps.push(element.hasAttribute('data-probe') && parallax.isConnected)
+    })
+    element.setAttribute('data-probe', '')
+    parallax.setAttribute('data-probe', '')
+  })
+  const readPointerTrace = async (sky: Locator, label: string) => {
+    const trace = await sky.evaluate((element) => (element as PointerTrace).moveTrace)
+    expect(trace?.count ?? 0, `${label} 确有 pointermove 生效`).toBeGreaterThan(1)
+    expect(trace!.keeps.every(Boolean), `${label} 指针移动不得替换浮窗 DOM（不得 setState 重渲染）`).toBe(true)
+    expect(new Set(trace!.parallax).size, `${label} 视差随指针连续改变`).toBeGreaterThan(1)
+    expect(await sky.evaluate((element) => element.hasAttribute('data-probe')), `${label} 面板探针仍在`).toBe(true)
   }
 
   test('天空在滚动前后都可见，收起、隐藏与非活跃时暂停，减少动效时指针不再产生位移', async ({ page }, testInfo) => {
@@ -1759,14 +1769,20 @@ test.describe('暗夜精修式天空与氛围 Nocturne07', () => {
     await page.mouse.move(panelBox.x + panelBox.width / 4, panelBox.y + 40)
     await expect(skyLayer, '移入时视差和顶光渐进跟随').toHaveAttribute('data-test-moves', '1')
     await expect.poll(async () => sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim())).not.toBe(restSky.dx)
+    await tracePointerMoves(sky)
+    const pointerEntry = await skyStyle(sky)
+    for (let step = 1; step <= 6; step++) {
+      await page.mouse.move(panelBox.x + panelBox.width * (0.25 + step * 0.05), panelBox.y + 40, { steps: 2 })
+    }
+    await readPointerTrace(sky, '指针连续移动后')
     const hoverSky = await skyDetail('指针进入时')
     expect(hoverSky.dx, '指针进入后视差位移随指针改变').not.toBe(restSky.dx)
+    expect(hoverSky.translate, '视差层位置随指针移动，而非指针进入时的初值').not.toBe(pointerEntry.translate)
     expect(hoverSky.translate, '视差层位置随指针移动').not.toBe(restSky.translate)
     expect(hoverSky.animation, '指针视差不得撤掉天空动画载体').toContain('jy-noct-sky-')
     expect(hoverSky.background, '指针视差不得改变天空渐变').toBe(restSky.background)
     await page.mouse.move(4, 4)
     await expect(skyLayer, '移出时视差和顶光渐进复位').toHaveAttribute('data-test-moves', '2')
-    await expect.poll(async () => sky.evaluate((el) => el.querySelectorAll('.issue-widget-sky-cursor').length)).toBe(0)
     const leftSky = await skyDetail('指针离开后')
     expect(leftSky.dx, '指针离开后视差归零').toBe(restSky.dx)
     const px = (v: string) => (v.match(/-?[\d.]+px/g) ?? ['0px']).map((n) => Number.parseFloat(n))
@@ -1782,7 +1798,6 @@ test.describe('暗夜精修式天空与氛围 Nocturne07', () => {
     const stillPos = '0px'
     await page.mouse.move(panelBox.x + 24, panelBox.y + 24)
     await page.mouse.move(panelBox.x + panelBox.width - 24, panelBox.y + panelBox.height - 24, { steps: 4 })
-    expect(await sky.evaluate((el) => el.querySelectorAll('.issue-widget-sky-cursor').length), '冻结态不挂指针锚点').toBe(0)
     expect(await sky.evaluate((el) => getComputedStyle(el).getPropertyValue('--nocturne-sky-dx').trim()), '冻结态指针位置不变').toBe(stillPos)
     expect(await sky.evaluate((el) => el.querySelectorAll('.issue-widget-parallax').length), '减少动效不渲染视差层').toBe(0)
     await page.mouse.move(4, 4)

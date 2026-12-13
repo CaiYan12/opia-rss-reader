@@ -42,6 +42,47 @@ const POP_INSET = INSET + 10
  *
  *  千禧网页式只有单开时钟的收拢规则（`[data-clock-only]`），波普式两种单开都收拢
  *  （票 03）。属性按变体分别赋值，避免某个风格拿到本不属于它的形态标识。 */
+const styleVariants: Record<'folio' | 'y2k' | 'pop' | 'newsprint90s' | 'synthwave' | 'nocturne', readonly JuyaStyleVariantId[]> = {
+  folio: ['folio-light', 'folio-dark'],
+  y2k: ['y2k-light', 'y2k-dark'],
+  pop: ['pop-light', 'pop-dark'],
+  newsprint90s: ['newsprint90s-light', 'newsprint90s-dark'],
+  synthwave: ['synthwave-light', 'synthwave-dark'],
+  nocturne: ['nocturne-light', 'nocturne-dark']
+}
+type StyleId = keyof typeof styleVariants
+const collapsibleIds: readonly JuyaStyleVariantId[] = [
+  'y2k-light',
+  'y2k-dark',
+  'pop-light',
+  'pop-dark',
+  'newsprint90s-light',
+  'newsprint90s-dark',
+  'synthwave-light',
+  'synthwave-dark',
+  'nocturne-light',
+  'nocturne-dark'
+]
+const singleOpenCalendarIds: readonly JuyaStyleVariantId[] = [
+  'pop-light',
+  'pop-dark',
+  'newsprint90s-light',
+  'newsprint90s-dark',
+  'synthwave-light',
+  'synthwave-dark',
+  'nocturne-light',
+  'nocturne-dark'
+]
+const variantClass: Record<StyleId | 'nocturneLight', string> = {
+  folio: 'issue-widget-folio',
+  y2k: 'issue-widget-y2k',
+  pop: 'issue-widget-pop',
+  newsprint90s: 'issue-widget-newsprint',
+  synthwave: 'issue-widget-synthwave',
+  nocturne: 'issue-widget-nocturne',
+  nocturneLight: 'issue-widget-nocturne-light'
+}
+
 export function IssueWidget({ article, widgets, scroller, active, zoom, variantId, onOpen }: {
   article: Article
   widgets: ReadingWidgetSettings
@@ -67,38 +108,33 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const [refractionMap, setRefractionMap] = useState('')
   const [refractionSize, setRefractionSize] = useState<{ width: number; height: number; radius: number } | null>(null)
   const [calmMotion, setCalmMotion] = useState(false)
-  const [pointerSky, setPointerSky] = useState<{ x: number; y: number } | null>(null)
   const rawId = useId()
   const refractFilterId = useMemo(() => refractionFilterId(rawId), [rawId])
   const expanded = wide ? preferred : temporary
-  const folio = variantId === 'folio-light' || variantId === 'folio-dark'
-  const y2k = variantId === 'y2k-light' || variantId === 'y2k-dark'
-  const pop = variantId === 'pop-light' || variantId === 'pop-dark'
+  const styles = (Object.keys(styleVariants) as StyleId[]).filter((style) =>
+    variantId !== undefined && styleVariants[style].includes(variantId)
+  )
+  const folio = styles.includes('folio')
+  const y2k = styles.includes('y2k')
+  const pop = styles.includes('pop')
   // 90 年代报刊式（票 02）：钩子可选且默认关闭 —— 只有实际生效的报刊式变体才追加专属类与
   // 变体标识；其余七种风格与通用阅读（variantId 为 undefined）拿不到任何报刊式样式。
-  const newsprint = variantId === 'newsprint90s-light' || variantId === 'newsprint90s-dark'
-  const synthwave = variantId === 'synthwave-light' || variantId === 'synthwave-dark'
-  const nocturne = variantId === 'nocturne-light' || variantId === 'nocturne-dark'
+  const newsprint = styles.includes('newsprint90s')
+  const synthwave = styles.includes('synthwave')
+  const nocturne = styles.includes('nocturne')
+  const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
   let capsuleTitle = (folio || y2k || pop) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
-  if (y2k && widgets.clock.enabled) {
-    capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
-  }
-  // 蒸汽梦核式（票 06）：短签按已开启的内容收窄，悬停标题跟着说明展开后能看到什么；
+  // 千禧网页式、蒸汽梦核式与暗夜精修式：短签按已开启的内容收窄，悬停标题跟着说明展开后能看到什么；
   // 可访问名称仍走 aria-label「展开阅读小组件」，只有 title 随形态变化。
-  if (synthwave) {
+  if (y2k || synthwave || nocturne) {
     if (widgets.clock.enabled) {
       capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
     } else {
       capsuleTitle = '展开期号日历'
     }
-  }
-  if (nocturne) {
-    capsuleTitle = widgets.clock.enabled
-      ? widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
-      : '展开期号日历'
   }
 
   useLayoutEffect(() => {
@@ -115,7 +151,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08；
       // 蒸汽梦核式双开 224 / 单开日历 194 / 单开时钟随内容，票 06）；
       // 其余变体仍按共享常量判宽，保持原有行为。
-      const panelWidth = y2k || pop || newsprint || synthwave || nocturne ? surface.offsetWidth : WIDTH
+      const panelWidth = collapsible ? surface.offsetWidth : WIDTH
       if (nocturne) root.current?.style.setProperty('--nocturne-surface-height', `${surface.offsetHeight}px`)
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
       // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
@@ -134,12 +170,12 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     resize.observe(column)
     // 报刊式与蒸汽梦核式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并
     // 观察，否则收起态下不会重新判定（报刊式票 08；蒸汽梦核式票 06）。
-    if (y2k || pop || newsprint || synthwave || nocturne) resize.observe(surface, { box: 'border-box' })
+    if (collapsible) resize.observe(surface, { box: 'border-box' })
     return () => {
       resize.disconnect()
       if (nocturne) root.current?.style.removeProperty('--nocturne-surface-height')
     }
-  }, [active, article.guid, preferred, scroller, temporary, variantId, y2k, pop, newsprint, synthwave, nocturne, zoom])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom])
 
   // 票 02 四层架构的 optics 层：位移贴图必须随面板**实际尺寸**重建。
   //
@@ -166,11 +202,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     skyRoot.style.setProperty('--nocturne-sky-dy', '0px')
   }, [calmMotion, expanded, active])
 
+  // 指针视差只写 CSS 变量：pointermove 不再 setState，避免每次移动都重渲染整棵浮窗与时钟/日历。
   useEffect(() => {
-    if (!nocturne || !active || calmMotion) {
-      setPointerSky(null)
-      return
-    }
+    if (!nocturne || !active || calmMotion) return
     const surface = panel.current
     if (!surface) return
     let live = expanded
@@ -192,25 +226,19 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     }
     const track = (event: PointerEvent): void => {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        setPointerSky(null)
         setOffset(0, 0)
         return
       }
       if (!live || (event.target instanceof Node && !surface.contains(event.target))) {
-        if (live) {
-          setPointerSky(null)
-          setOffset(0, 0)
-        }
+        if (live) setOffset(0, 0)
         return
       }
       const box = surface.getBoundingClientRect()
       if (!box.width || !box.height) return
-      setPointerSky({ x: event.clientX - box.left, y: event.clientY - box.top })
       setOffset(event.clientX - box.left - box.width / 2, event.clientY - box.top - box.height / 2)
     }
     const follow = (): void => {
       live = expanded
-      setPointerSky(null)
       setOffset(0, 0)
     }
     follow()
@@ -263,18 +291,17 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     if (expected === focusTarget.current) {
       // 展开后回到面板顶部：波普式、报刊式与蒸汽梦核式的单开收拢会改变面板高度，收起时的
       // 滚动位置在再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
-      if (expanded && (y2k || pop || newsprint || synthwave || nocturne) && panel.current) panel.current.scrollTop = 0
+      if (expanded && collapsible && panel.current) panel.current.scrollTop = 0
       if (nocturne && !expanded && document.activeElement !== capsule.current) {
         capsule.current?.toggleAttribute('data-pointer-focus', pointerFold)
       }
       target.current?.focus({ preventScroll: true })
       focusTarget.current = null
     }
-  }, [active, expanded, y2k, pop, newsprint, synthwave, nocturne, pointerFold])
+  }, [active, expanded, collapsible, nocturne, pointerFold])
 
   useEffect(() => {
     if (!active || wide || !expanded) return
-    setPointerSky(null)
     const dismiss = (event: PointerEvent): void => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) {
         setPointerFold(nocturne)
@@ -354,16 +381,15 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
       <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${folio ? ' issue-widget-folio' : ''}${y2k ? ' issue-widget-y2k' : ''}${pop ? ' issue-widget-pop' : ''}${newsprint ? ' issue-widget-newsprint' : ''}${synthwave ? ' issue-widget-synthwave' : ''}${nocturne ? ' issue-widget-nocturne' : ''}${variantId === 'nocturne-light' ? ' issue-widget-nocturne-light' : ''}`}
+      className={`issue-widget absolute top-2 z-30${styles.map((style) => ` ${variantClass[style]}`).join('')}${variantId === 'nocturne-light' ? ` ${variantClass.nocturneLight}` : ''}`}
       style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={(folio || nocturne) && pointerFold ? true : undefined}
       data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne ? variantId : undefined}
       data-active={nocturne ? active : undefined}
       data-sky={nocturne ? (calmMotion ? 'still' : 'animated') : undefined}
-      data-sky-pointer={pointerSky && !calmMotion ? true : undefined}
-      data-clock-only={(y2k || pop || newsprint || synthwave || nocturne) && clockOnly ? true : undefined}
-      data-calendar-only={(pop || newsprint || synthwave || nocturne) && calendarOnly ? true : undefined}
+      data-clock-only={collapsible && clockOnly ? true : undefined}
+      data-calendar-only={(variantId !== undefined && singleOpenCalendarIds.includes(variantId) && calendarOnly) ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
           focusTarget.current = null
@@ -430,20 +456,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           // 蒸汽梦核式不挂这组工具类：面板的 box-shadow 由 juya.css 定义（暗缝 + 四边内高光 + 底缘内影），
           // 而 hover:shadow-md 在产物里排在 juya.css 之后、特异性又相同 —— 悬停时会把整套内阴影
           // 整体换成 Tailwind 的外阴影（2026-12-09 用户验收：面板悬停「内阴影变外阴影、突变」）。
-          (folio || y2k || newsprint || synthwave || nocturne ? '' : ' shadow-sm hover:shadow-md')
+          (collapsible ? '' : ' shadow-sm hover:shadow-md')
         }
       >
         {nocturne && (
           <span aria-hidden="true" className="issue-widget-sky">
+            <span className="issue-widget-stars" />
             {!calmMotion && <span className="issue-widget-parallax" />}
           </span>
-        )}
-        {nocturne && pointerSky && (
-          <span
-            aria-hidden="true"
-            className="issue-widget-sky-cursor"
-            style={{ left: pointerSky.x, top: pointerSky.y }}
-          />
         )}
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
         <div className={`issue-widget-controls mb-1 flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
@@ -487,7 +507,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             className={
               'issue-widget-capsule pointer-events-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
               (nocturne ? ' ml-auto' : '') +
-              (folio || y2k || newsprint || synthwave || nocturne ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+              (collapsible ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
             }
             onPointerMove={nocturne && active && !expanded ? (event) => {
               if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -511,7 +531,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
               // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。
               widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />
-            ) : synthwave || nocturne ? (
+            ) : newsprint || synthwave || nocturne ? (
               // 蒸汽梦核式（票 06）：短签沿用同一片玻璃——双开是时分（上面的 compact 读数）
               // 加小月历符号，单开时钟只留读数，单开日历只留符号，与报刊式同一条语义。
               widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />

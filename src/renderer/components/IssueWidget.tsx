@@ -6,6 +6,7 @@ import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
 import { IssueClock } from './IssueClock'
+import { EditorialClock } from './EditorialClock'
 import {
   REFRACTION_BAND,
   REFRACTION_PLATEAU,
@@ -51,7 +52,10 @@ const styleVariants: Record<'folio' | 'y2k' | 'pop' | 'newsprint90s' | 'synthwav
   nocturne: ['nocturne-light', 'nocturne-dark']
 }
 type StyleId = keyof typeof styleVariants
+const editorialIds: readonly JuyaStyleVariantId[] = ['editorial-light', 'editorial-dark']
 const collapsibleIds: readonly JuyaStyleVariantId[] = [
+  'editorial-light',
+  'editorial-dark',
   'y2k-light',
   'y2k-dark',
   'pop-light',
@@ -122,6 +126,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const newsprint = styles.includes('newsprint90s')
   const synthwave = styles.includes('synthwave')
   const nocturne = styles.includes('nocturne')
+  const editorial = variantId !== undefined && editorialIds.includes(variantId)
   const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
   const customShadow = folio || y2k || newsprint || synthwave || nocturne
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
@@ -382,11 +387,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
       <div
       ref={root}
-      className={`issue-widget absolute top-2 z-30${styles.map((style) => ` ${variantClass[style]}`).join('')}${variantId === 'nocturne-light' ? ` ${variantClass.nocturneLight}` : ''}`}
-      style={{ right: pop ? POP_INSET : INSET, width: WIDTH }}
+      className={`issue-widget absolute top-2 z-30${styles.map((style) => ` ${variantClass[style]}`).join('')}${editorial ? ' issue-widget-editorial' : ''}${variantId === 'nocturne-light' ? ` ${variantClass.nocturneLight}` : ''}`}
+      style={{ right: pop ? POP_INSET : INSET, width: editorial ? 'fit-content' : WIDTH }}
       data-expanded={expanded}
       data-pointer-fold={(folio || nocturne) && pointerFold ? true : undefined}
-      data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne ? variantId : undefined}
+      data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne || editorial ? variantId : undefined}
       data-active={nocturne ? active : undefined}
       data-sky={nocturne ? (calmMotion ? 'still' : 'animated') : undefined}
       data-clock-only={collapsible && clockOnly ? true : undefined}
@@ -468,7 +473,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
         <div className={`issue-widget-controls mb-1 flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
-          {!folio && !nocturne && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
+          {!folio && !nocturne && !editorial && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
+          {editorial && <span>READING SUPPLEMENT</span>}
           {/* 票 05：蒸汽梦核式收起键是外壳上缘的横向键，键位与键态都由 juya.css 定义；
               共享的 rounded-full hover:bg-chip 是 Tailwind 工具类，产物里排在 juya.css 之后，
               会把键面刷成中性灰，故该变体不挂它（与翻月键同一口径）。 */}
@@ -481,10 +487,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             {folio ? <FoldVertical size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
           </button>
         </div>
-        {widgets.clock.enabled && (
-          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} />
+        {widgets.clock.enabled && (editorial
+          ? <EditorialClock settings={widgets.clock} active={active && expanded} />
+          : <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} />
         )}
-        {widgets.clock.enabled && widgets.calendar.enabled && <hr className="issue-widget-rule my-2 border-border" />}
+        {widgets.clock.enabled && widgets.calendar.enabled && (editorial
+          ? <div className="issue-widget-editorial-divider" aria-hidden="true" />
+          : <hr className="issue-widget-rule my-2 border-border" />
+        )}
         {widgets.calendar.enabled && (
           <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
             onOpen={(next) => {
@@ -519,9 +529,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             onClick={(event) => setExpanded(true, event.detail > 0)}
           >
             {nocturne && <span className="issue-widget-capsule-rim" aria-hidden="true" />}
-            {widgets.clock.enabled && (
+            {widgets.clock.enabled && (editorial ? (
+          <span id={clockId}><EditorialClock settings={widgets.clock} active={active} compact /></span>
+            ) : (
               <span id={clockId}><IssueClock settings={widgets.clock} active={active && !expanded} compact y2k={y2k} /></span>
-            )}
+            ))}
           {folio ? (
             <>
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
@@ -531,7 +543,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
               // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。
               widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />
-            ) : newsprint || synthwave || nocturne ? (
+            ) : newsprint || synthwave || nocturne || editorial ? (
               // 蒸汽梦核式（票 06）：短签沿用同一片玻璃——双开是时分（上面的 compact 读数）
               // 加小月历符号，单开时钟只留读数，单开日历只留符号，与报刊式同一条语义。
               widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />

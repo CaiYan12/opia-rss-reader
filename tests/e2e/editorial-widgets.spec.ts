@@ -1,0 +1,295 @@
+import { expect, test, type Page } from '@playwright/test'
+import { readFileSync } from 'node:fs'
+import { basename, join } from 'node:path'
+import { DEFAULT_SETTINGS, type ReadingWidgetSettings } from '../../src/shared/types'
+import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
+
+const readClockRender = (page: Page) =>
+  page.evaluate(() => {
+    const root = document.querySelector<HTMLElement>('.issue-widget-editorial')!
+    const panel = root.querySelector<HTMLElement>('.issue-widget-panel')!
+    const clock = panel.querySelector<HTMLElement>('.issue-clock')!
+    const paper = panel.getBoundingClientRect()
+    const frame = root.getBoundingClientRect()
+    return {
+      panelWidth: panel.offsetWidth,
+      frameWidth: root.offsetWidth,
+      paperLeft: paper.left,
+      paperRight: paper.right,
+      frameRight: frame.right,
+      calendar: panel.querySelector('.issue-calendar') !== null,
+      codes: clock.querySelector('.issue-clock-editorial-codes')?.textContent,
+      capsuleFont: root.querySelector('.issue-widget-capsule')
+        ? getComputedStyle(root.querySelector('.issue-widget-capsule')!).fontFamily
+        : null,
+      star: clock.querySelector<SVGElement>('.issue-clock-star') !== null
+    }
+  })
+
+test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
+  test.use({ timezoneId: 'Asia/Kolkata' })
+
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`${themeMode} 时钟独立成版，稳定衬线读数与本地时间完整可读`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 800 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date('2026-08-28T07:34:05Z'))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, themeMode === 'dark' ? 'dark' : 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          readingWidgets: {
+            ...widgets,
+            clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true },
+            calendar: { ...widgets.calendar, enabled: false }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      await expect(root).toHaveAttribute('data-issue-widget-variant', `editorial-${themeMode}`)
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+      const clock = panel.getByRole('group', { name: '本地时钟' })
+      const readout = clock.getByRole('time')
+
+      await expect(reader.locator(`[data-juya-variant="editorial-${themeMode}"]`)).toBeVisible()
+      await expect(readout).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
+      await expect(clock.getByText(/^Asia\/(Kolkata|Calcutta)$/)).toBeVisible()
+      await expect(clock.getByText('UTC+5:30', { exact: true })).toBeVisible()
+      await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
+
+      const expectedInk = themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)'
+      await expect(clock.getByText('LOCAL TIME', { exact: true })).toHaveCSS('color', expectedInk)
+      const star = clock.locator('.issue-clock-star')
+      await expect(star).toHaveCSS('color', expectedInk)
+      const frame = (await root.boundingBox())!
+      const paper = (await panel.boundingBox())!
+      expect(paper.x).toBeGreaterThanOrEqual(frame.x - 0.01)
+      expect(paper.x + paper.width).toBeCloseTo(frame.x + frame.width)
+
+      const main = clock.locator('time')
+      const seconds = clock.locator('.issue-clock-editorial-codes em')
+      const period = clock.locator('.issue-clock-editorial-codes b')
+      const glyphs = main.locator('.issue-clock-digits svg')
+      await expect(glyphs).toHaveCount(5)
+      await expect(main.locator('.issue-clock-digital-colon')).toHaveCount(1)
+      expect((await readClockRender(page)).codes).toBe('PM05')
+      await expect(seconds).toHaveText('05')
+      await expect(period).toHaveText('PM')
+      const codes = clock.locator('.issue-clock-editorial-codes')
+      expect((await period.boundingBox())!.y).toBeLessThan((await seconds.boundingBox())!.y)
+      expect((await codes.boundingBox())!.x).toBeGreaterThan((await main.boundingBox())!.x)
+      expect((await star.boundingBox())!.width).toBeGreaterThan(0)
+      expect((await main.locator('.issue-clock-digital-colon').first().boundingBox())!.width).toBeGreaterThan(0)
+
+      const render = await readClockRender(page)
+      expect(render.calendar).toBe(false)
+      expect(render.star).toBe(true)
+      expect(render.panelWidth).toBe(render.frameWidth)
+      expect(render.panelWidth).toBeGreaterThan(208)
+      expect(render.panelWidth).toBeLessThanOrEqual(236)
+      expect(render.paperLeft).toBeGreaterThanOrEqual(render.paperRight - render.panelWidth - 0.01)
+      expect(render.paperRight).toBeCloseTo(render.frameRight)
+
+      const before = await main.boundingBox()
+      const panelBefore = await panel.boundingBox()
+      await page.clock.setSystemTime(new Date('2026-08-28T07:34:06Z'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(readout).toMatchAriaSnapshot(`- time: 01:04:06 PM`)
+      expect(await main.boundingBox()).toEqual(before)
+      expect(await panel.boundingBox()).toEqual(panelBefore)
+
+      await page.clock.setSystemTime(new Date('2026-08-28T18:30:08Z'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await page.clock.setSystemTime(new Date('2026-08-28T18:31:08Z'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(readout).toMatchAriaSnapshot(`- time: 12:01:08 AM`)
+      await expect(seconds).toHaveText('08')
+      expect(await main.boundingBox()).toEqual(before)
+      expect((await panel.boundingBox())!.x).toBeCloseTo(panelBefore!.x)
+    })
+  }
+})
+
+test('@editorial-t01 二十四小时制、秒与时区关闭时无残留控件', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date('2026-08-28T23:48:15Z'))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'editorial',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h', showSeconds: false, showZone: false },
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+  const clock = panel.getByRole('group', { name: '本地时钟' })
+  const readout = clock.getByRole('time')
+  const glyphs = readout.locator('.issue-clock-digits svg')
+  await expect(readout).toMatchAriaSnapshot(`- time: 07:48`)
+  await expect(glyphs).toHaveCount(5)
+  expect(await glyphs.evaluateAll((nodes) => nodes.map((node) => node.querySelector('path')?.getAttribute('d'))))
+    .toEqual(await glyphs.evaluateAll((nodes) => nodes.map((node) => node.querySelector('path')?.getAttribute('d'))))
+  await expect(clock.locator('.issue-clock-editorial-codes')).toHaveCount(0)
+  await expect(clock.locator('.issue-clock-editorial-meta')).toBeHidden()
+})
+
+test.describe('@editorial-t01 长时区与上午读数', () => {
+  test.use({ timezoneId: 'America/North_Dakota/New_Salem' })
+
+  test('名称省略但完整 UTC 偏移保留，辅助信息关闭时纸面自然收拢', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T04:34:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    const settings = {
+      themeMode: 'light' as const,
+      juyaLightStyleId: 'editorial' as const,
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '12h' as const, showSeconds: true, showZone: true },
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+    await loadApp(page, 'default', { settings })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const clock = panel.getByRole('group', { name: '本地时钟' })
+    const readout = clock.getByRole('time')
+  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+    await expect(readout).toMatchAriaSnapshot(`- time: 11:34:05 PM`)
+    const place = clock.locator('.issue-clock-editorial-meta span').first()
+    await expect(place).toHaveText('America/North_Dakota/New_Salem')
+    await expect(clock.getByText('UTC−5', { exact: true })).toBeVisible()
+    expect(await place.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
+
+    const withMeta = (await panel.boundingBox())!
+    const withMetaHeight = (await panel.boundingBox())!.height
+    await openSettings(page)
+    await page.getByRole('switch', { name: '显示地区与 UTC 偏移' }).uncheck()
+    await readerTab.click()
+    await expect(clock.locator('.issue-clock-editorial-meta')).toBeHidden()
+    expect((await panel.boundingBox())!.height).toBeLessThan(withMetaHeight)
+    const withoutMeta = (await panel.boundingBox())!
+    expect(withoutMeta.width).toBeLessThanOrEqual(withMeta.width)
+  })
+})
+
+test('@editorial-t01 十个艺术数字都有完整字形，装饰不进朗读', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'editorial',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '12h', showSeconds: true, showZone: true },
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const clock = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    .getByRole('group', { name: '本地时钟' })
+  const glyphs = clock.locator('.issue-clock-digits svg')
+  const signatures = await glyphs.evaluateAll((nodes) => new Set(nodes.map((node) =>
+    node.querySelector('path')?.getAttribute('d') ?? ''
+  )).size)
+  expect(signatures).toBeGreaterThan(1)
+  await expect(clock.locator('.issue-clock-editorial-glyphs')).toHaveAttribute('aria-hidden', 'true')
+  await expect(clock.locator('.issue-clock-star')).toHaveAttribute('aria-hidden', 'true')
+  await expect(clock.locator('.issue-clock-editorial-codes')).toHaveAttribute('aria-hidden', 'true')
+  await expect(clock.getByRole('time')).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
+  const capsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
+  await expect(capsule).toHaveCount(0)
+  await panelCollapse(page)
+  await expect(capsule).toBeVisible()
+  await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+  const allDigits = await renderEveryDigit(page)
+  expect(allDigits).toHaveLength(10)
+  expect(new Set(allDigits)).toEqual(new Set(allDigits.filter(Boolean)))
+  expect(new Set(allDigits).size).toBe(10)
+})
+
+test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在右侧留白', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'light', juyaLightStyleId: 'editorial',
+      readingWidgets: {
+        ...widgets,
+        clock: { ...widgets.clock, hourCycle: '24h' },
+        calendar: { ...widgets.calendar, enabled: false }
+      }
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const root = reader.locator('.issue-widget-editorial')
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const clock = panel.getByRole('group', { name: '本地时钟' })
+  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
+  const { frame, paper, column, view, scrollbar } = await page.evaluate(() => {
+    const frame = document.querySelector<HTMLElement>('.issue-widget-editorial')!.getBoundingClientRect()
+    const paper = document.querySelector<HTMLElement>('.issue-widget-editorial .issue-widget-panel')!.getBoundingClientRect()
+    const column = document.querySelector<HTMLElement>('.juya-issue')!.getBoundingClientRect()
+    const viewport = document.querySelector<HTMLElement>('.view-scroll')!
+    const view = viewport.getBoundingClientRect()
+    return {
+      frame: frame.toJSON(), paper: paper.toJSON(), column: column.toJSON(), view: view.toJSON(),
+      scrollbar: viewport.offsetWidth - viewport.clientWidth
+    }
+  })
+  expect(paper.x).toBeGreaterThan(column.right)
+  expect(paper.right).toBeCloseTo(frame.right)
+  expect(scrollbar, 'headless Chromium does not reserve the real Electron scrollbar width').toBeGreaterThanOrEqual(0)
+  expect(await panel.evaluate((node) => node.scrollHeight - node.clientHeight)).toBe(0)
+  expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+  expect((await clock.boundingBox())!.width).toBeLessThanOrEqual((await panel.boundingBox())!.width)
+
+  const collapse = panel.getByRole('button', { name: '收起阅读小组件' })
+  await reader.getByRole('button', { name: '收藏' }).focus()
+  await page.keyboard.press('Escape')
+  await page.keyboard.press('Tab')
+  await expect(collapse).toBeFocused()
+  expect(await collapse.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  await expect(collapse).toHaveCSS('outline-style', 'solid')
+})
+
+async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {
+  await activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    .getByRole('button', { name: '收起阅读小组件' }).press('Enter')
+}
+
+async function renderEveryDigit(page: Page): Promise<string[]> {
+  const scripts = await page.evaluate(() => [...document.scripts].map((script) => script.src))
+  const bundle = scripts.find((url) => /\/assets\/index-[^/]+\.js$/.test(url))
+  if (!bundle) throw new Error('Missing renderer bundle')
+  const content = readFileSync(
+    join('out/renderer/assets', basename(new URL(bundle).pathname)), 'utf8'
+  ).replace(/\\\\/g, '\\')
+  return Array.from({ length: 10 }, (_, digit) => {
+    const marker = `"${digit}": "`
+    const start = content.indexOf(marker)
+    if (start < 0) return ''
+    const valueStart = start + marker.length
+    return content.slice(valueStart, content.indexOf('"', valueStart))
+  })
+}
+

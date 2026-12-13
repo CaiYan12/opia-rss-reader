@@ -6,6 +6,7 @@ import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
 import { IssueClock } from './IssueClock'
+import { EditorialCalendar } from './EditorialCalendar'
 import { EditorialClock } from './EditorialClock'
 import {
   REFRACTION_BAND,
@@ -16,6 +17,7 @@ import {
 } from './issueWidgetRefraction'
 
 const WIDTH = 224
+const EDITORIAL_WIDTH = 236
 const INSET = 12
 const GUTTER = 16
 /** 波普式的额外汇量：整块标贴再往左让一格硬影的宽度再加 2px 净空（12 + 10 = 22）。
@@ -68,6 +70,8 @@ const collapsibleIds: readonly JuyaStyleVariantId[] = [
   'nocturne-dark'
 ]
 const singleOpenCalendarIds: readonly JuyaStyleVariantId[] = [
+  'editorial-light',
+  'editorial-dark',
   'pop-light',
   'pop-dark',
   'newsprint90s-light',
@@ -157,12 +161,12 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08；
       // 蒸汽梦核式双开 224 / 单开日历 194 / 单开时钟随内容，票 06）；
       // 其余变体仍按共享常量判宽，保持原有行为。
-      const panelWidth = collapsible ? surface.offsetWidth : WIDTH
+      const panelWidth = editorial ? EDITORIAL_WIDTH : collapsible ? surface.offsetWidth : WIDTH
       if (nocturne) root.current?.style.setProperty('--nocturne-surface-height', `${surface.offsetHeight}px`)
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
       // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
       const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
-      if (root.current?.contains(document.activeElement)) {
+      if (!editorial && root.current?.contains(document.activeElement)) {
         if (!fits && !temporary) focusTarget.current = 'capsule'
         if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
         if (fits && !preferred) focusTarget.current = 'capsule'
@@ -181,7 +185,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       resize.disconnect()
       if (nocturne) root.current?.style.removeProperty('--nocturne-surface-height')
     }
-  }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom])
+      }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial])
 
   // 票 02 四层架构的 optics 层：位移贴图必须随面板**实际尺寸**重建。
   //
@@ -329,8 +333,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   }, [active, expanded, wide, nocturne])
 
   const setExpanded = (value: boolean, pointer = false): void => {
-    setPointerFold((folio || nocturne) && pointer)
-    focusTarget.current = value ? 'panel' : 'capsule'
+    setPointerFold((folio || nocturne || editorial) && pointer)
+    focusTarget.current = value ? (editorial && pointer ? null : 'panel') : 'capsule'
     if (wide) {
       void updateSettings({ issueWidgetExpanded: value }).catch((error: unknown) => {
         focusTarget.current = null
@@ -495,8 +499,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           ? <div className="issue-widget-editorial-divider" aria-hidden="true" />
           : <hr className="issue-widget-rule my-2 border-border" />
         )}
-        {widgets.calendar.enabled && (
-          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
+        {widgets.calendar.enabled && (editorial
+          ? <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={onOpen} />
+          : <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
             onOpen={(next) => {
               if (onOpen(next) && !wide) setExpanded(false)
             }} />
@@ -539,11 +544,22 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
               <ChevronDown size={16} aria-hidden="true" />
             </>
+            ) : editorial ? (
+              widgets.calendar.enabled && (
+                <svg className="issue-widget-editorial-calendar-mark" viewBox="0 0 18 18" aria-hidden="true">
+                  <path d="M1.5 3.5h15v13h-15zM1.5 6.5h15M5 1v4m8-4v4" />
+                  {Array.from({ length: 9 }, (_, index) => (
+                    <rect key={index} x={4.3 + index % 3 * 4} y={8 + Math.floor(index / 3) * 2.8}
+                      width={index === 4 ? 2.4 : 1.4} height={index === 4 ? 2.4 : 1.4}
+                      className={index === 4 ? 'issue-widget-editorial-calendar-current' : undefined} />
+                  ))}
+                </svg>
+              )
             ) : newsprint ? (
               // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
               // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。
               widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />
-            ) : newsprint || synthwave || nocturne || editorial ? (
+            ) : newsprint || synthwave || nocturne ? (
               // 蒸汽梦核式（票 06）：短签沿用同一片玻璃——双开是时分（上面的 compact 读数）
               // 加小月历符号，单开时钟只留读数，单开日历只留符号，与报刊式同一条语义。
               widgets.calendar.enabled && <CalendarDays size={16} aria-hidden="true" />

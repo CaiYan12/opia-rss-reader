@@ -1,0 +1,150 @@
+import { useEffect, useMemo, useState } from 'react'
+import type { Article, ReadingWidgetSettings } from '../../shared/types'
+import { JUYA_SOURCE_ID } from '../../shared/types'
+import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
+import { useAppStore } from '../stores/useAppStore'
+
+const MONTHS = [
+  'JANUARY',
+  'FEBRUARY',
+  'MARCH',
+  'APRIL',
+  'MAY',
+  'JUNE',
+  'JULY',
+  'AUGUST',
+  'SEPTEMBER',
+  'OCTOBER',
+  'NOVEMBER',
+  'DECEMBER'
+]
+
+function Diamond({ className = '' }: { className?: string }): JSX.Element {
+  return <i className={`issue-calendar-editorial-diamond${className ? ` ${className}` : ''}`} aria-hidden="true" />
+}
+
+function Arrow({ back }: { back: boolean }): JSX.Element {
+  return (
+    <svg className="issue-calendar-editorial-arrow" viewBox="0 0 20 14" fill="currentColor"
+      aria-hidden="true" focusable="false">
+      <path transform={back ? 'rotate(180 10 7)' : undefined}
+        d="M1 6.4H15Q12 4 11 1L12 1Q15 5.2 19.5 7Q15 8.8 12 13H11Q12 10 15 7.6H1Z" />
+    </svg>
+  )
+}
+
+export function EditorialCalendar({ article, settings, active, onOpen }: {
+  article: Article
+  settings: ReadingWidgetSettings['calendar']
+  active: boolean
+  onOpen: (article: Article) => boolean
+}): JSX.Element {
+  const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
+  const currentDate = issueDateKey(article)
+  const [entryDate] = useState(currentDate)
+  const [today, setToday] = useState(() => localDateKey(new Date()))
+  const [browsedMonth, setBrowsedMonth] = useState<number | null>(null)
+  const issues = useMemo(() => {
+    const dates = issueDates(articles ?? [])
+    if (currentDate && !dates.has(currentDate)) dates.set(currentDate, article)
+    return dates
+  }, [articles, article, currentDate])
+
+  useEffect(() => {
+    if (!active) return
+    let timer: number | undefined
+    const update = (): void => {
+      window.clearTimeout(timer)
+      const now = new Date()
+      setToday(localDateKey(now))
+      const midnight = new Date(now)
+      midnight.setHours(24, 0, 0, 0)
+      timer = window.setTimeout(update, midnight.getTime() - now.getTime())
+    }
+    update()
+    document.addEventListener('visibilitychange', update)
+    window.addEventListener('focus', update)
+    return () => {
+      window.clearTimeout(timer)
+      document.removeEventListener('visibilitychange', update)
+      window.removeEventListener('focus', update)
+    }
+  }, [active])
+
+  const todayMonth = monthOfDate(today)
+  const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
+  const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
+  const emptyMonth = !month.days.some((key) => issues.has(key))
+  const monthName = MONTHS[month.monthNumber - 1]
+  const stepMonth = (delta: number): void => setBrowsedMonth(month.month + delta)
+
+  return (
+    <section role="group" aria-label={`期号日历 ${month.label}`} className="issue-calendar-editorial">
+      <div className="issue-calendar-editorial-legend" aria-hidden="true">
+        <Diamond />
+        ISSUE INDEX
+      </div>
+      <div className="issue-calendar-editorial-header">
+        <div className="issue-calendar-editorial-month issue-calendar-month" aria-live="polite">
+          <span className="sr-only">{month.label}</span>
+          <span className="issue-calendar-editorial-number" aria-hidden="true">
+            {String(month.monthNumber).padStart(2, '0')}
+          </span>
+          <i className="issue-calendar-editorial-slash" aria-hidden="true" />
+          <span className="issue-calendar-editorial-name" aria-hidden="true">
+            <b>{monthName}</b>
+            <span>{month.year}</span>
+          </span>
+        </div>
+        <div className="issue-calendar-editorial-nav">
+          <button type="button" aria-label="上个月" disabled={!month.canPrev}
+            onClick={() => stepMonth(-1)}><Arrow back /></button>
+          <button type="button" aria-label="下个月" disabled={!month.canNext}
+            onClick={() => stepMonth(1)}><Arrow back={false} /></button>
+        </div>
+      </div>
+      <div className="issue-calendar-editorial-week">
+        {month.headings.map((day) => <span className="issue-calendar-weekday" key={day}>{day}</span>)}
+      </div>
+      <div className="issue-calendar-editorial-grid">
+        {month.days.map((key, index) => {
+          const day = index + 1
+          const label = `${month.label}${day}日`
+          const target = issues.get(key)
+          const isToday = key === today
+          const current = key === currentDate
+          const style = index === 0 ? { gridColumnStart: month.startColumn } : undefined
+          const currentClass = current ? ' issue-calendar-editorial-current' : ''
+          const todayMark = isToday ? <i className="issue-calendar-editorial-today-mark" aria-hidden="true" /> : null
+          if (!target) {
+            return (
+              <span key={key} style={style} title={`${label} · 无期号`}
+                aria-label={`${label}，无期号`}
+                aria-current={isToday ? 'date' : undefined}
+                className={`issue-calendar-editorial-day issue-calendar-editorial-blank${isToday ? ' issue-calendar-editorial-today' : ''}${currentClass}`}>
+                {day}{todayMark}
+              </span>
+            )
+          }
+          return (
+            <button key={key} type="button" style={style}
+              className={`issue-calendar-editorial-day${isToday ? ' issue-calendar-editorial-today' : ''}${currentClass}`}
+              aria-label={label} aria-current={isToday ? 'date' : undefined}
+              aria-pressed={current}
+              onClick={() => {
+                if (!current) onOpen(target)
+              }}>
+              {day}{todayMark}
+            </button>
+          )
+        })}
+      </div>
+      {emptyMonth && (
+        <p className="issue-calendar-editorial-empty">
+          <Diamond />
+          本月无期号
+        </p>
+      )}
+    </section>
+  )
+}

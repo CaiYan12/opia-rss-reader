@@ -1,8 +1,22 @@
 import { expect, test, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
-import { DEFAULT_SETTINGS, type ReadingWidgetSettings } from '../../src/shared/types'
+import { DEFAULT_SETTINGS, type Article, type ReadingWidgetSettings } from '../../src/shared/types'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
+
+function editorialIssue(date: string): Article {
+  return {
+    guid: `https://daily.juya.uk/issues/${date}/`,
+    sourceId: 'juya-daily',
+    title: date,
+    link: `https://daily.juya.uk/issues/${date}/`,
+    contentHtml: readFileSync('tests/e2e/fixtures/juya-content.synthetic.html', 'utf8'),
+    pubDate: `${date}T01:00:00Z`,
+    cachedAt: `${date}T09:00:00Z`,
+    summary: `橘鸦AI早报 ${date}`,
+    coverUrl: null
+  }
+}
 
 const readClockRender = (page: Page) =>
   page.evaluate(() => {
@@ -310,6 +324,171 @@ test('@editorial-t01 鼠标收起展开入口不出现键盘焦点框', async ({
   await expect(capsule).toBeVisible()
   await expect(capsule).toHaveCSS('outline-style', 'none')
   expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+})
+
+test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`${themeMode} 月份刊头、七列索引、日期状态与翻月换期`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, themeMode === 'dark' ? 'dark' : 'default', {
+        articles: [
+          editorialIssue('2026-08-31'),
+          editorialIssue('2026-08-28'),
+          editorialIssue('2026-08-27'),
+          editorialIssue('2026-08-26'),
+          editorialIssue('2026-09-02')
+        ],
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          readingWidgets: {
+            ...widgets,
+            clock: { ...widgets.clock, enabled: false },
+            calendar: { ...widgets.calendar, initialMonth: 'issue', weekStartsOn: 'monday' }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+      const calendar = panel.getByRole('group', { name: '期号日历 2026年8月' })
+      const scroller = reader.locator('.view-scroll')
+
+      await expect(reader.locator(`[data-juya-variant="editorial-${themeMode}"]`)).toBeVisible()
+      await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(0)
+      await expect(calendar.locator('.issue-calendar-weekday')).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
+      await expect(calendar.getByText('ISSUE INDEX', { exact: true })).toBeVisible()
+      await expect(calendar.getByText('AUGUST', { exact: true })).toBeVisible()
+      await expect(calendar.getByText('2026', { exact: true })).toBeVisible()
+      await expect(calendar.locator('[aria-live="polite"]').getByText('2026年8月', { exact: true })).toBeAttached()
+
+      const previous = calendar.getByRole('button', { name: '上个月' })
+      const next = calendar.getByRole('button', { name: '下个月' })
+      await expect(previous).toBeDisabled()
+      await expect(next).toBeEnabled()
+      const current = calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+      const blank = calendar.getByTitle('2026年8月29日 · 无期号')
+      await expect(blank).toHaveCount(1)
+      await expect(blank).toHaveAccessibleName('2026年8月29日，无期号')
+      await expect(current).toHaveAttribute('aria-pressed', 'true')
+      const today = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+      await expect(today).toHaveAttribute('aria-current', 'date')
+      await expect(today.locator('.issue-calendar-editorial-today-mark')).toHaveCount(1)
+
+      await today.evaluate((node) => (node as HTMLElement).focus())
+      await expect(today).toBeFocused()
+      await page.waitForTimeout(200)
+      await expect(current).toHaveAttribute('aria-pressed', 'true')
+      const focus = await today.evaluate((node) => {
+        const style = getComputedStyle(node)
+        const panel = node.closest<HTMLElement>('.issue-widget-panel')!
+        const box = node.getBoundingClientRect()
+        const view = panel.getBoundingClientRect()
+        return {
+          outline: style.outlineStyle,
+          width: style.outlineWidth,
+          gap: style.outlineOffset,
+          visible: box.top >= view.top && box.bottom <= view.bottom
+        }
+      })
+      expect(focus.outline).toBe('solid')
+      expect(Number.parseFloat(focus.width)).toBeGreaterThanOrEqual(1)
+      expect(Number.parseFloat(focus.gap)).toBeGreaterThan(0)
+      expect(focus.visible).toBe(true)
+      await scroller.evaluate((element) => { element.scrollTop = 220 })
+      await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(220)
+      await page.mouse.move(10, 10)
+      await page.waitForTimeout(100)
+      await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(220)
+      const collapseForPosition = panel.getByRole('button', { name: '收起阅读小组件' })
+      await collapseForPosition.press('Enter')
+      const capsuleForPosition = reader.getByRole('button', { name: '展开阅读小组件' })
+      await expect(capsuleForPosition).toBeFocused()
+      await capsuleForPosition.press('Enter')
+      await expect(collapseForPosition).toBeFocused()
+      await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(220)
+
+    })
+  }
+
+  test('设备月、周日起始与四至六周收边', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [editorialIssue('2026-08-28'), editorialIssue('2026-09-02')],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, enabled: false },
+          calendar: { ...widgets.calendar, initialMonth: 'device', weekStartsOn: 'sunday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    const calendar = panel.getByRole('group', { name: '期号日历 2026年8月' })
+    const grid = calendar.locator('.issue-calendar-editorial-grid')
+    const sunday = (await calendar.locator('.issue-calendar-weekday').last().boundingBox())!
+    const augustFirst = (await calendar.getByTitle('2026年8月1日 · 无期号').boundingBox())!
+    expect(Math.abs(augustFirst.x + augustFirst.width / 2 - (sunday.x + sunday.width / 2))).toBeLessThan(1)
+    expect(augustFirst.y).toBeGreaterThan(sunday.y + 8)
+    expect(await grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' '))).toHaveLength(7)
+    expect(await grid.locator('.issue-calendar-editorial-day').evaluateAll((nodes) =>
+      new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size
+    )).toBe(6)
+    const today = calendar.locator('[aria-current="date"]')
+    await expect(today).toHaveCount(1)
+    await expect(today.locator('.issue-calendar-editorial-today-mark')).toHaveCount(1)
+
+    await calendar.getByRole('button', { name: '下个月' }).click()
+    await expect(panel.getByRole('group', { name: '期号日历 2026年9月' })).toBeVisible()
+    const septemberGrid = panel.getByRole('group', { name: '期号日历 2026年9月' }).locator('.issue-calendar-editorial-grid')
+    const september = panel.getByRole('group', { name: '期号日历 2026年9月' })
+    expect(await septemberGrid.locator('.issue-calendar-editorial-day').evaluateAll((nodes) =>
+      new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size
+    )).toBe(5)
+    await expect(september.getByRole('button', { name: '2026年9月2日', exact: true })).toBeVisible()
+    expect(await september.locator('[aria-current="date"]').count()).toBe(0)
+  })
+
+  test('月份范围跨年、空月与双向翻月', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date(2026, 0, 2, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'dark', {
+      articles: [editorialIssue('2025-12-31')],
+      settings: {
+        themeMode: 'dark',
+        juyaLightStyleId: 'editorial',
+        juyaDarkStyleId: 'editorial',
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, enabled: false },
+          calendar: { ...widgets.calendar, initialMonth: 'issue', weekStartsOn: 'sunday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    let calendar = panel.getByRole('group', { name: '期号日历 2025年12月' })
+    await expect(calendar.getByText('DECEMBER', { exact: true })).toBeVisible()
+    await expect(calendar.getByText('2025', { exact: true })).toBeVisible()
+    await expect(calendar.getByText('本月无期号', { exact: true })).toHaveCount(0)
+    await expect(calendar.getByRole('button', { name: '2025年12月31日', exact: true })).toBeVisible()
+    await expect(calendar.getByRole('button', { name: '上个月' })).toBeDisabled()
+    await expect(calendar.getByRole('button', { name: '下个月' })).toBeEnabled()
+  })
 })
 
 async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {

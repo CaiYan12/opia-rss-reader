@@ -10848,6 +10848,7 @@
   --ed-label: 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
   --ease-out: cubic-bezier(.22, .8, .28, 1);
   height: fit-content;
+  transform-origin: top right;
 }
 
 .issue-widget-editorial[data-issue-widget-variant='editorial-dark'] {
@@ -10883,12 +10884,16 @@
     1px 2px 0 rgb(95 82 66 / .06),
     inset 0 0 0 1px rgb(255 254 246 / .65);
   isolation: isolate;
+  transform-origin: top right;
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 0s;
 }
 
 .issue-widget-editorial[data-expanded='false'] .issue-widget-panel {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
+  transform: scale(.96);
+  transition-delay: 0s, 0s, 160ms;
 }
 
 .issue-widget-editorial .issue-widget-capsule {
@@ -11176,6 +11181,256 @@
   height: 57px;
 }
 
+/* 期号索引（T02）：月份刊头与七列日期共用同一张刊纸，翻月键内嵌在刊头右端。 */
+.issue-widget-editorial .issue-calendar-editorial {
+  position: relative;
+  margin-top: 8px;
+  padding: 13px 13px 10px;
+  color: var(--ed-ink);
+  border-top: 1px solid var(--ed-rule);
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial {
+  margin-top: 0;
+  padding-top: 18px;
+  padding-bottom: 12px;
+  border-top: 0;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-legend {
+  position: absolute;
+  top: -5px;
+  left: 11px;
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  height: 10px;
+  padding: 0 5px;
+  color: var(--ed-quiet);
+  background: var(--ed-paper);
+  font: 700 7px/1 var(--ed-label);
+  letter-spacing: .16em;
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial-legend {
+  top: 5px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-diamond {
+  display: inline-block;
+  width: 4px;
+  height: 4px;
+  flex: none;
+  background: var(--ed-red);
+  transform: rotate(45deg);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-header {
+  display: flex;
+  height: 52px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial-header {
+  height: 59px;
+  padding-top: 3px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-month {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 4px;
+  text-align: left;
+  color: var(--ed-red);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-number {
+  font: italic 38px/.9 var(--ed-serif);
+  font-variant-numeric: lining-nums;
+  letter-spacing: -.07em;
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial-number {
+  font-size: 43px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-slash {
+  width: 8px;
+  height: 26px;
+  flex: none;
+  background: linear-gradient(72deg, transparent 39%, var(--ed-red) 42%, var(--ed-red) 57%, transparent 60%);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-name {
+  display: grid;
+  min-width: 0;
+  gap: 5px;
+  padding-left: 1px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-name b {
+  color: var(--ed-ink);
+  font: 700 8px/1 var(--ed-label);
+  letter-spacing: .09em;
+  white-space: nowrap;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-name span {
+  color: var(--ed-quiet);
+  font: 10px/1 var(--ed-label);
+  letter-spacing: .12em;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-nav {
+  display: flex;
+  align-self: flex-start;
+  gap: 0;
+  padding-top: 3px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-nav button {
+  display: grid;
+  width: 27px;
+  height: 28px;
+  margin: 0;
+  padding: 0;
+  place-items: center;
+  color: var(--ed-ink);
+  border: 0;
+  border-radius: 0;
+  outline: 1px solid transparent;
+  outline-offset: 1px;
+  background: transparent;
+  cursor: pointer;
+  transition: color 120ms var(--ease-out), transform 120ms var(--ease-out);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-nav button:focus-visible {
+  outline: 2px solid var(--jy-focus);
+  outline-offset: 1px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-nav button:disabled {
+  color: var(--ed-rule);
+  cursor: default;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-nav button:enabled:hover {
+  color: var(--ed-red);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-nav button:enabled:active {
+  transform: scale(.9);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-arrow {
+  width: 19px;
+  height: 14px;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-week,
+.issue-widget-editorial .issue-calendar-editorial-grid {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  text-align: center;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-week {
+  height: 20px;
+  align-items: center;
+  color: var(--ed-quiet);
+  border-bottom: 1px solid var(--ed-rule);
+  font: 600 9px/1 var(--ed-label);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-grid {
+  grid-auto-rows: 28px;
+  row-gap: 1px;
+  padding-top: 4px;
+  align-items: center;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-day {
+  position: relative;
+  display: grid;
+  width: 25px;
+  height: 26px;
+  box-sizing: border-box;
+  padding: 0;
+  place-items: center;
+  justify-self: center;
+  color: var(--ed-ink);
+  border: 0;
+  border-radius: 0;
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+  background: transparent;
+  font: 600 14px/1 var(--ed-serif);
+  font-variant-numeric: lining-nums tabular-nums;
+  transition: color 120ms var(--ease-out), background-color 120ms var(--ease-out);
+}
+
+button.issue-widget-editorial .issue-calendar-editorial-day {
+  cursor: pointer;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-blank {
+  color: var(--ed-quiet);
+  font-weight: 400;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-current {
+  color: var(--ed-paper);
+  background: var(--ed-red);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-today-mark {
+  position: absolute;
+  right: 6px;
+  bottom: 2px;
+  left: 6px;
+  height: 1px;
+  z-index: 1;
+  background: var(--ed-red);
+  visibility: visible;
+  pointer-events: none;
+}
+
+.issue-widget-editorial .issue-calendar-editorial-current .issue-calendar-editorial-today-mark {
+  background: var(--ed-paper);
+}
+
+.issue-widget-editorial .issue-calendar-editorial-day:focus-visible {
+  outline: 1px solid var(--ed-red);
+  outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-widget-editorial button.issue-calendar-editorial-day:hover {
+    color: var(--ed-red);
+    background: var(--ed-crease);
+  }
+
+  .issue-widget-editorial button.issue-calendar-editorial-current:hover {
+    color: var(--ed-paper);
+    background: var(--ed-red);
+  }
+}
+
+.issue-widget-editorial .issue-calendar-editorial-empty {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 3px 1px 1px;
+  padding-top: 7px;
+  color: var(--ed-quiet);
+  border-top: 1px solid var(--ed-rule);
+  font: 10px/1 var(--ed-label);
+  letter-spacing: .06em;
+}
+
 .issue-widget-editorial .issue-widget-capsule {
   position: relative;
   display: flex;
@@ -11186,7 +11441,7 @@
   align-items: center;
   justify-content: center;
   gap: 2px;
-  margin-left: auto;
+  margin: 0 0 0 auto;
   padding: 3px 3px 4px;
   overflow: hidden;
   color: var(--ed-ink);
@@ -11200,6 +11455,39 @@
   font-variant-numeric: lining-nums tabular-nums;
   letter-spacing: -.045em;
   transition: color 140ms var(--ease-out), box-shadow 140ms var(--ease-out), background-color 140ms var(--ease-out);
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-widget-capsule {
+  width: 28px;
+  gap: 0;
+  padding: 3px;
+}
+
+.issue-widget-editorial[data-pointer-fold='true'] .issue-widget-capsule {
+  outline: none;
+}
+
+.issue-widget-editorial .issue-widget-editorial-calendar-mark {
+  width: 12px;
+  height: 12px;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-widget-editorial-calendar-mark {
+  width: 17px;
+  height: 17px;
+  color: var(--ed-ink);
+}
+
+.issue-widget-editorial .issue-widget-editorial-calendar-mark path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1px;
+}
+
+.issue-widget-editorial .issue-widget-editorial-calendar-mark .issue-widget-editorial-calendar-current {
+  fill: var(--ed-red);
 }
 
 .issue-widget-editorial .issue-widget-capsule > span {
@@ -11272,6 +11560,19 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .issue-widget-editorial .issue-widget-panel {
+    transition: none !important;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-nav button,
+  .issue-widget-editorial .issue-calendar-editorial-day {
+    transition: none !important;
+  }
+
+  .issue-widget-editorial .issue-widget-panel {
+    transition: none !important;
+  }
+
   .issue-widget-editorial .issue-widget-capsule,
   .issue-widget-editorial .issue-widget-capsule::before,
   .issue-widget-editorial .issue-widget-capsule::after {

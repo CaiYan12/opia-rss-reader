@@ -79,7 +79,7 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   const stepMonth = (delta: number): void => setBrowsedMonth(month.month + delta)
 
   return (
-    <section role="group" aria-label={`期号日历 ${month.label}`} className="issue-calendar-editorial">
+    <section role="group" aria-label={`期号日历 ${month.label}`} className="issue-calendar-editorial issue-widget-editorial-index">
       <div className="issue-calendar-editorial-legend" aria-hidden="true">
         <Diamond />
         ISSUE INDEX

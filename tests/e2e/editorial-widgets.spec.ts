@@ -40,6 +40,35 @@ const readClockRender = (page: Page) =>
     }
   })
 
+const readEditorialLayout = (page: Page) =>
+  page.evaluate(() => {
+    const widget = document.querySelector<HTMLElement>('.issue-widget-editorial')!
+    const paper = widget.querySelector<HTMLElement>('.issue-widget-panel')!
+    const clock = widget.querySelector<HTMLElement>('.issue-clock-editorial')
+    const label = widget.querySelector<HTMLElement>('.issue-clock-editorial-label')
+    const digits = widget.querySelector<HTMLElement>('.issue-clock-editorial-glyphs')
+    const calendar = widget.querySelector<HTMLElement>('.issue-calendar-editorial')
+    const month = widget.querySelector<HTMLElement>('.issue-calendar-editorial-month')
+    const week = widget.querySelector<HTMLElement>('.issue-calendar-editorial-week')
+    const grid = widget.querySelector<HTMLElement>('.issue-calendar-editorial-grid')
+    const firstDay = grid?.firstElementChild as HTMLElement | undefined
+    const divider = widget.querySelector<HTMLElement>('.issue-widget-editorial-divider')
+    const box = (node: HTMLElement | null | undefined) => {
+      if (!node) return null
+      const rect = node.getBoundingClientRect()
+      return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height }
+    }
+    return {
+      paper: box(paper), clock: box(clock), label: box(label), digits: box(digits),
+      calendar: box(calendar), month: box(month), week: box(week), grid: box(grid), firstDay: box(firstDay),
+      divider: box(divider),
+      scrollHeight: paper.scrollHeight,
+      clientHeight: paper.clientHeight,
+      scrollWidth: paper.scrollWidth,
+      clientWidth: paper.clientWidth
+    }
+  })
+
 test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
   test.use({ timezoneId: 'Asia/Kolkata' })
 
@@ -804,6 +833,84 @@ test.describe('@editorial-t03 亮暗开合序列', () => {
       await page.screenshot({
         path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T03\\e2e-sequence-${themeMode}.png`
       })
+    })
+  }
+})
+
+test.describe('@editorial-t04 双开共享刊纸', () => {
+  test.use({ timezoneId: 'Asia/Kolkata' })
+
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`${themeMode} 时钟与索引共享左版心，单开切换无残留`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date('2026-08-28T01:04:05Z'))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, themeMode === 'dark' ? 'dark' : 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: widgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+      const clock = panel.getByRole('group', { name: '本地时钟' })
+      const calendar = panel.getByRole('group', { name: /期号日历/ })
+      const readout = clock.getByRole('time')
+      const weekStart = calendar.locator('.issue-calendar-weekday').first()
+      const geometry = () => readEditorialLayout(page)
+
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
+      const saturday = (await calendar.locator('.issue-calendar-weekday').nth(5).boundingBox())!
+      const both = await geometry()
+      expect(both.divider).not.toBeNull()
+      expect(both.calendar!.top).toBeGreaterThan(both.digits!.bottom)
+      expect(both.calendar!.top).toBeLessThanOrEqual(both.digits!.bottom + 20)
+      expect(both.month!.left).toBeCloseTo(both.digits!.left, 5)
+      expect(both.week!.left).toBeCloseTo(both.grid!.left, 0)
+      expect(both.week!.right).toBeCloseTo(both.grid!.right, 0)
+      expect(both.firstDay!.left).toBeGreaterThan(saturday.x)
+      expect(both.firstDay!.right).toBeLessThanOrEqual(both.week!.right + 0.5)
+      expect(both.scrollHeight).toBeLessThanOrEqual(both.clientHeight)
+      expect(both.scrollWidth).toBeLessThanOrEqual(both.clientWidth)
+      expect(both.calendar!.right).toBeLessThanOrEqual(both.paper!.right)
+      expect(both.paper!.height).toBeLessThanOrEqual(720)
+      await reader.screenshot({ path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T04\\e2e-both-${themeMode}.png` })
+
+      await openSettings(page)
+      await page.getByRole('switch', { name: '期号日历', exact: true }).uncheck()
+      await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+      await expect(calendar).toHaveCount(0)
+      await expect(clock).toBeVisible()
+      await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
+      await expect(panel.locator('.issue-widget-editorial-divider')).toHaveCount(0)
+      expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
+      await reader.screenshot({ path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T04\\e2e-clock-${themeMode}.png` })
+
+      await openSettings(page)
+      await page.getByRole('switch', { name: '本地时钟', exact: true }).uncheck()
+      await page.getByRole('switch', { name: '期号日历', exact: true }).check()
+      await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+      await expect(clock).toHaveCount(0)
+      await expect(calendar).toBeVisible()
+      await expect(weekStart).toHaveText('一')
+      await expect(calendar.locator('.issue-calendar-editorial-day')).toHaveCount(31)
+      expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
+      await reader.screenshot({ path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T04\\e2e-calendar-${themeMode}.png` })
+
+      await openSettings(page)
+      await page.getByRole('switch', { name: '本地时钟', exact: true }).check()
+      await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+      await expect(panel.locator('.issue-widget-editorial-divider')).toHaveCount(1)
+      await expect(panel.locator('.issue-widget-editorial')).toHaveCount(0)
+      await expect(panel.locator('.issue-clock').first()).toHaveCount(1)
+      await expect(calendar.locator('.issue-calendar-editorial-grid')).toBeVisible()
     })
   }
 })

@@ -104,7 +104,7 @@ export function EditorialClock({ active, settings, compact = false, showCapsuleS
   }
 
   return (
-    <div className="issue-clock issue-clock-editorial" role="group" aria-label="本地时钟">
+    <div className="issue-clock issue-clock-editorial issue-widget-editorial-clock" role="group" aria-label="本地时钟">
       <div className="issue-clock-editorial-head">
         <p className="issue-clock-editorial-label"><Starburst />LOCAL TIME</p>
         <p className="issue-clock-editorial-meta">

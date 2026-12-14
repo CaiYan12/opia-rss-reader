@@ -477,9 +477,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </span>
         )}
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
-        <div className={`issue-widget-controls mb-1 flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
+        <div className={`issue-widget-controls ${editorial ? '' : 'mb-1'} flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
           {!folio && !nocturne && !editorial && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
-          {editorial && <span>READING SUPPLEMENT</span>}
           {/* 票 05：蒸汽梦核式收起键是外壳上缘的横向键，键位与键态都由 juya.css 定义；
               共享的 rounded-full hover:bg-chip 是 Tailwind 工具类，产物里排在 juya.css 之后，
               会把键面刷成中性灰，故该变体不挂它（与翻月键同一口径）。 */}

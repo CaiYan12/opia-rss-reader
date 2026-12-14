@@ -136,10 +136,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
-  let capsuleTitle = (folio || y2k || pop) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
+  let capsuleTitle = (folio || y2k || pop || editorial) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
   // 千禧网页式、蒸汽梦核式与暗夜精修式：短签按已开启的内容收窄，悬停标题跟着说明展开后能看到什么；
   // 可访问名称仍走 aria-label「展开阅读小组件」，只有 title 随形态变化。
-  if (y2k || synthwave || nocturne) {
+  if (y2k || synthwave || nocturne || editorial) {
     if (widgets.clock.enabled) {
       capsuleTitle = widgets.calendar.enabled ? '展开本地时钟和期号日历' : '展开本地时钟'
     } else {
@@ -522,8 +522,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             aria-expanded={false}
             title={capsuleTitle}
             className={
-              'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 rounded-full border border-border bg-card px-2.5 text-xs tabular-nums text-text' +
-              (customShadow ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+              'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 border border-border bg-card text-xs tabular-nums text-text' +
+              (editorial ? '' : ' rounded-full px-2.5') +
+              (customShadow || editorial ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
             }
             onPointerMove={nocturne && active && !expanded ? (event) => {
               if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -536,7 +537,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           >
             {nocturne && <span className="issue-widget-capsule-rim" aria-hidden="true" />}
             {widgets.clock.enabled && (editorial ? (
-          <span id={clockId}><EditorialClock settings={widgets.clock} active={active} compact /></span>
+          <span id={clockId}>
+            <EditorialClock settings={widgets.clock} active={active} compact
+              showCapsuleSlash={widgets.calendar.enabled}
+              showCapsuleStar={!widgets.calendar.enabled} />
+          </span>
             ) : (
               <span id={clockId}><IssueClock settings={widgets.clock} active={active && !expanded} compact y2k={y2k} /></span>
             ))}

@@ -40,10 +40,20 @@ function Starburst() {
   )
 }
 
-export function EditorialClock({ active, settings, compact = false }: {
+function Slash() {
+  return (
+    <svg className="issue-widget-editorial-slash" viewBox="0 0 10 26" aria-hidden="true" focusable="false">
+      <path d="M9 0h1L1 26H0Z" />
+    </svg>
+  )
+}
+
+export function EditorialClock({ active, settings, compact = false, showCapsuleSlash = false, showCapsuleStar = true }: {
   active: boolean
   settings: ReadingWidgetSettings['clock']
   compact?: boolean
+  showCapsuleSlash?: boolean
+  showCapsuleStar?: boolean
 }) {
   const [now, setNow] = useState(() => new Date())
   useEffect(() => {
@@ -81,9 +91,14 @@ export function EditorialClock({ active, settings, compact = false }: {
   if (compact) {
     return (
       <time className="issue-clock-editorial-compact-time" dateTime={now.toISOString()}>
-        <Starburst />
+        {showCapsuleStar && <Starburst />}
         <span className="sr-only">{`${hours}:${minutes}${period ? ` ${period}` : ''}`}</span>
-        <span aria-hidden="true">{`${hours}:${minutes}`}</span>
+        <span aria-hidden="true" className="issue-clock-editorial-compact-digits">
+          <span>{hours.slice(0, -1)}</span><i /><span>{hours.slice(-1)}</span>
+          <b />
+          <span>{minutes.slice(0, -1)}</span><span>{minutes.slice(-1)}</span>
+        </span>
+        {showCapsuleSlash && <Slash />}
       </time>
     )
   }

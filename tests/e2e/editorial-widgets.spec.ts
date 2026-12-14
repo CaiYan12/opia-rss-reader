@@ -593,6 +593,221 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
   })
 })
 
+test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  const combinations = [
+    { clock: true, calendar: true, width: 72 },
+    { clock: true, calendar: false, width: 52 },
+    { clock: false, calendar: true, width: 28 }
+  ]
+
+  for (const combination of combinations) {
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        readingWidgets: {
+          ...widgets,
+          clock: { ...widgets.clock, enabled: combination.clock },
+          calendar: { ...widgets.calendar, enabled: combination.calendar }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    await panelCollapse(page)
+    const reader = activeTab(page)
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    await expect(capsule).toBeVisible()
+    await expect(capsule).toHaveCSS('animation-name', 'none')
+
+    const paper = await capsule.evaluate((button) => {
+      const box = button.getBoundingClientRect()
+      const style = getComputedStyle(button)
+      return {
+        width: box.width,
+        height: box.height,
+        ariaLabel: button.getAttribute('aria-label'),
+        title: button.getAttribute('title'),
+        focusOutline: style.outlineStyle,
+        radius: style.borderTopLeftRadius,
+        shadow: style.boxShadow,
+        scrollbarOutline: getComputedStyle(button.closest('.reading-stage')!.querySelector('.view-scroll')!, '::-webkit-scrollbar').outlineStyle,
+        ruleHeight: getComputedStyle(button, '::before').height,
+        foldWidth: getComputedStyle(button, '::after').width,
+        markWidth: button.querySelector<SVGElement>('.issue-widget-editorial-calendar-mark')?.getBoundingClientRect().width ?? 0,
+        slashWidth: button.querySelector<SVGElement>('.issue-widget-editorial-slash')?.getBoundingClientRect().width ?? 0,
+        starWidth: button.querySelector<SVGElement>('.issue-clock-star')?.getBoundingClientRect().width ?? 0
+      }
+    })
+    expect(paper.width).toBe(combination.width)
+    expect(paper.height).toBe(28)
+    expect(paper.ariaLabel).toBe('展开阅读小组件')
+    expect(paper.title).toBe(combination.clock && combination.calendar
+      ? '展开本地时钟和期号日历'
+      : combination.clock ? '展开本地时钟' : '展开期号日历')
+    expect(paper.radius).toBe('1px')
+    expect(paper.shadow).toMatch(/^rgb\([^)]*\) 2px 0px 0px 0px inset/)
+    expect(paper.shadow).toContain('0px 3px 5px')
+    expect(paper.scrollbarOutline).toBe('none')
+    expect(paper.ruleHeight).toBe('1px')
+    expect(paper.foldWidth).toBe('5px')
+    expect(paper.markWidth).toBe(combination.calendar ? (combination.clock ? 12 : 17) : 0)
+    expect(paper.slashWidth).toBe(combination.clock && combination.calendar ? 4 : 0)
+    expect(paper.starWidth).toBe(combination.clock && !combination.calendar ? 7 : 0)
+  }
+})
+
+test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动态效果仍可开合', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'no-preference' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'dark',
+      juyaLightStyleId: 'editorial',
+      juyaDarkStyleId: 'editorial',
+      issueWidgetExpanded: true,
+      readingWidgets: widgets
+    }
+  })
+  await openFirstArticle(page)
+  await expect(activeTab(page).getByRole('button', { name: '展开阅读小组件' })).toHaveCount(0)
+  const collapse = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+    .getByRole('button', { name: '收起阅读小组件' })
+  await collapse.click()
+  const reader = activeTab(page)
+  const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
+  await expect(capsule).toBeVisible()
+  const ruleWidth = () => capsule.evaluate((node) => getComputedStyle(node, '::before').width)
+  const initial = await ruleWidth()
+  const box = (await capsule.boundingBox())!
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await expect.poll(ruleWidth).toBe('58px')
+  await page.mouse.move(10, 400)
+  await expect.poll(ruleWidth).toBe(initial)
+
+  await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(150)
+  expect(Number.parseFloat(await ruleWidth())).toBeCloseTo(9, 1)
+  expect(await capsule.evaluate((node) => getComputedStyle(node).transform))
+    .toMatch(/^matrix\(0\.994, 0, 0, 0\.994, 0, 1\)$/)
+  await page.mouse.up()
+  await expect(panel).toHaveCount(1)
+  await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+
+  await collapse.press('Enter')
+  await expect(capsule).toBeFocused()
+  expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle))
+    .toBe('solid')
+  expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
+    .toBe('rgb(215, 135, 121)')
+  expect(await capsule.evaluate((node) => getComputedStyle(node).outlineWidth)).toBe('1px')
+  expect(await capsule.evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
+  await capsule.press('Space')
+  await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+  await await (async () => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    const reducedCollapse = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+      .getByRole('button', { name: '收起阅读小组件' })
+    await reducedCollapse.press('Enter')
+    const reducedCapsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
+    await expect(reducedCapsule).toBeFocused()
+    await expect(reducedCapsule).toHaveCSS('transition-duration', '0s')
+    const reducedBox = (await reducedCapsule.boundingBox())!
+    await page.mouse.move(reducedBox.x + reducedBox.width / 2, reducedBox.y + reducedBox.height / 2)
+    await page.mouse.down()
+    await page.waitForTimeout(150)
+    expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).transform))
+      .toMatch(/^matrix\(0\.994, 0, 0, 0\.994, 0, 0\)$/)
+    await page.mouse.up()
+    await expect(activeTab(page).locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+  })()
+})
+
+test('@editorial-t03 全关不出现胶囊，恢复后保留三种组合', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const widgets = DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'editorial',
+      issueWidgetExpanded: true,
+      readingWidgets: { ...widgets, enabled: true }
+    }
+  })
+  await openFirstArticle(page)
+  const settingsTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+  await openSettings(page)
+  await page.getByRole('switch', { name: '启用阅读小组件' }).uncheck()
+  await settingsTab.click()
+  const reader = activeTab(page)
+  await expect(reader.locator('.issue-widget-editorial')).toHaveCount(0)
+  await expect(reader.getByRole('button', { name: '展开阅读小组件' })).toHaveCount(0)
+  await openSettings(page)
+  await page.getByRole('switch', { name: '启用阅读小组件' }).check()
+  await settingsTab.click()
+  await expect(reader.locator('.issue-widget-editorial')).toBeVisible()
+  const config = await page.evaluate(() =>
+    (window as unknown as { __stubCalls: Array<[string, { readingWidgets?: typeof widgets }]> }).__stubCalls
+      .filter(([kind]) => kind === 'settingsSet')
+      .map(([, patch]) => patch.readingWidgets?.enabled)
+      .filter((value): value is boolean => typeof value === 'boolean')
+  )
+  expect(config).toEqual([false, true])
+})
+
+test.describe('@editorial-t03 亮暗开合序列', () => {
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`${themeMode} 同一入口连续收起、反向、失焦与键盘打开`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, themeMode === 'dark' ? 'dark' : 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: false,
+          readingWidgets: widgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      const collapse = reader.getByRole('group', { name: '阅读小组件', exact: true })
+        .getByRole('button', { name: '收起阅读小组件' })
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await capsule.click()
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expect(capsule).toBeHidden()
+      await collapse.press('Enter')
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(capsule).toBeFocused()
+      await capsule.press('Enter')
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expect(collapse).toBeFocused()
+      await collapse.press('Space')
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(capsule).toBeFocused()
+      await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
+      await page.screenshot({
+        path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T03\\e2e-sequence-${themeMode}.png`
+      })
+    })
+  }
+})
+
 async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {
   await activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
     .getByRole('button', { name: '收起阅读小组件' }).press('Enter')

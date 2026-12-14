@@ -20,6 +20,8 @@ const WIDTH = 224
 const EDITORIAL_WIDTH = 236
 const INSET = 12
 const GUTTER = 16
+/** Editorial 的纸宽、内缩和外缘与正文右缘使用同一套 CSS zoom 比例。 */
+const editorialFits = (room: number, zoom: number): boolean => room >= (EDITORIAL_WIDTH + INSET + GUTTER) * zoom
 /** 波普式的额外汇量：整块标贴再往左让一格硬影的宽度再加 2px 净空（12 + 10 = 22）。
  *
  *  **这块数字与 juya.css 耦合，改一处必须同步改另一处。**
@@ -111,6 +113,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const panel = useRef<HTMLDivElement>(null)
   const capsule = useRef<HTMLButtonElement>(null)
   const collapse = useRef<HTMLButtonElement>(null)
+  const fold = useRef<HTMLButtonElement>(null)
   const focusTarget = useRef<'panel' | 'capsule' | null>(null)
   // 票 02 四层架构：optics 层的位移贴图与几何随面板实测尺寸重建。
   const [refractionMap, setRefractionMap] = useState('')
@@ -153,37 +156,46 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     if (!active || !view || !surface) return
     const column = view.querySelector('.juya-issue, .reader-body')
     if (!column) return
+    const stage = view.closest<HTMLElement>('.reading-stage')
+    if (editorial && !stage) return
     const measure = (): void => {
       if (!column.isConnected) return
-      const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
+      if (editorial) {
+        root.current?.style.setProperty('--reading-stage-height', `${stage!.getBoundingClientRect().height}px`)
+      }
       // The collapsed panel still has a layout box. Its transition scales only the painted box.
       // 千禧网页式、波普式、90 年代报刊式与蒸汽梦核式的面板都会随单开收拢，实测宽度必须同口径
       // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08；
       // 蒸汽梦核式双开 224 / 单开日历 194 / 单开时钟随内容，票 06）；
       // 其余变体仍按共享常量判宽，保持原有行为。
       const panelWidth = editorial ? EDITORIAL_WIDTH : collapsible ? surface.offsetWidth : WIDTH
+      const fits = editorial
+        // 滚动槽重排时滚动容器的宽度矩形会短暂为零，右缘保持稳定；与正文同一屏幕坐标比较。
+        ? editorialFits(stage!.getBoundingClientRect().right - column.getBoundingClientRect().right, zoom)
+        : view.getBoundingClientRect().right - column.getBoundingClientRect().right >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
       if (nocturne) root.current?.style.setProperty('--nocturne-surface-height', `${surface.offsetHeight}px`)
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
       // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
-      const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
       if (!editorial && root.current?.contains(document.activeElement)) {
         if (!fits && !temporary) focusTarget.current = 'capsule'
         if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
         if (fits && !preferred) focusTarget.current = 'capsule'
       }
       setWide(fits)
-      if (fits) setTemporary(false)
+      if (fits && temporary) setTemporary(false)
     }
     measure()
     const resize = new ResizeObserver(measure)
-    resize.observe(view)
+    if (!editorial) resize.observe(view)
+    else resize.observe(stage!)
     resize.observe(column)
     // 报刊式与蒸汽梦核式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并
     // 观察，否则收起态下不会重新判定（报刊式票 08；蒸汽梦核式票 06）。
-    if (collapsible) resize.observe(surface, { box: 'border-box' })
+    if (collapsible && !editorial) resize.observe(surface, { box: 'border-box' })
     return () => {
       resize.disconnect()
       if (nocturne) root.current?.style.removeProperty('--nocturne-surface-height')
+      if (editorial) root.current?.style.removeProperty('--reading-stage-height')
     }
       }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial])
 
@@ -296,6 +308,9 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
 
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return
+    if (editorial && panel.current?.contains(document.activeElement)) {
+      ;(document.activeElement as HTMLElement).blur()
+    }
     const target = expanded ? collapse : capsule
     const expected = expanded ? 'panel' : 'capsule'
     if (expected === focusTarget.current) {
@@ -307,6 +322,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         capsule.current?.toggleAttribute('data-pointer-focus', pointerFold)
       }
       target.current?.focus({ preventScroll: true })
+      if (editorial) {
+        if (expected === 'panel') fold.current?.focus({ preventScroll: true })
+        else if (!pointerFold) capsule.current?.focus({ preventScroll: true })
+      }
       focusTarget.current = null
     }
   }, [active, expanded, collapsible, nocturne, pointerFold, editorial])
@@ -393,9 +412,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       <div
       ref={root}
       className={`issue-widget absolute top-2 z-30${styles.map((style) => ` ${variantClass[style]}`).join('')}${editorial ? ' issue-widget-editorial' : ''}${variantId === 'nocturne-light' ? ` ${variantClass.nocturneLight}` : ''}`}
-      style={{ right: pop ? POP_INSET : INSET, width: editorial ? 'fit-content' : WIDTH }}
+      style={{ right: pop ? POP_INSET : INSET, width: editorial ? EDITORIAL_WIDTH : WIDTH, height: editorial ? 'fit-content' : undefined }}
       data-expanded={expanded}
-      data-pointer-fold={(folio || nocturne) && pointerFold ? true : undefined}
+      data-layout={editorial ? (temporary ? 'temporary' : expanded ? 'wide' : 'capsule') : undefined}
+      data-pointer-fold={(folio || nocturne || editorial) && pointerFold ? true : undefined}
       data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne || editorial ? variantId : undefined}
       data-active={nocturne ? active : undefined}
       data-sky={nocturne ? (calmMotion ? 'still' : 'animated') : undefined}
@@ -455,7 +475,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         role="group"
         aria-label="阅读小组件"
         aria-hidden={!expanded}
-        inert={!expanded}
+        // 指针收起保留纸面尺寸播放退场，收起后隐藏的纸框不能继续承托日历的滚动位置。
+        inert={editorial ? !expanded && !pointerFold : !expanded}
         onTransitionEnd={(event) => {
           if (pointerFold && event.target === event.currentTarget && event.propertyName === (nocturne ? 'clip-path' : 'opacity')) {
             setPointerFold(false)
@@ -477,6 +498,22 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </span>
         )}
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
+        {editorial && <span aria-hidden="true" className="issue-widget-editorial-surface" />}
+        {editorial
+          ? <div className="issue-widget-editorial-content">
+              <button className="issue-widget-editorial-content-header" type="button" tabIndex={-1}
+                aria-hidden="true" onClick={() => setExpanded(false, true)} />
+              <button ref={fold} className="issue-widget-editorial-fold" type="button"
+                aria-label="收起阅读小组件" aria-controls={panelId} aria-expanded={true}
+                tabIndex={0}
+                onClick={event => setExpanded(false, event.detail > 0)} />
+              <div className="issue-widget-editorial-content-body">
+                {widgets.clock.enabled && <EditorialClock settings={widgets.clock} active={active && expanded} />}
+                {widgets.clock.enabled && widgets.calendar.enabled && <div className="issue-widget-editorial-divider" aria-hidden="true" />}
+                {widgets.calendar.enabled && <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={onOpen} />}
+              </div>
+            </div>
+          : <>
         <div className={`issue-widget-controls ${editorial ? '' : 'mb-1'} flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
           {!folio && !nocturne && !editorial && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
           {/* 票 05：蒸汽梦核式收起键是外壳上缘的横向键，键位与键态都由 juya.css 定义；
@@ -484,6 +521,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               会把键面刷成中性灰，故该变体不挂它（与翻月键同一口径）。 */}
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
             aria-controls={panelId} aria-expanded={true}
+            tabIndex={editorial ? -1 : undefined}
+            aria-hidden={editorial || undefined}
             className={
               'grid place-items-center' + (synthwave ? ' issue-widget-collapse-synth' : nocturne ? ' issue-widget-collapse-nocturne' : ' size-7 rounded-full hover:bg-chip')
             }
@@ -506,9 +545,13 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               if (onOpen(next) && !wide) setExpanded(false)
             }} />
         )}
+          </>}
       </div>
       {(!expanded || nocturne) && (
-        <span className={nocturne ? 'issue-widget-capsule-wrap' : undefined} inert={expanded} aria-hidden={expanded || undefined}>
+        <span className={nocturne ? 'issue-widget-capsule-wrap' : editorial ? 'issue-widget-editorial-capsule-wrap' : undefined}
+          style={editorial ? { position: 'absolute', top: 0, right: 0 } : undefined}
+          inert={expanded && !editorial}
+          aria-hidden={expanded && !editorial || undefined}>
           {nocturne && <span aria-hidden="true" className="issue-widget-capsule-sky" />}
           <button
             ref={capsule}
@@ -532,7 +575,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               button.style.setProperty('--glint-x', `${((event.clientX - box.left) / box.width - 0.5) * 50}%`)
               button.style.setProperty('--glint-y', `${((event.clientY - box.top) / box.height - 0.5) * 50}%`)
             } : undefined}
-            onClick={(event) => setExpanded(true, event.detail > 0)}
+            onClick={(event) => setExpanded(!expanded, event.detail > 0)}
           >
             {nocturne && <span className="issue-widget-capsule-rim" aria-hidden="true" />}
             {widgets.clock.enabled && (editorial ? (

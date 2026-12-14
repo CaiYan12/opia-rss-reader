@@ -10862,18 +10862,31 @@
 .issue-widget-editorial .issue-widget-panel {
   top: 6px;
   width: 236px;
+  height: fit-content;
   min-width: 208px;
   max-height: calc(100% - 30px);
   margin-left: auto;
-  padding: 0;
+  padding: 1px;
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
   scrollbar-width: thin;
-  scrollbar-color: var(--ed-rule) transparent;
   border: 1px solid var(--ed-rule);
   border-radius: 1px;
   color: var(--ed-ink);
+  background: transparent;
+  background-image: none;
+  isolation: isolate;
+  scrollbar-color: var(--ed-rule) transparent;
+  transform-origin: top right;
+  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 0s;
+}
+
+.issue-widget-editorial .issue-widget-editorial-surface {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
   background: var(--ed-paper);
   background-image:
     linear-gradient(100deg, transparent 12%, rgb(122 83 48 / .023) 52%, transparent 86%),
@@ -10882,20 +10895,28 @@
     0 8px 18px rgb(35 27 17 / .12),
     1px 2px 0 rgb(95 82 66 / .06),
     inset 0 0 0 1px rgb(255 254 246 / .65);
-  isolation: isolate;
-  scrollbar-width: thin;
-  transform-origin: top right;
-  transition: opacity 160ms var(--ease-out), transform 160ms var(--ease-out), visibility 0s;
 }
 
-.issue-widget-editorial[data-expanded='false'] .issue-widget-panel {
-  opacity: 0;
+.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-editorial-surface {
+  background-image:
+    linear-gradient(100deg, transparent 12%, rgb(255 225 179 / .022) 52%, transparent 86%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .74 0 0 0 0 .64 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23g)'/%3E%3C/svg%3E");
+  box-shadow:
+    0 9px 20px rgb(0 0 0 / .34),
+    1px 0 0 rgb(69 60 49 / .65),
+    inset 0 0 0 1px rgb(250 236 212 / .035);
+}
+
+.issue-widget-editorial[data-expanded='false'][data-pointer-fold] .issue-widget-panel {
+  position: relative;
+  opacity: 1;
+  pointer-events: none;
+  transform: none;
+}
+.issue-widget-editorial[data-expanded='false']:not([data-pointer-fold]) .issue-widget-panel {
   visibility: hidden;
   pointer-events: none;
-  transform: scale(.96);
-  transition-delay: 0s, 0s, 160ms;
 }
-
 .issue-widget-editorial .issue-widget-capsule {
   display: none;
 }
@@ -10905,14 +10926,35 @@
   opacity: 1;
 }
 
-.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-panel {
-  background-image:
-    linear-gradient(100deg, transparent 12%, rgb(255 225 179 / .022) 52%, transparent 86%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .74 0 0 0 0 .64 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23g)'/%3E%3C/svg%3E");
-  box-shadow:
-    0 9px 20px rgb(0 0 0 / .34),
-    1px 0 0 rgb(69 60 49 / .65),
-    inset 0 0 0 1px rgb(250 236 212 / .035);
+.issue-widget-editorial[data-expanded='true'] .issue-widget-panel {
+  top: 34px;
+  width: 100%;
+  max-width: 236px;
+  max-height: calc(var(--reading-stage-height, 100vh) - 34px);
+}
+
+.issue-widget-editorial .issue-widget-editorial-content {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.issue-widget-editorial .issue-widget-editorial-content-header {
+  flex: none;
+  height: 36px;
+  background:
+    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 34px / calc(100% - 24px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
+}
+
+.issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content {
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: thin;
+  scrollbar-color: var(--ed-rule) transparent;
 }
 
 .issue-widget-editorial .issue-widget-panel::-webkit-scrollbar {
@@ -11531,6 +11573,53 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   padding: 3px;
 }
 
+.issue-widget-editorial-fold {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  display: grid;
+  width: 26px;
+  height: 28px;
+  place-items: center;
+  padding: 0;
+  color: var(--ed-red);
+  border: 1px solid var(--ed-rule);
+  outline: 1px solid transparent;
+  outline-offset: 2px;
+  background: var(--ed-paper);
+  cursor: pointer;
+  pointer-events: auto;
+}
+
+.issue-widget-editorial-fold:focus-visible {
+  outline-color: var(--ed-red);
+}
+
+.issue-widget-editorial-head {
+  position: absolute;
+  top: 0;
+  right: 0;
+  z-index: 30;
+  width: 72px;
+  height: 28px;
+  pointer-events: none;
+}
+
+.issue-widget-editorial-fold::before {
+  position: absolute;
+  content: '';
+  width: 12px;
+  height: 7px;
+  border-top: 1px solid currentColor;
+  border-right: 1px solid currentColor;
+  border-bottom: 1px solid currentColor;
+}
+
+.issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-head {
+  visibility: hidden;
+  pointer-events: none;
+}
+
 .issue-widget-editorial[data-pointer-fold='true'] .issue-widget-capsule {
   outline: none;
 }
@@ -11724,6 +11813,10 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 .issue-widget-editorial .issue-widget-capsule:focus-visible {
   outline: 1px solid var(--ed-red);
   outline-offset: 2px;
+}
+
+.issue-widget-editorial[data-pointer-fold='true'] .issue-widget-capsule:focus-visible {
+  outline: 1px solid transparent;
 }
 
 /* 微型书眉与右侧滚动条之间只保留纸边，不能把滚动条的选中外框读成第二层胶囊框。 */

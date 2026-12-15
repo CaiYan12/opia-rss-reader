@@ -1318,6 +1318,561 @@ test.describe('@editorial-t05 刊纸开合', () => {
   }
 })
 
+test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('宽窗偏好与窄窗临时展开不串写，正文缩放跨阈值即时恢复', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [editorialIssue('2026-08-28'), editorialIssue('2026-08-27')],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        readingWidgets: widgets
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-editorial')
+    const panel = root.locator('.issue-widget-panel')
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const fold = reader.getByRole('button', { name: '收起阅读小组件' })
+    const preferenceWrites = (): Promise<boolean[]> =>
+      page.evaluate(() =>
+        (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+          .filter(([kind]) => kind === 'settingsSet')
+          .map(([, patch]) => patch.issueWidgetExpanded)
+          .filter((value): value is boolean => typeof value === 'boolean')
+      )
+    const clearCalls = (): Promise<void> =>
+      page.evaluate(() => {
+        (window as unknown as { __stubCalls: unknown[][] }).__stubCalls.length = 0
+      })
+
+    // 宽窗按偏好常驻，正文列与滚动口之间留出净空，胶囊不参与可见布局。
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(panel).toBeVisible()
+    const wide = await readEditorialEnvironment(reader)
+    expect(wide.room).toBeGreaterThanOrEqual(264)
+    expect(wide.panelWidth).toBe(236)
+    expect(wide.panelRight).toBeLessThanOrEqual(wide.viewportWidth + 0.5)
+    expect(wide.capsuleVisible).toBe(false)
+
+    // 宽窗主动收起写偏好；切窄后仍尊重已收起的偏好，不自动展开。
+    await clearCalls()
+    await fold.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeVisible()
+    await expect.poll(preferenceWrites).toEqual([false])
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    const narrow = await readEditorialEnvironment(reader)
+    expect(narrow.room).toBeLessThan(264)
+    expect(narrow.capsuleRight).toBeLessThanOrEqual(narrow.viewportWidth + 0.5)
+
+    // 窄窗临时展开不写偏好，收起后回到宽窗仍保持原来的偏好。
+    await clearCalls()
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(panel).toBeVisible()
+    await expect(fold).toBeFocused()
+    const temporary = await readEditorialEnvironment(reader)
+    expect(temporary.panelLeft).toBeLessThan(temporary.columnRight + 16)
+    expect(temporary.panelOverflowX).toBeLessThanOrEqual(0)
+    await fold.click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeVisible()
+    expect(await preferenceWrites()).toEqual([])
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+
+    // 回到宽窗重新展开才写偏好；正文缩放到 200% 自动退为临时，不改偏好。
+    await clearCalls()
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect.poll(preferenceWrites).toEqual([true])
+    await clearCalls()
+    for (let step = 0; step < 20; step += 1) await page.getByTitle('放大').click()
+    await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('200%')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeVisible()
+    const zoomed = await readEditorialEnvironment(reader)
+    expect(zoomed.capsuleLeft).toBeGreaterThanOrEqual(-0.5)
+    expect(zoomed.capsuleRight).toBeLessThanOrEqual(zoomed.viewportWidth + 0.5)
+    expect(await preferenceWrites(), '缩放触发的自动适配不得改写常驻偏好').toEqual([])
+
+    // 复位到 100% 立即恢复原偏好；窄窗临时展开后放大回宽窗也恢复偏好。
+    await page.getByTitle('重置为 100%').click()
+    await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('100%')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(panel).toBeVisible()
+    expect(await preferenceWrites()).toEqual([])
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(fold).toBeFocused()
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(panel).toBeVisible()
+    expect(await preferenceWrites()).toEqual([])
+  })
+
+  test('窄窗三种退出、当前期不重开与正文链接可操作', async ({ page }) => {
+    await page.setViewportSize({ width: 1000, height: 720 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [editorialIssue('2026-08-28'), editorialIssue('2026-08-27')],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        readingWidgets: widgets
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-editorial')
+    const panel = root.locator('.issue-widget-panel')
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const fold = reader.getByRole('button', { name: '收起阅读小组件' })
+    const preferenceWrites = (): Promise<boolean[]> =>
+      page.evaluate(() =>
+        (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+          .filter(([kind]) => kind === 'settingsSet')
+          .map(([, patch]) => patch.issueWidgetExpanded)
+          .filter((value): value is boolean => typeof value === 'boolean')
+      )
+    const externalCalls = (): Promise<string[]> =>
+      page.evaluate(() =>
+        (window as unknown as { __stubCalls: Array<[string, unknown]> }).__stubCalls
+          .filter(([kind]) => kind === 'openExternal')
+          .map(([, url]) => String(url))
+      )
+    const clearCalls = (): Promise<void> =>
+      page.evaluate(() => {
+        (window as unknown as { __stubCalls: unknown[][] }).__stubCalls.length = 0
+      })
+
+    // 窄窗即使偏好展开也只显示胶囊；隐藏面板不可聚焦、不可点击、不进可访问树。
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(panel).toHaveAttribute('aria-hidden', 'true')
+    expect(await panel.evaluate((node) => (node as HTMLElement).inert)).toBe(true)
+    await expect(capsule).toBeVisible()
+    await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+    const hiddenCanFocus = await panel.evaluate((node) => {
+      const button = node.querySelector<HTMLButtonElement>('button')
+      button?.focus()
+      return Boolean(button && document.activeElement === button)
+    })
+    expect(hiddenCanFocus, '收起后的隐藏面板不能接收焦点').toBe(false)
+    expect(await panel.getByRole('button', { name: '下个月' }).count(), '隐藏面板不应出现在可访问树').toBe(0)
+    const baseline = await readEditorialEnvironment(reader)
+
+    // 入口临时展开：焦点进入面板，收起键可操作，正文列不跳动。
+    await capsule.press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(panel).toBeVisible()
+    await expect(panel).toHaveAttribute('aria-hidden', 'false')
+    expect(await panel.evaluate((node) => (node as HTMLElement).inert)).toBe(false)
+    await expect(fold).toBeFocused()
+    await expect(capsule).toBeHidden()
+    const opened = await readEditorialEnvironment(reader)
+    expect(opened.columnX).toBeCloseTo(baseline.columnX, 0)
+    expect(opened.columnWidth).toBeCloseTo(baseline.columnWidth, 0)
+    expect(opened.scrollTop).toBe(baseline.scrollTop)
+    expect(opened.panelOverflowX).toBeLessThanOrEqual(0)
+
+    // 退出一：Esc 收回并把焦点交回胶囊，不写偏好。
+    await page.keyboard.press('Escape')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeFocused()
+    expect(await preferenceWrites()).toEqual([])
+
+    // 退出二：点击外部正文链接收回，同时链接仍然可操作；正文位置不跳动。
+    await capsule.press('Enter')
+    await expect(panel).toBeVisible()
+    const link = reader.locator('a[href="https://example.com/news/1"]').first()
+    await expect(link).toBeVisible()
+    const linkBox = (await link.boundingBox())!
+    const beforeLink = await readEditorialEnvironment(reader)
+    expect(linkBox.x, '测试链接应位于面板外侧的正文区').toBeLessThan(beforeLink.panelLeft)
+    await clearCalls()
+    await link.click()
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeVisible()
+    await expect.poll(externalCalls).toContain('https://example.com/news/1')
+    expect(await preferenceWrites()).toEqual([])
+    const afterOutside = await readEditorialEnvironment(reader)
+    expect(afterOutside.columnX).toBeCloseTo(baseline.columnX, 0)
+    expect(afterOutside.scrollTop).toBe(baseline.scrollTop)
+
+    // 当前期不重开：点当前期号保持展开，不切换文章。
+    await capsule.press('Enter')
+    await expect(panel).toBeVisible()
+    const calendar = panel.getByRole('group', { name: /期号日历/ })
+    const currentIssue = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+    await expect(currentIssue).toHaveAttribute('aria-pressed', 'true')
+    await currentIssue.click()
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(panel).toBeVisible()
+    await expect(page.getByRole('button', { name: '2026-08-28（当前标签）' })).toBeVisible()
+
+    // 退出三：成功换期后收回，焦点回胶囊，且不改写宽窗偏好。
+    await clearCalls()
+    await calendar.getByRole('button', { name: '2026年8月27日', exact: true }).press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeVisible()
+    await expect(capsule).toBeFocused()
+    await expect(page.getByRole('button', { name: '2026-08-27（当前标签）' })).toBeVisible()
+    expect(await preferenceWrites()).toEqual([])
+  })
+
+  test('极窄窗三档胶囊保持固定点击面积、完整时分与受限悬停红线', async ({ page }) => {
+    await page.setViewportSize({ width: 720, height: 720 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    const combinations = [
+      { clock: true, calendar: true, width: 72 },
+      { clock: true, calendar: false, width: 52 },
+      { clock: false, calendar: true, width: 28 }
+    ]
+
+    for (const combination of combinations) {
+      await loadApp(page, 'default', {
+        articles: [editorialIssue('2026-08-28')],
+        settings: {
+          themeMode: 'light',
+          juyaLightStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: {
+            ...widgets,
+            clock: { ...widgets.clock, enabled: combination.clock, hourCycle: '12h', showSeconds: false, showZone: false },
+            calendar: { ...widgets.calendar, enabled: combination.calendar }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expect(capsule).toBeVisible()
+
+      const geometry = await capsule.evaluate((button) => {
+        const box = button.getBoundingClientRect()
+        const rule = getComputedStyle(button, '::before')
+        const parts = [...button.querySelectorAll<HTMLElement>(
+          '.issue-clock-editorial-compact-digits, .issue-clock-star, .issue-widget-editorial-slash, .issue-widget-editorial-calendar-mark'
+        )]
+        const inside = parts.every((part) => {
+          const partBox = part.getBoundingClientRect()
+          return partBox.left >= box.left - 0.1 && partBox.right <= box.right + 0.1 &&
+            partBox.top >= box.top - 0.1 && partBox.bottom <= box.bottom + 0.1
+        })
+        return {
+          width: box.width,
+          height: box.height,
+          offsetWidth: button.offsetWidth,
+          offsetHeight: button.offsetHeight,
+          left: box.left,
+          right: box.right,
+          clientWidth: button.clientWidth,
+          scrollWidth: button.scrollWidth,
+          clientHeight: button.clientHeight,
+          scrollHeight: button.scrollHeight,
+          inside,
+          initialRule: Number.parseFloat(rule.width),
+          ruleLeft: Number.parseFloat(rule.left)
+        }
+      })
+      expect(geometry.width).toBeCloseTo(combination.width, 0)
+      expect(geometry.height).toBeCloseTo(28, 0)
+      expect(geometry.offsetWidth, '点击面积不随极窄窗收缩').toBe(combination.width)
+      expect(geometry.offsetHeight).toBe(28)
+      expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth)
+      expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.clientHeight)
+      expect(geometry.inside, '胶囊内时分与装饰均不得裁切').toBe(true)
+      expect(geometry.left).toBeGreaterThanOrEqual(-0.5)
+      expect(geometry.right).toBeLessThanOrEqual(720.5)
+      if (combination.clock) {
+        await expect(capsule).toHaveAccessibleDescription('01:04 PM')
+      }
+
+      // 悬停红线按三档宽度在胶囊内收束，不越过内缘裁切。
+      const box = (await capsule.boundingBox())!
+      await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
+      await expect.poll(() => capsule.evaluate((button) =>
+        Number.parseFloat(getComputedStyle(button, '::before').width)
+      )).toBeGreaterThan(geometry.initialRule)
+      const hoverRule = await capsule.evaluate((button) => {
+        const rule = getComputedStyle(button, '::before')
+        return {
+          width: Number.parseFloat(rule.width),
+          left: Number.parseFloat(rule.left)
+        }
+      })
+      expect(hoverRule.width).toBeGreaterThanOrEqual(combination.width * 0.55)
+      expect(hoverRule.width).toBeLessThanOrEqual(combination.width - 8)
+      expect(hoverRule.left + hoverRule.width).toBeLessThanOrEqual(combination.width - 3 + 0.2)
+      await page.mouse.move(10, 400)
+      await expect.poll(() => capsule.evaluate((button) =>
+        Number.parseFloat(getComputedStyle(button, '::before').width)
+      )).toBeCloseTo(geometry.initialRule, 0)
+    }
+  })
+
+  test('矮窗先压缩再内部滚动，末周焦点完整且翻月与收起可达', async ({ page }) => {
+    const openAugust = async (height: number) => {
+      await page.setViewportSize({ width: 1600, height })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+      const widgets = DEFAULT_SETTINGS.readingWidgets
+      await loadApp(page, 'default', {
+        articles: [editorialIssue('2026-08-28'), editorialIssue('2026-08-31'), editorialIssue('2026-09-02')],
+        settings: {
+          themeMode: 'light',
+          juyaLightStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: {
+            ...widgets,
+            calendar: { ...widgets.calendar, weekStartsOn: 'monday', initialMonth: 'issue' }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const panel = root.locator('.issue-widget-panel')
+      const calendar = panel.getByRole('group', { name: /期号日历/ })
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+      return { reader, root, panel, calendar }
+    }
+
+    // 高窗基线：六周月完整排布，记录纵向占幅与七列宽度。
+    const tall = await openAugust(900)
+    const tallVertical = await readEditorialVerticalFacts(tall.panel)
+    const tallGrid = await readEditorialCalendarGrid(tall.calendar)
+    expect(tallGrid.rows).toBe(6)
+    expect(tallGrid.weekColumns).toBe(7)
+    const baselineWidth = tallGrid.gridWidth
+
+    // 520 高：先压缩纵向留白，六周完整落在面板内而不产生内部滚动。
+    const medium = await openAugust(520)
+    const mediumVertical = await readEditorialVerticalFacts(medium.panel)
+    expect(mediumVertical.span, '矮窗应明显压缩纵向留白').toBeLessThanOrEqual(tallVertical.span - 25)
+    expect(await readEditorialOverflowingScrollers(medium.panel), '520 高压缩后不应仍需滚动').toHaveLength(0)
+    const mediumGrid = await readEditorialCalendarGrid(medium.calendar)
+    expect(mediumGrid.rows).toBe(6)
+    expect(mediumGrid.gridWidth).toBeCloseTo(baselineWidth, 1)
+    await expect(medium.panel.getByRole('button', { name: '2026年8月31日', exact: true })).toBeInViewport()
+
+    // 480 高：压缩后仍放不下，进入内部纵向滚动；顶栏与收起键固定，七列宽度与高窗一致。
+    const short = await openAugust(480)
+    const overflowBefore = await readEditorialOverflowingScrollers(short.panel)
+    expect(overflowBefore.length, '480 高应有可滚动的内容区').toBeGreaterThan(0)
+    const shortGrid = await readEditorialCalendarGrid(short.calendar)
+    expect(shortGrid.rows).toBe(6)
+    expect(shortGrid.gridWidth, '出现滚动后七列宽度不得挤动').toBeCloseTo(baselineWidth, 1)
+    const headerBefore = await readEditorialPinnedTop(short.panel)
+    const lastKey = short.calendar.getByRole('button', { name: '2026年8月31日', exact: true })
+    const collapse = short.panel.getByRole('button', { name: '收起阅读小组件' })
+
+    // 真实键盘走到六周月末：焦点环整圈落在面板可视区内，顶栏与收起键不随滚动移走。
+    await collapse.focus()
+    for (let step = 0; step < 28; step += 1) {
+      await page.keyboard.press('Tab')
+      if (await lastKey.evaluate((node) => node === document.activeElement)) break
+    }
+    await expect(lastKey).toBeFocused()
+    expect(await lastKey.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+    const ringFit = await readEditorialFocusRingFit(lastKey)
+    expect(ringFit.inside).toEqual({ left: true, right: true, top: true, bottom: true })
+    expect(ringFit.gapBottom).toBeGreaterThanOrEqual(0)
+    const headerAfter = await readEditorialPinnedTop(short.panel)
+    expect(headerAfter.headerTop).toBeCloseTo(headerBefore.headerTop, 1)
+    expect(headerAfter.headerTop).toBeGreaterThanOrEqual(headerBefore.panelTop - 0.5)
+    expect(headerAfter.foldTop).toBeCloseTo(headerBefore.foldTop, 1)
+    expect(headerAfter.foldBottom).toBeLessThanOrEqual(headerAfter.panelBottom + 0.5)
+    await expect(collapse).toBeInViewport({ ratio: 1 })
+
+    // 翻月操作仍可到达：滚动回顶部点击下个月，五周月仍保持七列宽度不跳。
+    const next = short.calendar.getByRole('button', { name: '下个月' })
+    await next.scrollIntoViewIfNeeded()
+    await expect(next).toBeInViewport({ ratio: 1 })
+    await next.click()
+    await expect(short.calendar).toHaveAccessibleName('期号日历 2026年9月')
+    const septemberGrid = await readEditorialCalendarGrid(short.calendar)
+    expect(septemberGrid.rows).toBe(5)
+    expect(septemberGrid.gridWidth, '六周与五周切换时七列宽度不跳').toBeCloseTo(baselineWidth, 1)
+    await expect(collapse).toBeInViewport({ ratio: 1 })
+  })
+})
+
+type EditorialEnvironment = {
+  room: number
+  panelWidth: number
+  panelLeft: number
+  panelRight: number
+  panelOverflowX: number
+  capsuleVisible: boolean
+  capsuleLeft: number
+  capsuleRight: number
+  viewportWidth: number
+  columnX: number
+  columnWidth: number
+  columnRight: number
+  scrollTop: number
+}
+
+async function readEditorialEnvironment(reader: Locator): Promise<EditorialEnvironment> {
+  return reader.evaluate((el) => {
+    const root = el.querySelector<HTMLElement>('.issue-widget-editorial')!
+    const panel = root.querySelector<HTMLElement>('.issue-widget-panel')!
+    const capsule = root.querySelector<HTMLElement>('.issue-widget-capsule')
+    const stage = root.closest<HTMLElement>('.reading-stage')!
+    const column = stage.querySelector<HTMLElement>('.juya-issue')!
+    const view = stage.querySelector<HTMLElement>('.view-scroll')!
+    const stageBox = stage.getBoundingClientRect()
+    const columnBox = column.getBoundingClientRect()
+    const panelBox = panel.getBoundingClientRect()
+    const capsuleBox = capsule?.getBoundingClientRect() ?? null
+    return {
+      room: stageBox.right - columnBox.right,
+      panelWidth: panel.offsetWidth,
+      panelLeft: panelBox.left,
+      panelRight: panelBox.right,
+      panelOverflowX: panel.scrollWidth - panel.clientWidth,
+      capsuleVisible: Boolean(capsuleBox && getComputedStyle(capsule!).display !== 'none'),
+      capsuleLeft: capsuleBox?.left ?? 0,
+      capsuleRight: capsuleBox?.right ?? 0,
+      viewportWidth: window.innerWidth,
+      columnX: columnBox.x,
+      columnWidth: columnBox.width,
+      columnRight: columnBox.right,
+      scrollTop: view.scrollTop
+    }
+  })
+}
+
+async function readEditorialVerticalFacts(panel: Locator): Promise<{ span: number }> {
+  return panel.evaluate((el) => {
+    const clock = el.querySelector<HTMLElement>('.issue-clock-editorial')!
+    const last = el.querySelector<HTMLElement>('.issue-calendar-editorial-day:last-child')!
+    const clockBox = clock.getBoundingClientRect()
+    const lastBox = last.getBoundingClientRect()
+    return { span: lastBox.bottom - clockBox.top }
+  })
+}
+
+async function readEditorialOverflowingScrollers(panel: Locator): Promise<Array<{
+  scrollHeight: number
+  clientHeight: number
+  gutter: number
+  scrollTop: number
+}>> {
+  return panel.evaluate((el) => {
+    const nodes = [el, ...el.querySelectorAll<HTMLElement>('*')]
+    return nodes.flatMap((node) => {
+      const style = getComputedStyle(node)
+      if (!['auto', 'scroll'].includes(style.overflowY)) return []
+      if (node.scrollHeight <= node.clientHeight + 0.5) return []
+      const border = (Number.parseFloat(style.borderLeftWidth) || 0) +
+        (Number.parseFloat(style.borderRightWidth) || 0)
+      return [{
+        scrollHeight: node.scrollHeight,
+        clientHeight: node.clientHeight,
+        gutter: node.offsetWidth - node.clientWidth - border,
+        scrollTop: node.scrollTop
+      }]
+    })
+  })
+}
+
+async function readEditorialCalendarGrid(calendar: Locator): Promise<{
+  rows: number
+  weekColumns: number
+  gridWidth: number
+}> {
+  return calendar.evaluate((el) => {
+    const week = el.querySelector<HTMLElement>('.issue-calendar-editorial-week')!
+    const grid = el.querySelector<HTMLElement>('.issue-calendar-editorial-grid')!
+    const days = [...grid.querySelectorAll<HTMLElement>('.issue-calendar-editorial-day')]
+    return {
+      rows: new Set(days.map((day) => Math.round(day.getBoundingClientRect().top))).size,
+      weekColumns: week.children.length,
+      gridWidth: grid.getBoundingClientRect().width
+    }
+  })
+}
+
+async function readEditorialPinnedTop(panel: Locator): Promise<{
+  panelTop: number
+  panelBottom: number
+  headerTop: number
+  foldTop: number
+  foldBottom: number
+}> {
+  return panel.evaluate((el) => {
+    const header = el.querySelector<HTMLElement>('.issue-widget-editorial-content-header')!
+    const fold = el.querySelector<HTMLElement>('.issue-widget-editorial-fold')!
+    const panelBox = el.getBoundingClientRect()
+    const headerBox = header.getBoundingClientRect()
+    const foldBox = fold.getBoundingClientRect()
+    return {
+      panelTop: panelBox.top,
+      panelBottom: panelBox.bottom,
+      headerTop: headerBox.top,
+      foldTop: foldBox.top,
+      foldBottom: foldBox.bottom
+    }
+  })
+}
+
+async function readEditorialFocusRingFit(target: Locator): Promise<{
+  inside: { left: boolean; right: boolean; top: boolean; bottom: boolean }
+  gapBottom: number
+}> {
+  return target.evaluate((el) => {
+    const panel = el.closest('.issue-widget-panel') as HTMLElement
+    const panelBox = panel.getBoundingClientRect()
+    const panelStyle = getComputedStyle(panel)
+    const keyBox = el.getBoundingClientRect()
+    const keyStyle = getComputedStyle(el)
+    const ring = (Number.parseFloat(keyStyle.outlineWidth) || 0) +
+      (Number.parseFloat(keyStyle.outlineOffset) || 0)
+    const left = panelBox.left + (Number.parseFloat(panelStyle.borderLeftWidth) || 0)
+    const right = panelBox.right - (Number.parseFloat(panelStyle.borderRightWidth) || 0)
+    const top = panelBox.top + (Number.parseFloat(panelStyle.borderTopWidth) || 0)
+    const bottom = panelBox.bottom - (Number.parseFloat(panelStyle.borderBottomWidth) || 0)
+    return {
+      inside: {
+        left: keyBox.left - ring >= left,
+        right: keyBox.right + ring <= right,
+        top: keyBox.top - ring >= top,
+        bottom: keyBox.bottom + ring <= bottom
+      },
+      gapBottom: bottom - (keyBox.bottom + ring)
+    }
+  })
+}
 async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {
   await activeTab(page).getByRole('button', { name: '收起阅读小组件' }).press('Enter')
 }

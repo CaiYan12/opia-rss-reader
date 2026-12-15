@@ -10943,7 +10943,13 @@
 
 .issue-widget-editorial .issue-widget-editorial-content {
   display: flex;
+  flex: 1 1 auto;
   flex-direction: column;
+  min-height: 0;
+}
+
+.issue-widget-editorial .issue-widget-editorial-content-body {
+  flex: 1 1 auto;
   min-height: 0;
 }
 
@@ -10959,29 +10965,37 @@
 
 .issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content {
   min-height: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  scrollbar-width: thin;
-  scrollbar-color: var(--ed-rule) transparent;
+  overflow: hidden;
 }
 
-.issue-widget-editorial .issue-widget-panel::-webkit-scrollbar {
+.issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content-body {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* 覆盖纸面继承的 scrollbar-color，Chromium 才会采用下方 3px 墨色滚动条；
+     稳定槽位让六周出现滚动条时七列宽度不跳。 */
+  scrollbar-width: auto;
+  scrollbar-color: auto;
+  scrollbar-gutter: stable;
+}
+
+.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar {
   width: 3px;
   height: 0;
 }
 
-.issue-widget-editorial .issue-widget-panel::-webkit-scrollbar-button {
+.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-button {
   display: none;
   width: 0;
   height: 0;
 }
 
-.issue-widget-editorial .issue-widget-panel::-webkit-scrollbar-thumb {
+.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-thumb {
   border-radius: 0;
   background: color-mix(in srgb, var(--ed-ink) 44%, transparent);
 }
 
-.issue-widget-editorial .issue-widget-panel::-webkit-scrollbar-track {
+.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-track {
   background: transparent;
 }
 
@@ -11493,6 +11507,10 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   background: var(--ed-paper);
 }
 
+.issue-widget-editorial .issue-calendar-editorial-day {
+  scroll-margin-block-end: 4px;
+}
+
 .issue-widget-editorial .issue-calendar-editorial-day:focus-visible {
   outline: 1px solid var(--ed-red);
   outline-offset: 2px;
@@ -11579,6 +11597,10 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   width: 28px;
   gap: 0;
   padding: 3px;
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-widget-capsule::before {
+  width: 5px;
 }
 
 .issue-widget-editorial-fold {
@@ -11788,6 +11810,14 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
     width: 58px;
   }
 
+  .issue-widget-editorial[data-clock-only='true'] .issue-widget-capsule:hover::before {
+    width: 38px;
+  }
+
+  .issue-widget-editorial[data-calendar-only='true'] .issue-widget-capsule:hover::before {
+    width: 16px;
+  }
+
   .issue-widget-editorial .issue-widget-capsule:hover::after {
     border-color: var(--ed-red);
     transform: rotate(-45deg) scale(.82);
@@ -11824,6 +11854,56 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   outline: none;
 }
 
+/* 矮窗先压缩非必要纵向留白，再把滚动留在内容体内；顶部双线与收起键保持固定。 */
+@media (max-height: 560px) {
+  .issue-widget-editorial .issue-widget-editorial-content-header {
+    height: 31px;
+    background:
+      linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 29px / calc(100% - 24px) 1px no-repeat,
+      linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
+      linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
+      linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial {
+    margin-bottom: 4px;
+    padding-top: 2px;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial-dial {
+    min-height: 58px;
+    padding-top: 0;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial-glyphs {
+    height: 56px;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial-codes {
+    margin-top: 3px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial {
+    padding-bottom: 9px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-legend {
+    height: 14px;
+    padding-top: 2px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-header {
+    height: 36px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-week {
+    height: 18px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-grid {
+    padding-top: 4px;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
   .issue-widget-editorial .issue-widget-panel {
     transition: none !important;

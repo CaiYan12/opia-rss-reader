@@ -522,7 +522,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               <div className="issue-widget-editorial-content-body">
                 {widgets.clock.enabled && <EditorialClock settings={widgets.clock} active={active && expanded} />}
                 {widgets.clock.enabled && widgets.calendar.enabled && <div className="issue-widget-editorial-divider" aria-hidden="true" />}
-                {widgets.calendar.enabled && <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={onOpen} />}
+                {widgets.calendar.enabled && <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={(next) => { const opened = onOpen(next); if (opened && !wide) setExpanded(false); return opened }} />}
               </div>
             </div>
           : <>

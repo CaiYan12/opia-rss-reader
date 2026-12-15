@@ -22,8 +22,6 @@ const EDITORIAL_WIDTH = 236
 const EDITORIAL_FOLD_MS = 190
 const INSET = 12
 const GUTTER = 16
-/** Editorial 的纸宽、内缩和外缘与正文右缘使用同一套 CSS zoom 比例。 */
-const editorialFits = (room: number, zoom: number): boolean => room >= (EDITORIAL_WIDTH + INSET + GUTTER) * zoom
 /** 波普式的额外汇量：整块标贴再往左让一格硬影的宽度再加 2px 净空（12 + 10 = 22）。
  *
  *  **这块数字与 juya.css 耦合，改一处必须同步改另一处。**
@@ -162,6 +160,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     if (editorial && !stage) return
     const measure = (): void => {
       if (!column.isConnected) return
+      const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
       if (editorial) {
         root.current?.style.setProperty('--reading-stage-height', `${stage!.getBoundingClientRect().height}px`)
       }
@@ -170,36 +169,32 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08；
       // 蒸汽梦核式双开 224 / 单开日历 194 / 单开时钟随内容，票 06）；
       // 其余变体仍按共享常量判宽，保持原有行为。
-      const panelWidth = editorial ? EDITORIAL_WIDTH : collapsible ? surface.offsetWidth : WIDTH
-      const fits = editorial
-        // 滚动槽重排时滚动容器的宽度矩形会短暂为零，右缘保持稳定；与正文同一屏幕坐标比较。
-        ? editorialFits(stage!.getBoundingClientRect().right - column.getBoundingClientRect().right, zoom)
-        : view.getBoundingClientRect().right - column.getBoundingClientRect().right >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
+      const panelWidth = collapsible ? surface.offsetWidth : WIDTH
+      const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
       if (nocturne) root.current?.style.setProperty('--nocturne-surface-height', `${surface.offsetHeight}px`)
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
       // 两处不同步会让判定结果与实际位置错开一格硬影的宽度。见 POP_INSET 的注释。
-      if (!editorial && root.current?.contains(document.activeElement)) {
+      if (root.current?.contains(document.activeElement)) {
         if (!fits && !temporary) focusTarget.current = 'capsule'
         if (fits && preferred && document.activeElement === capsule.current) focusTarget.current = 'panel'
         if (fits && !preferred) focusTarget.current = 'capsule'
       }
       setWide(fits)
-      if (fits && temporary) setTemporary(false)
+      if (fits) setTemporary(false)
     }
     measure()
     const resize = new ResizeObserver(measure)
-    if (!editorial) resize.observe(view)
-    else resize.observe(stage!)
+    resize.observe(view)
     resize.observe(column)
     // 报刊式与蒸汽梦核式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并
     // 观察，否则收起态下不会重新判定（报刊式票 08；蒸汽梦核式票 06）。
-    if (collapsible && !editorial) resize.observe(surface, { box: 'border-box' })
+    if (collapsible) resize.observe(surface, { box: 'border-box' })
     return () => {
       resize.disconnect()
       if (nocturne) root.current?.style.removeProperty('--nocturne-surface-height')
       if (editorial) root.current?.style.removeProperty('--reading-stage-height')
     }
-      }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial])
 
   // 票 02 四层架构的 optics 层：位移贴图必须随面板**实际尺寸**重建。
   //

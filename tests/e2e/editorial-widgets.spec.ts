@@ -916,7 +916,8 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
 test.describe('@editorial-t05 刊纸开合', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  test('宽窗临时展开最终仍使用整纸宽度与稳定滚轮位置', async ({ page }) => {
+  test('滚动口临时收窄继承通用判定，恢复宽窗后再整纸展开', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await loadApp(page, 'default', {
       settings: {
@@ -940,12 +941,25 @@ test.describe('@editorial-t05 刊纸开合', () => {
       view.style.width = '0px'
       view.style.flex = 'none'
     })
+    await page.waitForTimeout(30)
+    await reader.getByRole('button', { name: '展开阅读小组件' }).click()
+    await expect(widget).toHaveAttribute('data-expanded', 'true')
+    await expect(widget).toHaveAttribute('data-layout', 'temporary')
+    await page.waitForTimeout(240)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
+    await reader.evaluate((reader) => reader.querySelector<HTMLElement>('.view-scroll')!.style.setProperty('width', `${reader.querySelector<HTMLElement>('.reading-stage')!.getBoundingClientRect().width}px`))
+    await page.waitForTimeout(30)
+    await reader.evaluate((reader) => {
+      const view = reader.querySelector<HTMLElement>('.view-scroll')!
+      view.style.removeProperty('width')
+      view.style.removeProperty('flex')
+    })
+    await page.waitForTimeout(30)
+    await expect(widget).toHaveAttribute('data-expanded', 'false')
+    await expect(widget).toHaveAttribute('data-layout', 'capsule')
     await reader.getByRole('button', { name: '展开阅读小组件' }).click()
     await expect(widget).toHaveAttribute('data-expanded', 'true')
     await expect(widget).toHaveAttribute('data-layout', 'wide')
-    await reader.evaluate((reader) => reader.querySelector<HTMLElement>('.view-scroll')!.style.setProperty('width', `${reader.querySelector<HTMLElement>('.reading-stage')!.getBoundingClientRect().width}px`))
-    await reader.evaluate((reader) => reader.querySelector<HTMLElement>('.view-scroll')!.style.removeProperty('width'))
-    await page.waitForTimeout(30)
     await page.waitForTimeout(240)
     expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
     expect(stageWidth).toBeGreaterThan(1000)
@@ -1726,6 +1740,68 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
   })
 })
 
+test.describe('@editorial-t07 收起判定继承通用测量', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('正文缩放 120% 不重复乘阈值，保留 236 纸宽与宽窗判定', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T01:04:05Z'))
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        uiZoom: 1.2,
+        readingWidgets: DEFAULT_SETTINGS.readingWidgets
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-editorial')
+    const panel = root.locator('.issue-widget-panel')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(root).toHaveAttribute('data-layout', 'wide')
+    const room = await reader.evaluate((el) => {
+      const widget = el.querySelector<HTMLElement>('.issue-widget-editorial')!
+      const view = widget.closest('.reading-stage')!.querySelector<HTMLElement>('.view-scroll')!
+      const column = view.querySelector<HTMLElement>('.juya-issue')!
+      return view.getBoundingClientRect().right - column.getBoundingClientRect().right
+    })
+    expect(room).toBeGreaterThanOrEqual(264)
+    expect(room).toBeLessThan(264 * 1.2)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
+    expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+  })
+
+  test('变窄时按通用判定收起并把焦点交给胶囊', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await loadApp(page, 'default', {
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        readingWidgets: DEFAULT_SETTINGS.readingWidgets
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const root = reader.locator('.issue-widget-editorial')
+    const panel = root.locator('.issue-widget-panel')
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const fold = reader.getByRole('button', { name: '收起阅读小组件' })
+    await expect(root).toHaveAttribute('data-layout', 'wide')
+    await fold.focus()
+    await expect(fold).toBeFocused()
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expect(panel).toBeHidden()
+    await expect(capsule).toBeVisible()
+    await expect(capsule).toBeFocused()
+  })
+})
+
 type EditorialEnvironment = {
   room: number
   panelWidth: number
@@ -1750,12 +1826,12 @@ async function readEditorialEnvironment(reader: Locator): Promise<EditorialEnvir
     const stage = root.closest<HTMLElement>('.reading-stage')!
     const column = stage.querySelector<HTMLElement>('.juya-issue')!
     const view = stage.querySelector<HTMLElement>('.view-scroll')!
-    const stageBox = stage.getBoundingClientRect()
+    const viewBox = view.getBoundingClientRect()
     const columnBox = column.getBoundingClientRect()
     const panelBox = panel.getBoundingClientRect()
     const capsuleBox = capsule?.getBoundingClientRect() ?? null
     return {
-      room: stageBox.right - columnBox.right,
+      room: viewBox.right - columnBox.right,
       panelWidth: panel.offsetWidth,
       panelLeft: panelBox.left,
       panelRight: panelBox.right,
@@ -1908,4 +1984,3 @@ async function renderEveryDigit(page: Page): Promise<string[]> {
     return content.slice(valueStart, content.indexOf('"', valueStart))
   })
 }
-

@@ -955,15 +955,30 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     }
   })
 
-  it('③ 宽度/圆角/track（透明）继承全局：juya.css 不重复声明滚动条尺寸规则与 track 规则，区块零动效', () => {
-    expect(css, '不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）').not.toMatch(
-      /::-webkit-scrollbar\s*\{/
+  it('③ 宽度/圆角/track（透明）继承全局：仅 Editorial 内层滚动槽声明 3px，区块零动效', () => {
+    const editorialInnerScrollbar = extractBlock(
+      css,
+      /(?:^|\n)\.issue-widget-editorial \.issue-widget-editorial-content-body::-webkit-scrollbar \{/
     )
+    expect(editorialInnerScrollbar, 'Editorial 内容体应保留精确内层滚动槽规则').not.toBe('')
+    expect(decl(editorialInnerScrollbar, 'width'), 'Editorial 内层滚动槽宽应为 3px').toBe('3px')
+    expect(decl(editorialInnerScrollbar, 'height'), 'Editorial 内层滚动槽不应占纵向尺寸').toBe('0')
+    expect(
+      css.replace(editorialInnerScrollbar, ''),
+      '除 Editorial 精确内层滚动槽外，不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）'
+    ).not.toMatch(/::-webkit-scrollbar\s*\{/)
     expect(css, '不得声明 track 规则（track 透明继承全局）').not.toContain('::-webkit-scrollbar-track')
     const start = css.indexOf('/* ==== 滚动条风格适配')
     expect(start, '滚动条风格适配区块应存在').toBeGreaterThanOrEqual(0)
-    const section = css.slice(start)
-    expect(section, '滚动条规则零新增 animation/transition').not.toMatch(/animation|transition/)
+    const scrollbarRules = [
+      ...css.matchAll(
+        /(?:^|\n)\.view-scroll:has\(\[data-juya-variant='[^']+'\]\)::-webkit-scrollbar[\w-]*\s*\{[^}]*\}/g
+      )
+    ].map((match) => match[0])
+    expect(scrollbarRules, '滚动条风格适配规则应存在').toHaveLength(JUYA_STYLES.length)
+    expect(scrollbarRules.join('\n'), '滚动条规则零新增 animation/transition').not.toMatch(
+      /animation|transition/
+    )
   })
 
   it('④ 全局 index.css 滚动条块字节不动（通用 UI 继续用主题滚动条）', () => {
@@ -8392,7 +8407,7 @@ describe('nocturne 评审修复守卫（第 7 步 S1 / S3 / R1）', () => {
 
   it('S1：风格条件由变体集合派生，各集合与改动前逐项等价', () => {
     const sets = widgetVariantSets(source)
-    const collapsible = ['y2k-light', 'y2k-dark', 'pop-light', 'pop-dark', 'newsprint90s-light', 'newsprint90s-dark', 'synthwave-light', 'synthwave-dark', 'nocturne-light', 'nocturne-dark']
+    const collapsible = ['editorial-light', 'editorial-dark', 'y2k-light', 'y2k-dark', 'pop-light', 'pop-dark', 'newsprint90s-light', 'newsprint90s-dark', 'synthwave-light', 'synthwave-dark', 'nocturne-light', 'nocturne-dark']
     expect(sets.styleIds.sort()).toEqual(['folio', 'newsprint90s', 'nocturne', 'pop', 'synthwave', 'y2k'])
     for (const [style, ids] of Object.entries(sets.variants)) expect([...ids].sort(), style).toEqual([`${style}-light`, `${style}-dark`].sort())
     expect(sets.y2k).toEqual(['y2k-light', 'y2k-dark'])

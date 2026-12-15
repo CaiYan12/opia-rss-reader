@@ -10995,10 +10995,6 @@
   background: color-mix(in srgb, var(--ed-ink) 44%, transparent);
 }
 
-.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-track {
-  background: transparent;
-}
-
 /* 上下角标与双线仅在纸面内侧，不占排字空间。 */
 .issue-widget-editorial .issue-widget-panel::before,
 .issue-widget-editorial .issue-widget-panel::after {
@@ -11847,11 +11843,6 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 .issue-widget-editorial .issue-widget-capsule:focus-visible {
   outline: 1px solid var(--ed-red);
   outline-offset: 2px;
-}
-
-/* 微型书眉与右侧滚动条之间只保留纸边，不能把滚动条的选中外框读成第二层胶囊框。 */
-.view-scroll:has([data-juya-variant^='editorial-'])::-webkit-scrollbar {
-  outline: none;
 }
 
 /* 矮窗先压缩非必要纵向留白，再把滚动留在内容体内；顶部双线与收起键保持固定。 */

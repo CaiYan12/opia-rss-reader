@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import { DEFAULT_SETTINGS, type Article, type ReadingWidgetSettings } from '../../src/shared/types'
@@ -1164,8 +1164,10 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await expect(root).toHaveAttribute('data-expanded', 'true')
     await page.waitForTimeout(24)
     const reopeningPanelWidth = await panel.evaluate((node) => node.getBoundingClientRect().width)
-    expect(closingPanelWidth).toBeCloseTo(236, 0)
-    expect(reopeningPanelWidth).toBeCloseTo(236, 0)
+    expect(closingPanelWidth).toBeLessThan(236)
+    expect(closingPanelWidth).toBeGreaterThan(220)
+    expect(reopeningPanelWidth).toBeGreaterThan(closingPanelWidth)
+    await expect.poll(() => panel.evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(236, 0)
     await expect(capsule).toBeHidden()
   })
 
@@ -1192,10 +1194,148 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await expect.poll(async () => Number.parseFloat(await ruleWidth())).toBeGreaterThan(8)
     await expect.poll(ruleWidth, { timeout: 2_000 }).toBe('8px')
   })
+
+  for (const themeMode of ['light', 'dark'] as const) {
+    test(`${themeMode} 鼠标收起中失焦后首次键盘进入胶囊显示焦点框，动画结束不滞留纸框`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: DEFAULT_SETTINGS.readingWidgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      await waitForEditorialPanelOpen(page)
+      const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
+      const collapseBox = (await collapse.boundingBox())!
+      await page.mouse.click(collapseBox.x + collapseBox.width / 2, collapseBox.y + collapseBox.height / 2)
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      await expect(capsule).toBeVisible()
+      await expect(capsule).toBeFocused()
+      expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+      await capsule.evaluate((node) => (node as HTMLButtonElement).blur())
+      await focusCapsuleWithKeyboard(page, capsule)
+      expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+      await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid')
+      expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
+        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+      await expect(panel).toBeHidden()
+      await expect.poll(async () => (await root.boundingBox())?.height ?? 0).toBeLessThan(40)
+      await expect(capsule).toBeFocused()
+      expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+      expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
+        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+    })
+
+    test(`${themeMode} 减少动态效果时鼠标收起后键盘进入立即显示焦点框`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: DEFAULT_SETTINGS.readingWidgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      await waitForEditorialPanelOpen(page)
+      const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
+      const collapseBox = (await collapse.boundingBox())!
+      await page.mouse.click(collapseBox.x + collapseBox.width / 2, collapseBox.y + collapseBox.height / 2)
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      await expect(capsule).toBeVisible()
+      await expect(capsule).toBeFocused()
+      expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
+      await expect(panel).toBeHidden()
+      await expect.poll(async () => (await root.boundingBox())?.height ?? 0).toBeLessThan(40)
+      await capsule.evaluate((node) => (node as HTMLButtonElement).blur())
+      await focusCapsuleWithKeyboard(page, capsule)
+      expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+      await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid')
+      expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
+        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+    })
+
+    test(`${themeMode} 鼠标收起连续收拢纸面，中途反向从当前画面接续`, async ({ page }) => {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: DEFAULT_SETTINGS.readingWidgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const root = reader.locator('.issue-widget-editorial')
+      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      await waitForEditorialPanelOpen(page)
+      const paper = () => panel.evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          visibility: style.visibility,
+          opacity: Number.parseFloat(style.opacity),
+          transform: style.transform
+        }
+      })
+      const foldBox = (await reader.getByRole('button', { name: '收起阅读小组件' }).boundingBox())!
+      await page.mouse.click(foldBox.x + foldBox.width / 2, foldBox.y + foldBox.height / 2)
+      let closing = await paper()
+      for (let sample = 0; sample < 20 && !(closing.visibility === 'visible' && closing.opacity < 0.98); sample += 1) {
+        await page.waitForTimeout(5)
+        closing = await paper()
+      }
+      expect(closing.visibility).toBe('visible')
+      expect(closing.opacity).toBeLessThan(0.98)
+      expect(closing.opacity).toBeGreaterThan(0)
+      expect(closing.transform).not.toBe('none')
+
+      const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+      const capsuleBox = (await capsule.boundingBox())!
+      await page.mouse.click(capsuleBox.x + capsuleBox.width / 2, capsuleBox.y + capsuleBox.height / 2)
+      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expect.poll(async () => {
+        const reopening = await paper()
+        return reopening.visibility === 'visible' && reopening.opacity > closing.opacity
+      }, { intervals: [5, 10, 15, 20, 25], timeout: 1_000 }).toBe(true)
+      await expect.poll(async () => (await paper()).opacity).toBeCloseTo(1, 2)
+    })
+  }
 })
 
 async function panelCollapse(page: import('@playwright/test').Page): Promise<void> {
   await activeTab(page).getByRole('button', { name: '收起阅读小组件' }).press('Enter')
+}
+
+async function waitForEditorialPanelOpen(page: Page): Promise<void> {
+  const panel = activeTab(page).locator('.issue-widget-editorial .issue-widget-panel')
+  await expect.poll(
+    () => panel.evaluate((node) => getComputedStyle(node).opacity),
+    { timeout: 2_000 }
+  ).toBe('1')
+}
+
+async function focusCapsuleWithKeyboard(page: Page, capsule: Locator): Promise<void> {
+  for (const key of ['Shift+Tab', 'Tab']) {
+    await page.keyboard.press(key)
+    if (await capsule.evaluate((node) => node === document.activeElement)) return
+  }
+  throw new Error('Keyboard traversal did not reach the editorial capsule')
 }
 
 async function renderEveryDigit(page: Page): Promise<string[]> {

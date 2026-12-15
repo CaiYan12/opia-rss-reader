@@ -18,6 +18,8 @@ import {
 
 const WIDTH = 224
 const EDITORIAL_WIDTH = 236
+/** 与 juya.css 中 Editorial 面板的 190ms 收起时长保持同步。 */
+const EDITORIAL_FOLD_MS = 190
 const INSET = 12
 const GUTTER = 16
 /** Editorial 的纸宽、内缩和外缘与正文右缘使用同一套 CSS zoom 比例。 */
@@ -352,12 +354,22 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     }
   }, [active, expanded, wide, nocturne])
 
+  useEffect(() => {
+    if (!editorial || !pointerFold || expanded) return
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : EDITORIAL_FOLD_MS
+    const timer = window.setTimeout(() => setPointerFold(false), delay)
+    return () => window.clearTimeout(timer)
+  }, [editorial, expanded, pointerFold])
+
   const setExpanded = (value: boolean, pointer = false): void => {
-    setPointerFold((folio || nocturne || editorial) && pointer)
+    const pointerDriven = (folio || nocturne || editorial) && pointer
+    const reduceMotion = editorial && window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    setPointerFold(editorial ? !value && pointerDriven && !reduceMotion : pointerDriven)
     focusTarget.current = value ? (editorial && pointer ? null : 'panel') : 'capsule'
     if (wide) {
       void updateSettings({ issueWidgetExpanded: value }).catch((error: unknown) => {
         focusTarget.current = null
+        if (editorial) setPointerFold(false)
         console.error('[reader] 保存浮窗开合偏好失败', error)
       })
     } else {
@@ -475,8 +487,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         role="group"
         aria-label="阅读小组件"
         aria-hidden={!expanded}
-        // 指针收起保留纸面尺寸播放退场，收起后隐藏的纸框不能继续承托日历的滚动位置。
-        inert={editorial ? !expanded && !pointerFold : !expanded}
+        // 指针收起保留纸面尺寸播放退场，收起后隐藏的纸框不能继续承托焦点或日历的滚动位置。
+        inert={!expanded}
         onTransitionEnd={(event) => {
           if (pointerFold && event.target === event.currentTarget && event.propertyName === (nocturne ? 'clip-path' : 'opacity')) {
             setPointerFold(false)

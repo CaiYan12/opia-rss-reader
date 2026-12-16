@@ -1,8 +1,11 @@
 import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
-import { basename, join } from 'node:path'
+import { resolve } from 'node:path'
 import { DEFAULT_SETTINGS, type Article, type ReadingWidgetSettings } from '../../src/shared/types'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
+
+const evidencePath = (...parts: string[]): string =>
+  resolve(process.env.OPIA_EDITORIAL_CHECKOUT_ROOT ?? process.cwd(), '.scratch/editorial/evidence', ...parts)
 
 function editorialIssue(date: string): Article {
   return {
@@ -256,15 +259,22 @@ test('@editorial-t01 十个艺术数字都有完整字形，装饰不进朗读',
   await expect(clock.locator('.issue-clock-star')).toHaveAttribute('aria-hidden', 'true')
   await expect(clock.locator('.issue-clock-editorial-codes')).toHaveAttribute('aria-hidden', 'true')
   await expect(clock.getByRole('time')).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
+  const allDigits = await renderEveryDigit(page)
+  expect(allDigits).toHaveLength(10)
+  expect(allDigits.map((digit) => digit.digit)).toEqual(['0', '1', '2', '3', '4', '5', '6', '7', '8', '9'])
+  expect(new Set(allDigits.map((digit) => digit.path))).toEqual(
+    new Set(allDigits.map((digit) => digit.path).filter(Boolean))
+  )
+  expect(new Set(allDigits.map((digit) => digit.path)).size).toBe(10)
+  expect(allDigits.every((digit) => digit.ink > 0 && digit.rendered)).toBe(true)
+  await page.clock.setSystemTime(new Date(2026, 7, 28, 13, 4, 5))
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+  await expect(clock.getByRole('time')).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
   const capsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
   await expect(capsule).toHaveCount(0)
   await panelCollapse(page)
   await expect(capsule).toBeVisible()
   await expect(capsule).toHaveAccessibleDescription('01:04 PM')
-  const allDigits = await renderEveryDigit(page)
-  expect(allDigits).toHaveLength(10)
-  expect(new Set(allDigits)).toEqual(new Set(allDigits.filter(Boolean)))
-  expect(new Set(allDigits).size).toBe(10)
 })
 
 test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在右侧留白', async ({ page }) => {
@@ -326,7 +336,7 @@ test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在�
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   ))
   await page.screenshot({
-    path: 'D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T01\\focus-closeout\\focus-headless-final.png'
+    path: evidencePath('T01', 'focus-closeout', 'focus-headless-final.png')
   })
 })
 
@@ -730,6 +740,12 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   await page.mouse.up()
   await expect(panel).toHaveCount(1)
   await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+  const panelShadow = () => panel.evaluate((node) => getComputedStyle(node).boxShadow)
+  expect(await panelShadow()).toBe('none')
+  const panelBox = (await panel.boundingBox())!
+  await page.mouse.move(panelBox.x + 8, panelBox.y + 100)
+  await page.waitForTimeout(220)
+  expect(await panelShadow()).toBe('none')
 
   await collapse.press('Enter')
   await expect(capsule).toBeFocused()
@@ -742,22 +758,21 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   expect(await capsule.evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
   await capsule.press('Space')
   await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
-  await await (async () => {
-    await page.emulateMedia({ reducedMotion: 'reduce' })
-    const reducedCollapse = activeTab(page).getByRole('button', { name: '收起阅读小组件' })
-    await reducedCollapse.press('Enter')
-    const reducedCapsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
-    await expect(reducedCapsule).toBeFocused()
-    await expect(reducedCapsule).toHaveCSS('transition-duration', '0s')
-    const reducedBox = (await reducedCapsule.boundingBox())!
-    await page.mouse.move(reducedBox.x + reducedBox.width / 2, reducedBox.y + reducedBox.height / 2)
-    await page.mouse.down()
-    await page.waitForTimeout(150)
-    expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).transform))
-      .toMatch(/^matrix\(0\.994, 0, 0, 0\.994, 0, 0\)$/)
-    await page.mouse.up()
-    await expect(activeTab(page).locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
-  })()
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  const reducedCollapse = activeTab(page).getByRole('button', { name: '收起阅读小组件' })
+  await reducedCollapse.press('Enter')
+  const reducedCapsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
+  await expect(reducedCapsule).toBeFocused()
+  await expect(reducedCapsule).toHaveCSS('transition-duration', '0s')
+  const reducedBox = (await reducedCapsule.boundingBox())!
+  await page.mouse.move(reducedBox.x + reducedBox.width / 2, reducedBox.y + reducedBox.height / 2)
+  await page.mouse.down()
+  await page.waitForTimeout(150)
+  expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).transform)).toBe('none')
+  expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).borderColor))
+    .not.toBe('rgb(202, 193, 179)')
+  await page.mouse.up()
+  await expect(activeTab(page).locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
 })
 
 test('@editorial-t03 全关不出现胶囊，恢复后保留三种组合', async ({ page }) => {
@@ -829,7 +844,7 @@ test.describe('@editorial-t03 亮暗开合序列', () => {
       await expect(capsule).toBeFocused()
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
       await page.screenshot({
-        path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T03\\e2e-sequence-${themeMode}.png`
+        path: evidencePath('T03', `e2e-sequence-${themeMode}.png`)
       })
     })
   }
@@ -879,7 +894,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       expect(both.scrollWidth).toBeLessThanOrEqual(both.clientWidth)
       expect(both.calendar!.right).toBeLessThanOrEqual(both.paper!.right)
       expect(both.paper!.height).toBeLessThanOrEqual(720)
-      await reader.screenshot({ path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T04\\e2e-both-${themeMode}.png` })
+      await reader.screenshot({ path: evidencePath('T04', `e2e-both-${themeMode}.png`) })
 
       await openSettings(page)
       await page.getByRole('switch', { name: '期号日历', exact: true }).uncheck()
@@ -889,7 +904,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
       await expect(panel.locator('.issue-widget-editorial-divider')).toHaveCount(0)
       expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
-      await reader.screenshot({ path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T04\\e2e-clock-${themeMode}.png` })
+      await reader.screenshot({ path: evidencePath('T04', `e2e-clock-${themeMode}.png`) })
 
       await openSettings(page)
       await page.getByRole('switch', { name: '本地时钟', exact: true }).uncheck()
@@ -900,7 +915,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(weekStart).toHaveText('一')
       await expect(calendar.locator('.issue-calendar-editorial-day')).toHaveCount(31)
       expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
-      await reader.screenshot({ path: `D:\\Dev\\opia-rss-reader\\.scratch\\editorial\\evidence\\T04\\e2e-calendar-${themeMode}.png` })
+      await reader.screenshot({ path: evidencePath('T04', `e2e-calendar-${themeMode}.png`) })
 
       await openSettings(page)
       await page.getByRole('switch', { name: '本地时钟', exact: true }).check()
@@ -916,7 +931,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
 test.describe('@editorial-t05 刊纸开合', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  test('滚动口临时收窄继承通用判定，恢复宽窗后再整纸展开', async ({ page }) => {
+  test('滚动口临时收窄继承通用判定，恢复宽窗后保持偏好与正文滚动位置', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await loadApp(page, 'default', {
@@ -931,10 +946,17 @@ test.describe('@editorial-t05 刊纸开合', () => {
     const reader = activeTab(page)
     const widget = reader.locator('.issue-widget-editorial')
     const panel = widget.locator('.issue-widget-panel')
-    if ((await widget.getAttribute('data-expanded')) === 'true') {
-      await reader.getByRole('button', { name: '收起阅读小组件' }).click()
-    }
     await expect(widget).toHaveAttribute('data-layout', 'capsule')
+    const preferenceWrites = (): Promise<boolean[]> =>
+      page.evaluate(() =>
+        (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+          .filter(([kind]) => kind === 'settingsSet')
+          .map(([, patch]) => patch.issueWidgetExpanded)
+          .filter((value): value is boolean => typeof value === 'boolean')
+      )
+    await page.evaluate(() => {
+      (window as unknown as { __stubCalls: unknown[][] }).__stubCalls.length = 0
+    })
     const stageWidth = await reader.evaluate((reader) => reader.querySelector<HTMLElement>('.reading-stage')!.getBoundingClientRect().width)
     await reader.evaluate((reader) => {
       const view = reader.querySelector<HTMLElement>('.view-scroll')!
@@ -957,6 +979,11 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await page.waitForTimeout(30)
     await expect(widget).toHaveAttribute('data-expanded', 'false')
     await expect(widget).toHaveAttribute('data-layout', 'capsule')
+    expect(await preferenceWrites(), '零宽临时展开与恢复不得改写宽窗偏好').toEqual([])
+    await reader.evaluate((reader) => {
+      reader.querySelector<HTMLElement>('.view-scroll')!.scrollTop = 220
+    })
+    await expect.poll(() => reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(220)
     await reader.getByRole('button', { name: '展开阅读小组件' }).click()
     await expect(widget).toHaveAttribute('data-expanded', 'true')
     await expect(widget).toHaveAttribute('data-layout', 'wide')
@@ -964,6 +991,8 @@ test.describe('@editorial-t05 刊纸开合', () => {
     expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
     expect(stageWidth).toBeGreaterThan(1000)
     expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
+    await expect.poll(() => reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(220)
+    await expect.poll(preferenceWrites).toEqual([true])
   })
 
   test('整纸随内容缩放，不把根容器当正文列', async ({ page }) => {
@@ -1727,10 +1756,43 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     expect(headerAfter.foldBottom).toBeLessThanOrEqual(headerAfter.panelBottom + 0.5)
     await expect(collapse).toBeInViewport({ ratio: 1 })
 
+    const paperScroll = () => short.panel.evaluate((node) => node.scrollTop)
+    const bodyScroll = () => short.panel.locator('.issue-widget-editorial-content-body')
+      .evaluate((node) => node.scrollTop)
+    await short.reader.locator('.view-scroll').evaluate((node) => { node.scrollTop = 180 })
+    await expect.poll(() => short.reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(180)
+    await expect.poll(bodyScroll).toBeGreaterThan(0)
+    await collapse.press('Enter')
+    const shortCapsule = short.reader.getByRole('button', { name: '展开阅读小组件' })
+    await expect(shortCapsule).toBeVisible()
+    await shortCapsule.press('Enter')
+    await expect(short.panel.getByRole('button', { name: '收起阅读小组件' })).toBeFocused()
+    await expect.poll(bodyScroll).toBe(0)
+    expect(await paperScroll()).toBe(0)
+    expect(await short.reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(180)
+    const reopenedGrid = await readEditorialCalendarGrid(short.calendar)
+    expect(reopenedGrid.rows).toBe(6)
+    expect(reopenedGrid.gridWidth).toBeCloseTo(baselineWidth, 1)
+    const headerReopened = await readEditorialPinnedTop(short.panel)
+    expect(headerReopened.headerTop).toBeCloseTo(headerBefore.headerTop, 1)
+    expect(headerReopened.foldTop).toBeCloseTo(headerBefore.foldTop, 1)
+
     // 翻月操作仍可到达：滚动回顶部点击下个月，五周月仍保持七列宽度不跳。
     const next = short.calendar.getByRole('button', { name: '下个月' })
     await next.scrollIntoViewIfNeeded()
     await expect(next).toBeInViewport({ ratio: 1 })
+    await next.focus()
+    const navFocus = await next.evaluate((node) => {
+      const style = getComputedStyle(node)
+      return {
+        visible: node.matches(':focus-visible'),
+        style: style.outlineStyle,
+        color: style.outlineColor,
+        width: style.outlineWidth
+      }
+    })
+    expect(navFocus).toMatchObject({ visible: true, style: 'solid', width: '2px' })
+    expect(navFocus.color).toBe('rgb(138, 47, 43)')
     await next.click()
     await expect(short.calendar).toHaveAccessibleName('期号日历 2026年9月')
     const septemberGrid = await readEditorialCalendarGrid(short.calendar)
@@ -1738,6 +1800,53 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     expect(septemberGrid.gridWidth, '六周与五周切换时七列宽度不跳').toBeCloseTo(baselineWidth, 1)
     await expect(collapse).toBeInViewport({ ratio: 1 })
   })
+})
+
+test('@editorial-t07 书眉只用具名收起按钮承接整条点击热区，翻月焦点取局部强调色', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 900 })
+  await page.emulateMedia({ reducedMotion: 'reduce' })
+  await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+  await loadApp(page, 'default', {
+    articles: [editorialIssue('2026-08-28'), editorialIssue('2026-08-27'), editorialIssue('2026-09-02')],
+    settings: {
+      themeMode: 'light',
+      juyaLightStyleId: 'editorial',
+      issueWidgetExpanded: true,
+      readingWidgets: DEFAULT_SETTINGS.readingWidgets
+    }
+  })
+  await openFirstArticle(page)
+  const reader = activeTab(page)
+  const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+  const header = reader.getByRole('button', { name: '收起阅读小组件' })
+  const box = (await header.boundingBox())!
+  const headerBox = await panel.evaluate((node) =>
+    node.querySelector('.issue-widget-editorial-content-header')?.getBoundingClientRect().toJSON()
+  )
+  expect(box.width).toBeGreaterThanOrEqual(100)
+  expect(headerBox, '可见热区应由具名按钮独占').toBeUndefined()
+
+  const nextMonth = reader.getByRole('button', { name: '下个月' })
+  await header.focus()
+  await page.keyboard.press('Tab')
+  await expect(nextMonth).toBeFocused()
+  expect(await nextMonth.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+  await expect(nextMonth).toHaveCSS('outline-style', 'solid')
+  await expect(nextMonth).toHaveCSS('outline-color', 'rgb(138, 47, 43)')
+  await expect(nextMonth).toHaveCSS('outline-width', '2px')
+
+  await page.mouse.click(box.x + 10, box.y + box.height / 2)
+  await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'false')
+  await expect(reader.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+
+  await page.setViewportSize({ width: 640, height: 900 })
+  await page.evaluate(() => {
+    const view = document.querySelector<HTMLElement>('.view-scroll')!
+    view.style.width = '0px'
+    view.style.flex = 'none'
+  })
+  await page.waitForTimeout(30)
+  expect(await reader.evaluate(() => document.documentElement.scrollWidth > innerWidth)).toBe(false)
 })
 
 test.describe('@editorial-t07 收起判定继承通用测量', () => {
@@ -1907,15 +2016,13 @@ async function readEditorialPinnedTop(panel: Locator): Promise<{
   foldBottom: number
 }> {
   return panel.evaluate((el) => {
-    const header = el.querySelector<HTMLElement>('.issue-widget-editorial-content-header')!
     const fold = el.querySelector<HTMLElement>('.issue-widget-editorial-fold')!
     const panelBox = el.getBoundingClientRect()
-    const headerBox = header.getBoundingClientRect()
     const foldBox = fold.getBoundingClientRect()
     return {
       panelTop: panelBox.top,
       panelBottom: panelBox.bottom,
-      headerTop: headerBox.top,
+      headerTop: foldBox.top,
       foldTop: foldBox.top,
       foldBottom: foldBox.bottom
     }
@@ -1969,18 +2076,37 @@ async function focusCapsuleWithKeyboard(page: Page, capsule: Locator): Promise<v
   throw new Error('Keyboard traversal did not reach the editorial capsule')
 }
 
-async function renderEveryDigit(page: Page): Promise<string[]> {
-  const scripts = await page.evaluate(() => [...document.scripts].map((script) => script.src))
-  const bundle = scripts.find((url) => /\/assets\/index-[^/]+\.js$/.test(url))
-  if (!bundle) throw new Error('Missing renderer bundle')
-  const content = readFileSync(
-    join('out/renderer/assets', basename(new URL(bundle).pathname)), 'utf8'
-  ).replace(/\\\\/g, '\\')
-  return Array.from({ length: 10 }, (_, digit) => {
-    const marker = `"${digit}": "`
-    const start = content.indexOf(marker)
-    if (start < 0) return ''
-    const valueStart = start + marker.length
-    return content.slice(valueStart, content.indexOf('"', valueStart))
-  })
+type RenderedDigit = { digit: string; path: string; ink: number; rendered: boolean }
+
+async function renderEveryDigit(page: Page): Promise<RenderedDigit[]> {
+  const seen = new Map<string, RenderedDigit>()
+  for (let hour = 0; hour < 24 && seen.size < 10; hour += 1) {
+    const minute = hour % 10
+    await page.clock.setSystemTime(new Date(2026, 7, 28, hour, minute, 5))
+    const time = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
+      .getByRole('time')
+    const previous = await time.locator('.sr-only').textContent()
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect.poll(() => time.locator('.sr-only').textContent()).not.toBe(previous)
+    const digits = await time.evaluate((node) => {
+      const semantic = node.querySelector('.sr-only')?.textContent ?? ''
+      const hhmm = semantic.slice(0, 5).replace(':', '')
+      const glyphs = [...node.querySelectorAll<SVGElement>(
+        '.issue-clock-editorial-glyphs svg:not(.issue-clock-digital-colon)'
+      )]
+      return glyphs.map((glyph, index) => {
+        const pathElement = glyph.querySelector<SVGPathElement>('path')
+        const box = pathElement?.getBBox()
+        const rect = glyph.getBoundingClientRect()
+        return {
+          digit: hhmm[index] ?? '',
+          path: pathElement?.getAttribute('d') ?? '',
+          ink: box ? box.width * box.height : 0,
+          rendered: rect.width > 0 && rect.height > 0
+        }
+      })
+    })
+    for (const digit of digits) if (digit.digit && !seen.has(digit.digit)) seen.set(digit.digit, digit)
+  }
+  return [...seen.values()].sort((a, b) => Number(a.digit) - Number(b.digit))
 }

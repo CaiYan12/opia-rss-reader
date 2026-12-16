@@ -4655,8 +4655,6 @@
      面板左右会各露出一条没染色的竖带（2026-12-09 用户截图指出）。滚动手势与
      scroll-padding-bottom 不受影响，溢出内容仍可滚。 */
   scrollbar-width: none;
-  scroll-padding-block-start: 12px;
-  scroll-padding-block-end: 16px;
   border: 1px solid var(--jysw-w-seam);
   border-radius: 16px;
   color: var(--jysw-w-ink);
@@ -10860,6 +10858,8 @@
 }
 
 .issue-widget-editorial .issue-widget-panel {
+  display: flex;
+  flex-direction: column;
   top: 6px;
   width: 236px;
   height: fit-content;
@@ -10868,7 +10868,7 @@
   margin-left: auto;
   padding: 1px;
   overflow-x: hidden;
-  overflow-y: auto;
+  overflow-y: hidden;
   overscroll-behavior: contain;
   scrollbar-width: thin;
   border: 1px solid var(--ed-rule);
@@ -10953,16 +10953,6 @@
   min-height: 0;
 }
 
-.issue-widget-editorial .issue-widget-editorial-content-header {
-  flex: none;
-  height: 36px;
-  background:
-    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 34px / calc(100% - 24px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
-}
-
 .issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content {
   min-height: 0;
   overflow: hidden;
@@ -10972,22 +10962,15 @@
   overflow-x: hidden;
   overflow-y: auto;
   overscroll-behavior: contain;
-  /* 覆盖纸面继承的 scrollbar-color，Chromium 才会采用下方 3px 墨色滚动条；
+  /* 覆盖纸面继承的 scrollbar-color，Chromium 才会采用下方墨色滚动条；
      稳定槽位让六周出现滚动条时七列宽度不跳。 */
   scrollbar-width: auto;
   scrollbar-color: auto;
   scrollbar-gutter: stable;
 }
 
-.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar {
-  width: 3px;
-  height: 0;
-}
-
 .issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-button {
   display: none;
-  width: 0;
-  height: 0;
 }
 
 .issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-thumb {
@@ -11081,7 +11064,7 @@
 }
 
 .issue-widget-editorial .issue-widget-controls > button:focus {
-  outline: 2px solid var(--jy-focus);
+  outline: 2px solid var(--ed-red);
   outline-offset: 2px;
 }
 
@@ -11409,7 +11392,7 @@
 }
 
 .issue-widget-editorial .issue-calendar-editorial-nav button:focus-visible {
-  outline: 2px solid var(--jy-focus);
+  outline: 2px solid var(--ed-red);
   outline-offset: 1px;
 }
 
@@ -11600,19 +11583,23 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 }
 
 .issue-widget-editorial-fold {
-  position: absolute;
-  top: 3px;
-  right: 4px;
-  display: grid;
-  width: 26px;
-  height: 28px;
-  place-items: center;
+  position: relative;
+  flex: none;
+  display: block;
+  width: 100%;
+  height: 36px;
+  margin: 0;
   padding: 0;
   color: var(--ed-red);
-  border: 1px solid var(--ed-rule);
+  border: 0;
   outline: 1px solid transparent;
-  outline-offset: 2px;
-  background: var(--ed-paper);
+  outline-offset: -3px;
+  border-radius: 0;
+  background:
+    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 34px / calc(100% - 24px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
   cursor: pointer;
   pointer-events: auto;
 }
@@ -11633,12 +11620,27 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 
 .issue-widget-editorial-fold::before {
   position: absolute;
+  top: 13px;
+  right: 11px;
+  z-index: 1;
   content: '';
   width: 12px;
   height: 7px;
   border-top: 1px solid currentColor;
   border-right: 1px solid currentColor;
   border-bottom: 1px solid currentColor;
+}
+
+.issue-widget-editorial-fold::after {
+  position: absolute;
+  top: 3px;
+  right: 4px;
+  width: 26px;
+  height: 28px;
+  border: 1px solid var(--ed-rule);
+  background: var(--ed-paper);
+  content: '';
+  pointer-events: none;
 }
 
 .issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-head {
@@ -11847,7 +11849,7 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 
 /* 矮窗先压缩非必要纵向留白，再把滚动留在内容体内；顶部双线与收起键保持固定。 */
 @media (max-height: 560px) {
-  .issue-widget-editorial .issue-widget-editorial-content-header {
+  .issue-widget-editorial-fold {
     height: 31px;
     background:
       linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 29px / calc(100% - 24px) 1px no-repeat,
@@ -11900,9 +11902,19 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
     transition: none !important;
   }
 
+  .issue-widget-editorial[data-expanded='false'][data-pointer-fold] .issue-widget-panel {
+    transform: none;
+    clip-path: none;
+  }
+
   .issue-widget-editorial .issue-calendar-editorial-nav button,
   .issue-widget-editorial .issue-calendar-editorial-day {
     transition: none !important;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-nav button:enabled:active {
+    transform: none;
+    color: var(--ed-red);
   }
 
   .issue-widget-editorial .issue-widget-capsule,
@@ -11911,7 +11923,11 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
     transition: none !important;
   }
 
+  .issue-widget-editorial .issue-widget-capsule:hover::after {
+    transform: none;
+  }
+
   .issue-widget-editorial .issue-widget-capsule:active {
-    transform: scale(.994);
+    transform: none;
   }
 }

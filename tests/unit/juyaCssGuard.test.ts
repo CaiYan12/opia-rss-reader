@@ -938,6 +938,25 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
         `(?:^|\\n)\\.view-scroll:has\\(\\[data-juya-variant='${variant}'\\]\\)::-webkit-scrollbar-thumb \\{`
       )
     )
+  const editorialInnerScrollbarSelectors = [
+    '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-button',
+    '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-thumb'
+  ]
+  const authorizedScrollbarSelectors = [
+    ...JUYA_STYLES.map(
+      ({ id }) => `.view-scroll:has([data-juya-variant='${id}'])::-webkit-scrollbar-thumb`
+    ),
+    ...editorialInnerScrollbarSelectors
+  ]
+  const scrollbarRulesIn = (source: string): Array<{ selector: string; body: string }> => {
+    const bare = source.replace(/\/\*[\s\S]*?\*\//g, ' ')
+    return [...bare.matchAll(/([^{}]+)\{([^{}]*)\}/g)].flatMap((match) => {
+      const selector = match[1]!.trim().replace(/\s+/g, ' ')
+      return selector.includes('::-webkit-scrollbar')
+        ? [{ selector, body: match[2]! }]
+        : []
+    })
+  }
 
   it('① 变体清单驱动：注册表 16 变体各有一条 .view-scroll:has()::-webkit-scrollbar-thumb 规则（未来加变体自动纳入守卫）', () => {
     // 计数闸门：新增变体时此数须同步 bump，防止静默漏写滚动条规则
@@ -955,30 +974,28 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     }
   })
 
-  it('③ 宽度/圆角/track（透明）继承全局：仅 Editorial 内层滚动槽声明 3px，区块零动效', () => {
-    const editorialInnerScrollbar = extractBlock(
-      css,
-      /(?:^|\n)\.issue-widget-editorial \.issue-widget-editorial-content-body::-webkit-scrollbar \{/
+  it('③ 宽度与透明 track 全部继承全局，全文件滚动条规则零 animation/transition', () => {
+    expect(css, '全文件不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）').not.toMatch(
+      /::-webkit-scrollbar\s*\{/
     )
-    expect(editorialInnerScrollbar, 'Editorial 内容体应保留精确内层滚动槽规则').not.toBe('')
-    expect(decl(editorialInnerScrollbar, 'width'), 'Editorial 内层滚动槽宽应为 3px').toBe('3px')
-    expect(decl(editorialInnerScrollbar, 'height'), 'Editorial 内层滚动槽不应占纵向尺寸').toBe('0')
     expect(
-      css.replace(editorialInnerScrollbar, ''),
-      '除 Editorial 精确内层滚动槽外，不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）'
-    ).not.toMatch(/::-webkit-scrollbar\s*\{/)
-    expect(css, '不得声明 track 规则（track 透明继承全局）').not.toContain('::-webkit-scrollbar-track')
+      css.replace(/\/\*[\s\S]*?\*\//g, ' '),
+      '不得声明 track 规则（track 透明继承全局）'
+    ).not.toContain('::-webkit-scrollbar-track')
     const start = css.indexOf('/* ==== 滚动条风格适配')
     expect(start, '滚动条风格适配区块应存在').toBeGreaterThanOrEqual(0)
-    const scrollbarRules = [
-      ...css.matchAll(
-        /(?:^|\n)\.view-scroll:has\(\[data-juya-variant='[^']+'\]\)::-webkit-scrollbar[\w-]*\s*\{[^}]*\}/g
-      )
-    ].map((match) => match[0])
-    expect(scrollbarRules, '滚动条风格适配规则应存在').toHaveLength(JUYA_STYLES.length)
-    expect(scrollbarRules.join('\n'), '滚动条规则零新增 animation/transition').not.toMatch(
-      /animation|transition/
-    )
+    const scrollbarRules = scrollbarRulesIn(css)
+    expect(scrollbarRules, '滚动条规则数量应为 16 + 2').toHaveLength(authorizedScrollbarSelectors.length)
+    expect(
+      scrollbarRules.map((rule) => rule.selector).sort(),
+      '不得新增、遗漏或重复任何未授权 ::-webkit-scrollbar* 规则'
+    ).toEqual([...authorizedScrollbarSelectors].sort())
+    for (const rule of scrollbarRules) {
+      expect(
+        rule.body,
+        `${rule.selector} 不得声明 animation/transition（含所有 Editorial 内层滚动条规则）`
+      ).not.toMatch(/(?:^|[;{\s])(?:-webkit-)?(?:animation|transition)(?:-[a-z-]+)?\s*:/)
+    }
   })
 
   it('④ 全局 index.css 滚动条块字节不动（通用 UI 继续用主题滚动条）', () => {
@@ -9208,6 +9225,73 @@ describe('synthwave 阅读小组件占用与焦点边界守卫（票 07）', () 
       expect(decl(rule.body, 'overflow'), `面板不得放开滚动：${rule.head}`).not.toBe('visible')
       expect(decl(rule.body, 'overflow-y'), `面板不得放开滚动：${rule.head}`).not.toBe('visible')
     }
+  })
+
+  it('④ Editorial 改动不得向 Synthwave 面板注入滚动留白（T07 范围回收）', () => {
+    const panel = rules().find(
+      (rule) => rule.head === '.issue-widget-synthwave .issue-widget-panel'
+    )
+    expect(panel, '蒸汽梦核式面板基础规则应存在').toBeTruthy()
+    expect(
+      decl(panel!.body, 'scroll-padding-block-start'),
+      '不得向 Synthwave 面板添加 scroll-padding-block-start'
+    ).toBe('')
+    expect(
+      decl(panel!.body, 'scroll-padding-block-end'),
+      '不得向 Synthwave 面板添加 scroll-padding-block-end'
+    ).toBe('')
+  })
+})
+
+describe('editorial 评审修复守卫（T07）', () => {
+  const editorialRules = () => {
+    const code = css.replace(/\/\*[\s\S]*?\*\//g, ' ')
+    return [...code.matchAll(/([^{}]+)\{([^}]*)\}/g)].map((match) => ({
+      head: match[1]!.trim().replace(/\s+/g, ' '),
+      body: match[2]!
+    }))
+  }
+
+  it('面板只在内容体内部滚动，避免覆盖纸张名字的通用滚动属性', () => {
+    const panel = editorialRules().find(
+      (rule) => rule.head === '.issue-widget-editorial .issue-widget-panel'
+    )
+    expect(panel, 'Editorial 面板基础规则应存在').toBeTruthy()
+    expect(decl(panel!.body, 'overflow-y'), '面板不形成第二层滚动').not.toMatch(
+      /^(?:auto|scroll)$/
+    )
+  })
+
+  it('翻月键盘焦点环使用局部 --ed-red，不读取小组件外部的 --jy-focus', () => {
+    const focus = editorialRules().find(
+      (rule) => rule.head === '.issue-widget-editorial .issue-calendar-editorial-nav button:focus-visible'
+    )
+    expect(focus, '翻月按钮焦点规则应存在').toBeTruthy()
+    expect(focus!.body, '焦点环应使用局部 --ed-red').not.toContain('var(--jy-focus)')
+    expect(focus!.body, '焦点环应使用局部 --ed-red').toContain('var(--ed-red)')
+  })
+
+  it('减少动态效果取消胶囊形变与复位位移，保留按压墨色反馈', () => {
+    const start = css.lastIndexOf('@media (prefers-reduced-motion: reduce) {')
+    const end = css.indexOf('\n}\n', start)
+    expect(start, '减少动效规则应存在').toBeGreaterThanOrEqual(0)
+    const reduced = css.slice(start, end)
+    expect(reduced, '胶囊不得缩放').not.toContain('transform: scale(.994)')
+    expect(reduced, '胶囊不得位移').not.toContain('translateY(1px)')
+    expect(reduced, '减少动效下按压取消位移与形变').toMatch(
+      /\.issue-widget-editorial \.issue-widget-capsule:active\s*\{[^}]*transform:\s*none/
+    )
+    expect(reduced, '减少动效下悬停角标不形变').toMatch(
+      /\.issue-widget-editorial \.issue-widget-capsule:hover::after\s*\{[^}]*transform:\s*none/
+    )
+    expect(reduced, '减少动效下翻月按压不形变并保留强调色').toMatch(
+      /\.issue-widget-editorial \.issue-calendar-editorial-nav button:enabled:active\s*\{[^}]*transform:\s*none[^}]*color:\s*var\(--ed-red\)/
+    )
+    const active = editorialRules().find(
+      (rule) => rule.head === '.issue-widget-editorial .issue-widget-capsule:active'
+    )
+    expect(active?.body, '按压保留边框与阴影的静态反馈').toMatch(/border-color:/)
+    expect(active?.body, '按压保留边框与阴影的静态反馈').toMatch(/box-shadow:/)
   })
 })
 

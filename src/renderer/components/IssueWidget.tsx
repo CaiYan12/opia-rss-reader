@@ -135,7 +135,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const nocturne = styles.includes('nocturne')
   const editorial = variantId !== undefined && editorialIds.includes(variantId)
   const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
-  const customShadow = folio || y2k || newsprint || synthwave || nocturne
+  const customShadow = folio || y2k || newsprint || synthwave || nocturne || editorial
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
@@ -314,7 +314,6 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 展开后回到面板顶部：波普式、报刊式与蒸汽梦核式的单开收拢会改变面板高度，收起时的
       // 滚动位置在再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
       if (expanded && collapsible && panel.current) panel.current.scrollTop = 0
-      if (expanded && editorial && panel.current) panel.current.scrollLeft = 0
       if (nocturne && !expanded && document.activeElement !== capsule.current) {
         capsule.current?.toggleAttribute('data-pointer-focus', pointerFold)
       }
@@ -326,6 +325,12 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       focusTarget.current = null
     }
   }, [active, expanded, collapsible, nocturne, pointerFold, editorial])
+
+  useLayoutEffect(() => {
+    if (!editorial || !expanded || !panel.current) return
+    panel.current.scrollLeft = 0
+    panel.current.querySelector<HTMLElement>('.issue-widget-editorial-content-body')!.scrollTop = 0
+  }, [editorial, expanded])
 
   useEffect(() => {
     if (!active || wide || !expanded) return
@@ -508,8 +513,6 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         {editorial && <span aria-hidden="true" className="issue-widget-editorial-surface" />}
         {editorial
           ? <div className="issue-widget-editorial-content">
-              <button className="issue-widget-editorial-content-header" type="button" tabIndex={-1}
-                aria-hidden="true" onClick={() => setExpanded(false, true)} />
               <button ref={fold} className="issue-widget-editorial-fold" type="button"
                 aria-label="收起阅读小组件" aria-controls={panelId} aria-expanded={true}
                 tabIndex={0}

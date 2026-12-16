@@ -939,6 +939,7 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
       )
     )
   const editorialInnerScrollbarSelectors = [
+    '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar',
     '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-button',
     '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-thumb'
   ]
@@ -974,18 +975,50 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     }
   })
 
-  it('③ 宽度与透明 track 全部继承全局，全文件滚动条规则零 animation/transition', () => {
-    expect(css, '全文件不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）').not.toMatch(
-      /::-webkit-scrollbar\s*\{/
+  it('③ 仅 Editorial 内层内容体声明精确 3px 局部槽，其余尺寸继承全局且全文件滚动条规则零动效', () => {
+    const editorialInnerScrollbar = extractBlock(
+      css,
+      /(?:^|\n)\.issue-widget-editorial \.issue-widget-editorial-content-body::-webkit-scrollbar \{/
     )
+    expect(editorialInnerScrollbar, 'Editorial 内容体应保留精确 3px 内层滚动槽').not.toBe('')
+    expect(decl(editorialInnerScrollbar, 'width'), 'Editorial 内层滚动槽宽应为 3px').toBe('3px')
+    expect(decl(editorialInnerScrollbar, 'height'), 'Editorial 内层滚动槽不应占纵向尺寸').toBe('0')
+    expect(
+      editorialInnerScrollbar
+        .replace(/^[^{]*\{|\}$/g, '')
+        .replace(/\/\*[\s\S]*?\*\//g, ' ')
+        .replace(/\s+/g, ' ')
+        .trim(),
+      'Editorial 内层滚动槽只允许声明 width: 3px; height: 0;'
+    ).toBe('width: 3px; height: 0;')
+    const editorialInnerButtons = extractBlock(
+      css,
+      /(?:^|\n)\.issue-widget-editorial \.issue-widget-editorial-content-body::-webkit-scrollbar-button \{/
+    )
+    expect(editorialInnerButtons, 'Editorial 内层滚动条按钮规则应存在').not.toBe('')
+    expect(decl(editorialInnerButtons, 'display')).toBe('none')
+    expect(decl(editorialInnerButtons, 'width')).toBe('0')
+    expect(decl(editorialInnerButtons, 'height')).toBe('0')
+    expect(
+      css.replace(editorialInnerScrollbar, ''),
+      '除 Editorial 精确内层滚动槽外，不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）'
+    ).not.toMatch(/::-webkit-scrollbar\s*\{/)
     expect(
       css.replace(/\/\*[\s\S]*?\*\//g, ' '),
       '不得声明 track 规则（track 透明继承全局）'
     ).not.toContain('::-webkit-scrollbar-track')
+    const editorialBody = extractBlock(
+      css,
+      /(?:^|\n)\.issue-widget-editorial\[data-expanded='true'\] \.issue-widget-editorial-content-body \{/
+    )
+    expect(editorialBody, 'Editorial 内容体规则应存在').not.toBe('')
+    expect(decl(editorialBody, 'scrollbar-width'), '覆盖继承的 thin 才能采用 3px 内层槽').toBe('auto')
+    expect(decl(editorialBody, 'scrollbar-color'), '覆盖继承的纸面配色才能采用墨色 thumb').toBe('auto')
+    expect(decl(editorialBody, 'scrollbar-gutter'), '六周出现滚动条时七列宽度不得跳动').toBe('stable')
     const start = css.indexOf('/* ==== 滚动条风格适配')
     expect(start, '滚动条风格适配区块应存在').toBeGreaterThanOrEqual(0)
     const scrollbarRules = scrollbarRulesIn(css)
-    expect(scrollbarRules, '滚动条规则数量应为 16 + 2').toHaveLength(authorizedScrollbarSelectors.length)
+    expect(scrollbarRules, '滚动条规则数量应为 16 + 3').toHaveLength(authorizedScrollbarSelectors.length)
     expect(
       scrollbarRules.map((rule) => rule.selector).sort(),
       '不得新增、遗漏或重复任何未授权 ::-webkit-scrollbar* 规则'

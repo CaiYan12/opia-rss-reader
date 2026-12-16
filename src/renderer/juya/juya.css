@@ -10969,8 +10969,15 @@
   scrollbar-gutter: stable;
 }
 
+.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar {
+  width: 3px;
+  height: 0;
+}
+
 .issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-button {
   display: none;
+  width: 0;
+  height: 0;
 }
 
 .issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-thumb {

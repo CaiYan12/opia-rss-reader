@@ -1731,6 +1731,17 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     const short = await openAugust(480)
     const overflowBefore = await readEditorialOverflowingScrollers(short.panel)
     expect(overflowBefore.length, '480 高应有可滚动的内容区').toBeGreaterThan(0)
+    const innerScrollbar = await short.panel.locator('.issue-widget-editorial-content-body').evaluate((node) => {
+      const style = getComputedStyle(node, '::-webkit-scrollbar')
+      return {
+        width: style.width,
+        height: style.height,
+        gutter: node.offsetWidth - node.clientWidth
+      }
+    })
+    expect(innerScrollbar.width, '内层滚动槽应为细窄 3px，而非全局 8px').toBe('3px')
+    expect(innerScrollbar.height).toBe('0px')
+    expect(innerScrollbar.gutter, '细窄滚动槽不得挤占七列').toBeLessThanOrEqual(4)
     const shortGrid = await readEditorialCalendarGrid(short.calendar)
     expect(shortGrid.rows).toBe(6)
     expect(shortGrid.gridWidth, '出现滚动后七列宽度不得挤动').toBeCloseTo(baselineWidth, 1)

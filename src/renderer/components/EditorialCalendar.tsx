@@ -52,6 +52,8 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   const [entryDate] = useState(currentDate)
   const [today, setToday] = useState(() => localDateKey(new Date()))
   const [browsedMonth, setBrowsedMonth] = useState<number | null>(null)
+  const [calendarSwitch, setCalendarSwitch] = useState<'instant' | 'animated' | null>(null)
+  const switchTimer = useRef<number | undefined>(undefined)
   const issues = useMemo(() => {
     const dates = issueDates(articles ?? [])
     if (currentDate && !dates.has(currentDate)) dates.set(currentDate, article)
@@ -78,6 +80,14 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
       window.removeEventListener('focus', update)
     }
   }, [active])
+
+  useEffect(() => () => window.clearTimeout(switchTimer.current), [])
+
+  const markSwitch = (instant: boolean): void => {
+    window.clearTimeout(switchTimer.current)
+    setCalendarSwitch(instant ? 'instant' : 'animated')
+    switchTimer.current = window.setTimeout(() => setCalendarSwitch(null), instant ? 80 : 200)
+  }
 
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
@@ -136,7 +146,8 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   }
 
   return (
-    <section ref={section} role="group" aria-label={`期号日历 ${month.label}`} className="issue-calendar-editorial issue-widget-editorial-index">
+    <section ref={section} role="group" aria-label={`期号日历 ${month.label}`}
+      className={`issue-calendar-editorial issue-widget-editorial-index${calendarSwitch ? ` issue-calendar-editorial-${calendarSwitch}` : ''}`}>
       <div className="issue-calendar-editorial-legend" aria-hidden="true">
         <Diamond />
         ISSUE INDEX
@@ -188,8 +199,10 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
               className={`issue-calendar-editorial-day${isToday ? ' issue-calendar-editorial-today' : ''}${currentClass}`}
               aria-label={label} aria-current={isToday ? 'date' : undefined}
               aria-pressed={current}
-              onClick={() => {
-                if (!current) onOpen(target)
+              onClick={(event) => {
+                if (current) return
+                markSwitch(event.detail === 0)
+                onOpen(target)
               }}>
               {day}{todayMark}
             </button>

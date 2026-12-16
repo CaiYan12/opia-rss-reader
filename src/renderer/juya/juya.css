@@ -10879,12 +10879,9 @@
   isolation: isolate;
   scrollbar-color: var(--ed-rule) transparent;
   clip-path: inset(0);
+  transform: none;
   transform-origin: top right;
-  transition:
-    opacity 190ms var(--ease-out),
-    transform 190ms var(--ease-out),
-    clip-path 190ms var(--ease-out),
-    visibility 0s;
+  transition: none;
 }
 
 .issue-widget-editorial .issue-widget-editorial-surface {
@@ -10912,24 +10909,164 @@
     inset 0 0 0 1px rgb(250 236 212 / .035);
 }
 
-.issue-widget-editorial[data-expanded='false'][data-pointer-fold] .issue-widget-panel {
-  position: relative;
+.issue-widget.issue-widget-editorial[data-expanded='true'] .issue-widget-panel {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transform: none;
+  clip-path: inset(0);
+  transition: none;
+}
+
+.issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-panel {
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
-  transform: scale(.96);
+  transform: none;
   clip-path: inset(0 0 96% 78%);
-  transition-delay: 0s, 0s, 0s, 190ms;
+  transition: none;
 }
-.issue-widget-editorial[data-expanded='false']:not([data-pointer-fold]) .issue-widget-panel {
+
+/* 收起过程中纸面留在文档流里，等宽度/高度完成收拢后再让根节点收缩到胶囊。 */
+.issue-widget.issue-widget-editorial[data-expanded='false'][data-pointer-fold] .issue-widget-panel,
+.issue-widget.issue-widget-editorial[data-expanded='false'][data-editorial-motion='closing'] .issue-widget-panel {
+  position: relative;
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='opening'] .issue-widget-panel {
+  transition:
+    opacity 160ms var(--ease-out),
+    clip-path 160ms var(--ease-out),
+    visibility 0s;
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='closing'] .issue-widget-panel {
+  transition:
+    opacity 190ms var(--ease-out),
+    clip-path 190ms var(--ease-out),
+    visibility 0s 190ms;
+}
+
+/* 书眉双线独立成层：从右侧固定点向左伸展，缩放的是装饰线而不是纸面或文字。 */
+.issue-widget-editorial .issue-widget-editorial-rules {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 0;
+  z-index: 0;
+  height: 36px;
+  pointer-events: none;
+  opacity: 1;
+  transform: scaleX(1);
+  transform-origin: right center;
+  background:
+    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 34px / calc(100% - 24px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
+    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
+  transition: none;
+}
+
+.issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-rules {
+  opacity: 0;
+  transform: scaleX(.12);
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='opening'] .issue-widget-editorial-rules {
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 80ms var(--ease-out);
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='closing'] .issue-widget-editorial-rules {
+  transition:
+    transform 160ms var(--ease-out),
+    opacity 100ms var(--ease-out) 60ms;
+}
+
+/* 内容分层：展开时时钟 60ms、日历 100ms 才进入；收起时先退内容再收纸面。 */
+.issue-widget-editorial .issue-widget-editorial-clock {
+  opacity: 1;
+  transform: translateY(0);
+  transition: none;
+}
+
+.issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-clock {
+  opacity: 0;
+  transform: translateY(3px);
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='opening'] .issue-widget-editorial-clock {
+  transition:
+    opacity 140ms var(--ease-out) 60ms,
+    transform 140ms var(--ease-out) 60ms;
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='closing'] .issue-widget-editorial-clock {
+  transition:
+    opacity 100ms var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+.issue-widget-editorial .issue-widget-editorial-index {
+  opacity: 1;
+  transform: translateY(0);
+  transition: none;
+}
+
+.issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-index {
+  opacity: 0;
+  transform: translateY(4px);
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='opening'] .issue-widget-editorial-index {
+  transition:
+    opacity 140ms var(--ease-out) 100ms,
+    transform 140ms var(--ease-out) 100ms;
+}
+
+.issue-widget.issue-widget-editorial[data-calendar-only='true'][data-editorial-motion='opening'] .issue-widget-editorial-index {
+  transition-delay: 60ms, 60ms;
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='closing'] .issue-widget-editorial-index {
+  transition:
+    opacity 100ms var(--ease-out),
+    transform 100ms var(--ease-out);
+}
+
+/* 胶囊常挂载：展开初段淡出读数，收起末段再衔接回来；反向由 transition 从当前值接续。 */
+.issue-widget-editorial .issue-widget-editorial-capsule-wrap {
+  opacity: 1;
+  visibility: visible;
+  pointer-events: auto;
+  transition: none;
+}
+
+.issue-widget.issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-capsule-wrap {
+  opacity: 0;
   visibility: hidden;
   pointer-events: none;
 }
-.issue-widget-editorial .issue-widget-capsule {
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='opening'] .issue-widget-editorial-capsule-wrap {
+  transition:
+    opacity 60ms var(--ease-out),
+    visibility 0s 60ms;
+}
+
+.issue-widget.issue-widget-editorial[data-editorial-motion='closing'] .issue-widget-editorial-capsule-wrap {
+  transition:
+    opacity 120ms var(--ease-out) 70ms,
+    visibility 0s;
+}
+
+.issue-widget.issue-widget-editorial[data-expanded='true'] .issue-widget-capsule {
   display: none;
 }
 
-.issue-widget-editorial[data-expanded='false'] .issue-widget-capsule {
+.issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-capsule,
+.issue-widget.issue-widget-editorial[data-expanded='true'][data-editorial-motion='opening'] .issue-widget-capsule {
   display: flex;
   opacity: 1;
 }
@@ -10942,6 +11079,7 @@
 }
 
 .issue-widget-editorial .issue-widget-editorial-content {
+  position: relative;
   display: flex;
   flex: 1 1 auto;
   flex-direction: column;
@@ -11463,6 +11601,16 @@
   transition: color 120ms var(--ease-out), background-color 120ms var(--ease-out);
 }
 
+/* 键盘与辅助技术触发的换期不经过颜色过渡，直接落到最终状态。 */
+.issue-widget-editorial .issue-calendar-editorial-instant .issue-calendar-editorial-day {
+  transition: none !important;
+}
+
+/* 鼠标换期保持约 150ms，与日格约 120ms 的悬停反馈区分。 */
+.issue-widget-editorial .issue-calendar-editorial-animated .issue-calendar-editorial-day {
+  transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out);
+}
+
 button.issue-widget-editorial .issue-calendar-editorial-day {
   cursor: pointer;
 }
@@ -11591,6 +11739,7 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 
 .issue-widget-editorial-fold {
   position: relative;
+  z-index: 1;
   flex: none;
   display: block;
   width: 100%;
@@ -11602,11 +11751,7 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   outline: 1px solid transparent;
   outline-offset: -3px;
   border-radius: 0;
-  background:
-    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 34px / calc(100% - 24px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
+  background: none;
   cursor: pointer;
   pointer-events: auto;
 }
@@ -11858,6 +12003,11 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 @media (max-height: 560px) {
   .issue-widget-editorial-fold {
     height: 31px;
+    background: none;
+  }
+
+  .issue-widget-editorial .issue-widget-editorial-rules {
+    height: 31px;
     background:
       linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 29px / calc(100% - 24px) 1px no-repeat,
       linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
@@ -11905,12 +12055,22 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  .issue-widget-editorial .issue-widget-panel {
+  .issue-widget-editorial .issue-widget-panel,
+  .issue-widget-editorial .issue-widget-editorial-rules,
+  .issue-widget-editorial .issue-widget-editorial-clock,
+  .issue-widget-editorial .issue-widget-editorial-index,
+  .issue-widget-editorial .issue-widget-editorial-capsule-wrap {
     transition: none !important;
   }
 
+  .issue-widget-editorial .issue-widget-panel,
+  .issue-widget-editorial .issue-widget-editorial-rules,
+  .issue-widget-editorial .issue-widget-editorial-clock,
+  .issue-widget-editorial .issue-widget-editorial-index {
+    transform: none !important;
+  }
+
   .issue-widget-editorial[data-expanded='false'][data-pointer-fold] .issue-widget-panel {
-    transform: none;
     clip-path: none;
   }
 

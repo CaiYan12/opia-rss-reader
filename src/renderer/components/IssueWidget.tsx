@@ -20,6 +20,8 @@ const WIDTH = 224
 const EDITORIAL_WIDTH = 236
 /** 与 juya.css 中 Editorial 面板的 190ms 收起时长保持同步。 */
 const EDITORIAL_FOLD_MS = 190
+/** 展开最长层（日历 100ms 延迟 + 140ms）结束后清掉临时动效标记。 */
+const EDITORIAL_OPEN_MS = 270
 const INSET = 12
 const GUTTER = 16
 /** 波普式的额外汇量：整块标贴再往左让一格硬影的宽度再加 2px 净空（12 + 10 = 22）。
@@ -107,6 +109,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const [wide, setWide] = useState(false)
   const [temporary, setTemporary] = useState(false)
   const [pointerFold, setPointerFold] = useState(false)
+  const [editorialMotion, setEditorialMotion] = useState<'opening' | 'closing' | null>(null)
   const panelId = useId()
   const clockId = useId()
   const root = useRef<HTMLDivElement>(null)
@@ -122,6 +125,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const rawId = useId()
   const refractFilterId = useMemo(() => refractionFilterId(rawId), [rawId])
   const expanded = wide ? preferred : temporary
+  const previousExpanded = useRef(expanded)
   const styles = (Object.keys(styleVariants) as StyleId[]).filter((style) =>
     variantId !== undefined && styleVariants[style].includes(variantId)
   )
@@ -303,6 +307,13 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     return () => observer.disconnect()
   }, [synthwave, variantId, expanded, widgets.clock.enabled, widgets.calendar.enabled])
 
+  // Editorial 的胶囊现在始终挂载以便指针淡出；展开后把焦点从已隐藏的胶囊移走，
+  // 避免焦点停在被 aria-hidden / inert 的入口上。
+  useLayoutEffect(() => {
+    if (!editorial || !expanded) return
+    if (document.activeElement === capsule.current) capsule.current?.blur()
+  }, [editorial, expanded])
+
   useLayoutEffect(() => {
     if (!active || !focusTarget.current) return
     if (editorial && panel.current?.contains(document.activeElement)) {
@@ -356,20 +367,52 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
 
   useEffect(() => {
     if (!editorial || !pointerFold || expanded) return
-    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : EDITORIAL_FOLD_MS
+    const delay = window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : EDITORIAL_FOLD_MS + 20
     const timer = window.setTimeout(() => setPointerFold(false), delay)
     return () => window.clearTimeout(timer)
   }, [editorial, expanded, pointerFold])
+
+  useEffect(() => {
+    if (!editorial || !editorialMotion) return
+    const delay = editorialMotion === 'opening' ? EDITORIAL_OPEN_MS : EDITORIAL_FOLD_MS + 30
+    const timer = window.setTimeout(() => setEditorialMotion(null), delay)
+    return () => window.clearTimeout(timer)
+  }, [editorial, editorialMotion])
+
+  useEffect(() => {
+    if (editorial && calmMotion) {
+      setEditorialMotion(null)
+      setPointerFold(false)
+    }
+  }, [editorial, calmMotion])
+
+  useLayoutEffect(() => {
+    if (!editorial) {
+      previousExpanded.current = expanded
+      return
+    }
+    if (editorialMotion !== null && previousExpanded.current !== expanded) {
+      const target = editorialMotion === 'opening'
+      if (expanded !== target) setEditorialMotion(null)
+    }
+    previousExpanded.current = expanded
+  }, [editorial, expanded, editorialMotion])
 
   const setExpanded = (value: boolean, pointer = false): void => {
     const pointerDriven = (folio || nocturne || editorial) && pointer
     const reduceMotion = editorial && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     setPointerFold(editorial ? !value && pointerDriven && !reduceMotion : pointerDriven)
+    if (editorial) {
+      setEditorialMotion(pointerDriven && !reduceMotion ? (value ? 'opening' : 'closing') : null)
+    }
     focusTarget.current = value ? (editorial && pointer ? null : 'panel') : 'capsule'
     if (wide) {
       void updateSettings({ issueWidgetExpanded: value }).catch((error: unknown) => {
         focusTarget.current = null
-        if (editorial) setPointerFold(false)
+        if (editorial) {
+          setPointerFold(false)
+          setEditorialMotion(null)
+        }
         console.error('[reader] 保存浮窗开合偏好失败', error)
       })
     } else {
@@ -428,6 +471,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       data-expanded={expanded}
       data-layout={editorial ? (temporary ? 'temporary' : expanded ? 'wide' : 'capsule') : undefined}
       data-pointer-fold={(folio || nocturne || editorial) && pointerFold ? true : undefined}
+      data-editorial-motion={editorial && editorialMotion ? editorialMotion : undefined}
       data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne || editorial ? variantId : undefined}
       data-active={nocturne ? active : undefined}
       data-sky={nocturne ? (calmMotion ? 'still' : 'animated') : undefined}
@@ -513,6 +557,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         {editorial && <span aria-hidden="true" className="issue-widget-editorial-surface" />}
         {editorial
           ? <div className="issue-widget-editorial-content">
+              <span aria-hidden="true" className="issue-widget-editorial-rules" />
               <button ref={fold} className="issue-widget-editorial-fold" type="button"
                 aria-label="收起阅读小组件" aria-controls={panelId} aria-expanded={true}
                 tabIndex={0}
@@ -557,11 +602,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
           </>}
       </div>
-      {(!expanded || nocturne) && (
+      {(!expanded || nocturne || editorial) && (
         <span className={nocturne ? 'issue-widget-capsule-wrap' : editorial ? 'issue-widget-editorial-capsule-wrap' : undefined}
           style={editorial ? { position: 'absolute', top: 0, right: 0 } : undefined}
-          inert={expanded && !editorial}
-          aria-hidden={expanded && !editorial || undefined}>
+          inert={expanded}
+          aria-hidden={expanded || undefined}>
           {nocturne && <span aria-hidden="true" className="issue-widget-capsule-sky" />}
           <button
             ref={capsule}

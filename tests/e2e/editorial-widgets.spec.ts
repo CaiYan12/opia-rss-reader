@@ -1922,6 +1922,189 @@ test.describe('@editorial-t07 收起判定继承通用测量', () => {
   })
 })
 
+test.describe('@editorial-t07 Editorial 动效与输入', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('鼠标双向翻月轻移淡入，星期与翻月键稳定，反向接续且键盘和减少动态即时', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.clock.setFixedTime(new Date(2026, 7, 29, 13, 4, 5))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    await loadApp(page, 'default', {
+      articles: [editorialIssue('2026-07-15'), editorialIssue('2026-08-28'), editorialIssue('2026-09-02')],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        readingWidgets: {
+          ...widgets,
+          calendar: { ...widgets.calendar, initialMonth: 'device', weekStartsOn: 'monday' }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    await waitForEditorialPanelOpen(page)
+    const reader = activeTab(page)
+    const calendar = reader.locator('.issue-calendar-editorial')
+    const month = calendar.locator('.issue-calendar-editorial-month')
+    const grid = calendar.locator('.issue-calendar-editorial-grid')
+    const week = calendar.locator('.issue-calendar-editorial-week')
+    const next = calendar.getByRole('button', { name: '下个月' })
+    const prev = calendar.getByRole('button', { name: '上个月' })
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    const stableBefore = await week.evaluate((node) => {
+      const box = node.getBoundingClientRect()
+      const nextBox = node.closest('.issue-calendar-editorial')!.querySelector<HTMLElement>('[aria-label="下个月"]')!.getBoundingClientRect()
+      const headerBox = node.closest('.issue-calendar-editorial')!.querySelector<HTMLElement>('.issue-calendar-editorial-header')!.getBoundingClientRect()
+      return { weekX: box.x, weekY: box.y, weekWidth: box.width, nextX: nextBox.x, nextY: nextBox.y, headerTop: headerBox.y }
+    })
+
+    const startSampler = (): Promise<void> =>
+      page.evaluate(() => {
+        const audit = window as unknown as {
+          __flipSamples: Array<Record<string, number>>
+          __flipStop: boolean
+        }
+        audit.__flipSamples = []
+        audit.__flipStop = false
+        const root = document.querySelector<HTMLElement>('.issue-calendar-editorial')!
+        const monthEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-month')!
+        const gridEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-grid')!
+        const weekEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-week')!
+        const nextEl = root.querySelector<HTMLElement>('[aria-label="下个月"]')!
+        const headerEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-header')!
+        const translateX = (node: HTMLElement): number => {
+          const value = getComputedStyle(node).transform
+          return value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41
+        }
+        const sample = (): void => {
+          const weekBox = weekEl.getBoundingClientRect()
+          const nextBox = nextEl.getBoundingClientRect()
+          const headerBox = headerEl.getBoundingClientRect()
+          audit.__flipSamples.push({
+            monthTx: translateX(monthEl),
+            monthOpacity: Number.parseFloat(getComputedStyle(monthEl).opacity),
+            gridTx: translateX(gridEl),
+            gridOpacity: Number.parseFloat(getComputedStyle(gridEl).opacity),
+            weekX: weekBox.x,
+            weekY: weekBox.y,
+            weekWidth: weekBox.width,
+            nextX: nextBox.x,
+            nextY: nextBox.y,
+            headerTop: headerBox.y
+          })
+          if (!audit.__flipStop) requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      })
+    const readSamples = (): Promise<Array<Record<string, number>>> =>
+      page.evaluate(() => {
+        const audit = window as unknown as {
+          __flipSamples: Array<Record<string, number>>
+          __flipStop: boolean
+        }
+        audit.__flipStop = true
+        return audit.__flipSamples
+      })
+    const monthMotion = (): Promise<{ tx: number; opacity: number; running: number }> =>
+      month.evaluate((node) => {
+        const value = getComputedStyle(node).transform
+        return {
+          tx: value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41,
+          opacity: Number.parseFloat(getComputedStyle(node).opacity),
+          running: node.getAnimations().filter((animation) => animation.playState === 'running').length
+        }
+      })
+    const expectStableChrome = (samples: Array<Record<string, number>>): void => {
+      for (const sample of samples) {
+        expect(sample.weekX!).toBeCloseTo(stableBefore.weekX, 1)
+        expect(sample.weekY!).toBeCloseTo(stableBefore.weekY, 1)
+        expect(sample.weekWidth!).toBeCloseTo(stableBefore.weekWidth, 1)
+        expect(sample.nextX!).toBeCloseTo(stableBefore.nextX, 1)
+        expect(sample.nextY!).toBeCloseTo(stableBefore.nextY, 1)
+        expect(sample.headerTop!).toBeCloseTo(stableBefore.headerTop, 1)
+      }
+    }
+
+    // 下一月：从右轻移约 4–6px，月份与日期网格同步淡入，星期、按钮与框顶稳定。
+    await startSampler()
+    await next.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    await page.waitForTimeout(280)
+    const nextSamples = await readSamples()
+    expect(
+      nextSamples.some((sample) => sample.monthTx! >= 3.5 && sample.monthTx! <= 6.5 && sample.monthOpacity! < 0.9),
+      JSON.stringify(nextSamples)
+    ).toBe(true)
+    expect(
+      nextSamples.some((sample) => sample.gridTx! >= 3.5 && sample.gridTx! <= 6.5 && sample.gridOpacity! < 0.9),
+      JSON.stringify(nextSamples)
+    ).toBe(true)
+    expectStableChrome(nextSamples)
+    expect(nextSamples.at(-1)!.monthTx!).toBeCloseTo(0, 1)
+    expect(nextSamples.at(-1)!.monthOpacity!).toBeCloseTo(1, 2)
+
+    // 上一月：从左轻移约 4–6px。
+    await startSampler()
+    await prev.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    await page.waitForTimeout(280)
+    const prevSamples = await readSamples()
+    expect(
+      prevSamples.some((sample) => sample.monthTx! <= -3.5 && sample.monthTx! >= -6.5 && sample.monthOpacity! < 0.9),
+      JSON.stringify(prevSamples)
+    ).toBe(true)
+    expect(
+      prevSamples.some((sample) => sample.gridTx! <= -3.5 && sample.gridTx! >= -6.5 && sample.gridOpacity! < 0.9),
+      JSON.stringify(prevSamples)
+    ).toBe(true)
+    expectStableChrome(prevSamples)
+    expect(prevSamples.at(-1)!.monthTx!).toBeCloseTo(0, 1)
+
+    // 翻月中途反向：从当前画面接续，不跳到另一侧起点，最终状态服从最后一次输入。
+    const prevBox = (await prev.boundingBox())!
+    const prevPoint = { x: prevBox.x + prevBox.width / 2, y: prevBox.y + prevBox.height / 2 }
+    await next.click()
+    await page.waitForTimeout(35)
+    const beforeReverse = await monthMotion()
+    expect(beforeReverse.tx).toBeGreaterThan(0)
+    await page.mouse.click(prevPoint.x, prevPoint.y)
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    const afterReverse = await monthMotion()
+    expect(afterReverse.tx, '反向应读取当前位移接续，而不是跳到 -5px').toBeGreaterThan(-1)
+    await page.waitForTimeout(260)
+    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1, running: 0 })
+
+    // 键盘翻月即时完成，不产生位移或淡入动画。
+    await next.focus()
+    await page.keyboard.press('Enter')
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
+    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1, running: 0 })
+    expect(await grid.evaluate((node) => {
+      const value = getComputedStyle(node).transform
+      return {
+        tx: value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41,
+        opacity: Number.parseFloat(getComputedStyle(node).opacity),
+        running: node.getAnimations().filter((animation) => animation.playState === 'running').length
+      }
+    })).toEqual({ tx: 0, opacity: 1, running: 0 })
+
+    // 减少动态效果时鼠标翻月同样即时完成。
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await prev.click()
+    await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
+    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1, running: 0 })
+    expect(await grid.evaluate((node) => {
+      const value = getComputedStyle(node).transform
+      return {
+        tx: value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41,
+        opacity: Number.parseFloat(getComputedStyle(node).opacity),
+        running: node.getAnimations().filter((animation) => animation.playState === 'running').length
+      }
+    })).toEqual({ tx: 0, opacity: 1, running: 0 })
+  })
+})
+
 type EditorialEnvironment = {
   room: number
   panelWidth: number

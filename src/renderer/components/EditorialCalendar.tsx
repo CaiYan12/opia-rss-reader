@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import { JUYA_SOURCE_ID } from '../../shared/types'
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
@@ -39,6 +39,14 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   active: boolean
   onOpen: (article: Article) => boolean
 }): JSX.Element {
+  const section = useRef<HTMLElement>(null)
+  const monthImprint = useRef<HTMLDivElement>(null)
+  const grid = useRef<HTMLDivElement>(null)
+  const pendingFlip = useRef<{
+    delta: number
+    month: { tx: number; opacity: number }
+    grid: { tx: number; opacity: number }
+  } | null>(null)
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
   const currentDate = issueDateKey(article)
   const [entryDate] = useState(currentDate)
@@ -76,16 +84,65 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
   const emptyMonth = !month.days.some((key) => issues.has(key))
   const monthName = MONTHS[month.monthNumber - 1]
-  const stepMonth = (delta: number): void => setBrowsedMonth(month.month + delta)
+
+  const readMotion = (node: HTMLElement | null): { tx: number; opacity: number } => {
+    if (!node) return { tx: 0, opacity: 1 }
+    const style = getComputedStyle(node)
+    return {
+      tx: style.transform === 'none' ? 0 : new DOMMatrixReadOnly(style.transform).m41,
+      opacity: Number.parseFloat(style.opacity)
+    }
+  }
+
+  useLayoutEffect(() => {
+    const pending = pendingFlip.current
+    pendingFlip.current = null
+    const parts = [
+      { node: monthImprint.current, captured: pending?.month },
+      { node: grid.current, captured: pending?.grid }
+    ]
+    for (const part of parts) {
+      for (const animation of part.node?.getAnimations() ?? []) {
+        if (animation.id === 'editorial-month-flip') animation.cancel()
+      }
+    }
+    if (!pending || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    for (const part of parts) {
+      if (!part.node) continue
+      const captured = part.captured ?? { tx: 0, opacity: 1 }
+      const fromRest = Math.abs(captured.tx) < 0.05 && captured.opacity > 0.995
+      const from = fromRest
+        ? { tx: pending.delta * 5, opacity: 0.35 }
+        : captured
+      const easing = getComputedStyle(part.node).getPropertyValue('--ease-out').trim() ||
+        'cubic-bezier(.22, .8, .28, 1)'
+      const animation = part.node.animate(
+        [
+          { opacity: from.opacity, transform: `translateX(${from.tx}px)` },
+          { opacity: 1, transform: 'translateX(0px)' }
+        ],
+        { duration: 170, easing, fill: 'none' }
+      )
+      animation.id = 'editorial-month-flip'
+    }
+  }, [month.month])
+
+  const stepMonth = (delta: number, pointer: boolean): void => {
+    const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    pendingFlip.current = pointer && !reduceMotion
+      ? { delta, month: readMotion(monthImprint.current), grid: readMotion(grid.current) }
+      : null
+    setBrowsedMonth(month.month + delta)
+  }
 
   return (
-    <section role="group" aria-label={`期号日历 ${month.label}`} className="issue-calendar-editorial issue-widget-editorial-index">
+    <section ref={section} role="group" aria-label={`期号日历 ${month.label}`} className="issue-calendar-editorial issue-widget-editorial-index">
       <div className="issue-calendar-editorial-legend" aria-hidden="true">
         <Diamond />
         ISSUE INDEX
       </div>
       <div className="issue-calendar-editorial-header">
-        <div className="issue-calendar-editorial-month issue-calendar-month" aria-live="polite">
+        <div ref={monthImprint} className="issue-calendar-editorial-month issue-calendar-month" aria-live="polite">
           <span className="sr-only">{month.label}</span>
           <span className="issue-calendar-editorial-number" aria-hidden="true">
             {String(month.monthNumber).padStart(2, '0')}
@@ -98,15 +155,15 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
         </div>
         <div className="issue-calendar-editorial-nav">
           <button type="button" aria-label="上个月" disabled={!month.canPrev}
-            onClick={() => stepMonth(-1)}><Arrow back /></button>
+            onClick={(event) => stepMonth(-1, event.detail > 0)}><Arrow back /></button>
           <button type="button" aria-label="下个月" disabled={!month.canNext}
-            onClick={() => stepMonth(1)}><Arrow back={false} /></button>
+            onClick={(event) => stepMonth(1, event.detail > 0)}><Arrow back={false} /></button>
         </div>
       </div>
       <div className="issue-calendar-editorial-week">
         {month.headings.map((day) => <span className="issue-calendar-weekday" key={day}>{day}</span>)}
       </div>
-      <div className="issue-calendar-editorial-grid">
+      <div ref={grid} className="issue-calendar-editorial-grid">
         {month.days.map((key, index) => {
           const day = index + 1
           const label = `${month.label}${day}日`

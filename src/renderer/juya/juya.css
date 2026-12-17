@@ -11343,11 +11343,11 @@
 }
 
 .issue-widget-editorial .issue-clock-editorial-codes {
-  align-self: flex-start;
+  align-self: center;
   display: grid;
   min-width: 23px;
   gap: 5px;
-  margin: 5px 0 0 4px;
+  margin: 0 0 0 4px;
   color: var(--ed-quiet);
   font: 10px/1 var(--ed-label);
   letter-spacing: .03em;
@@ -12036,10 +12036,6 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 
   .issue-widget-editorial .issue-clock-editorial-meta {
     margin: 0;
-  }
-
-  .issue-widget-editorial .issue-clock-editorial-codes {
-    margin-top: 2px;
   }
 
   .issue-widget-editorial .issue-calendar-editorial {

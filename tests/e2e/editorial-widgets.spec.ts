@@ -2191,6 +2191,59 @@ test.describe('@editorial-t07 收起判定继承通用测量', () => {
   })
 })
 
+test.describe('@editorial-t07 时钟辅助列单项居中', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('仅 AM/PM 或仅秒数时与主读数垂直居中', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    const cases = [
+      { name: '仅 AM/PM', hourCycle: '12h' as const, showSeconds: false, selector: 'b', text: 'PM' },
+      { name: '仅秒数', hourCycle: '24h' as const, showSeconds: true, selector: 'em', text: '05' }
+    ]
+
+    for (const current of cases) {
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode: 'light',
+          juyaLightStyleId: 'editorial',
+          readingWidgets: {
+            ...widgets,
+            clock: {
+              ...widgets.clock,
+              hourCycle: current.hourCycle,
+              showSeconds: current.showSeconds,
+              showZone: false
+            },
+            calendar: { ...widgets.calendar, enabled: false }
+          }
+        }
+      })
+      await openFirstArticle(page)
+      const panel = widgetPanel(activeTab(page), true)
+      const clock = panel.getByRole('group', { name: '本地时钟' })
+      const readout = clock.getByRole('time')
+      const item = clock.locator(`[aria-hidden="true"] ${current.selector}`)
+      const other = clock.locator(`[aria-hidden="true"] ${current.selector === 'b' ? 'em' : 'b'}`)
+      await expect(item).toHaveCount(1)
+      await expect(item).toHaveText(current.text)
+      await expect(other).toHaveCount(0)
+
+      const timeBox = (await readout.boundingBox())!
+      const itemBox = (await item.boundingBox())!
+      const timeCenter = timeBox.y + timeBox.height / 2
+      const itemCenter = itemBox.y + itemBox.height / 2
+      expect(
+        Math.abs(itemCenter - timeCenter),
+        `${current.name} 应与主读数垂直居中`
+      ).toBeLessThanOrEqual(1)
+      expect(itemBox.x).toBeGreaterThanOrEqual(timeBox.x + timeBox.width - 0.5)
+    }
+  })
+})
+
 test.describe('@editorial-t07 矮窗刊纸避让缩放胶囊', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 

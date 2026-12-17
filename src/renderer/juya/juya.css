@@ -11075,7 +11075,7 @@
   top: 34px;
   width: 100%;
   max-width: 236px;
-  max-height: calc(var(--reading-stage-height, 100vh) - 34px);
+  max-height: calc(var(--reading-stage-height, 100vh) - 58px);
 }
 
 .issue-widget-editorial .issue-widget-editorial-content {
@@ -12016,7 +12016,7 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   }
 
   .issue-widget-editorial .issue-clock-editorial {
-    margin-bottom: 4px;
+    margin-bottom: 2px;
     padding-top: 2px;
   }
 
@@ -12030,15 +12030,15 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   }
 
   .issue-widget-editorial .issue-clock-editorial-codes {
-    margin-top: 3px;
+    margin-top: 2px;
   }
 
   .issue-widget-editorial .issue-calendar-editorial {
-    padding-bottom: 9px;
+    padding-bottom: 4px;
   }
 
   .issue-widget-editorial .issue-calendar-editorial-legend {
-    height: 14px;
+    height: 11px;
     padding-top: 2px;
   }
 
@@ -12051,7 +12051,7 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   }
 
   .issue-widget-editorial .issue-calendar-editorial-grid {
-    padding-top: 4px;
+    padding-top: 1px;
   }
 }
 @media (prefers-reduced-motion: reduce) {

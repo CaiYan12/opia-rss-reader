@@ -1968,6 +1968,55 @@ test.describe('@editorial-t07 收起判定继承通用测量', () => {
   })
 })
 
+test.describe('@editorial-t07 矮窗刊纸避让缩放胶囊', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  test('双开刊纸底边随可用高度连续让开缩放胶囊且时钟仍完整可见', async ({ page }) => {
+    await page.setViewportSize({ width: 1600, height: 480 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T05:04:05Z'))
+
+    for (const themeMode of ['light', 'dark'] as const) {
+      await loadApp(page, 'default', {
+        articles: [editorialIssue('2026-08-28'), editorialIssue('2026-08-31')],
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: DEFAULT_SETTINGS.readingWidgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+      const clock = panel.getByRole('group', { name: '本地时钟' })
+      const zoom = page.getByRole('group', { name: '内容缩放' })
+
+      for (const height of [480, 519, 520, 521, 550, 560, 561, 569, 600, 720]) {
+        await page.setViewportSize({ width: 1600, height })
+        await expect.poll(() => page.evaluate(() => window.innerHeight)).toBe(height)
+        await page.evaluate(() => new Promise<void>((resolve) => {
+          requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+        }))
+
+        await expect(panel).toBeVisible()
+        await expect(clock).toBeInViewport({ ratio: 1 })
+        await expect(zoom).toBeVisible()
+        const [panelBox, zoomBox] = await Promise.all([panel.boundingBox(), zoom.boundingBox()])
+        expect(panelBox).not.toBeNull()
+        expect(zoomBox).not.toBeNull()
+
+        const gap = zoomBox!.y - (panelBox!.y + panelBox!.height)
+        expect(
+          gap,
+          `${themeMode} ${height} 高刊纸底边应给缩放胶囊留出净空：panel=${JSON.stringify(panelBox)} zoom=${JSON.stringify(zoomBox)}`
+        ).toBeGreaterThanOrEqual(8)
+      }
+    }
+  })
+})
+
 test.describe('@editorial-t07 Editorial 动效与输入', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 

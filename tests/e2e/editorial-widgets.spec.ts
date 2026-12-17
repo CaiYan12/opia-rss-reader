@@ -2954,6 +2954,177 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       await expectEditorialExpanded(reader, false)
     }
   })
+
+  test('@editorial-t07 书眉收起键键盘焦点环完整落在纸面内', async ({ page }) => {
+    for (const themeMode of ['light', 'dark'] as const) {
+      await page.setViewportSize({ width: 1600, height: 900 })
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+      await loadApp(page, 'default', {
+        articles: [editorialIssue('2026-08-28')],
+        settings: {
+          themeMode,
+          juyaLightStyleId: 'editorial',
+          juyaDarkStyleId: 'editorial',
+          issueWidgetExpanded: true,
+          readingWidgets: DEFAULT_SETTINGS.readingWidgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      const fold = reader.getByRole('button', { name: '收起阅读小组件' })
+      await waitForEditorialPanelOpen(page)
+      await page.keyboard.press('Shift')
+      await fold.focus()
+      await expect(fold).toBeFocused()
+      expect(await fold.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+
+      const ring = await fold.evaluate((node) => {
+        const clip = node.closest<HTMLElement>('.issue-widget-editorial-content')!
+        const clipBox = clip.getBoundingClientRect()
+        const box = node.getBoundingClientRect()
+        const style = getComputedStyle(node)
+        const reach = (Number.parseFloat(style.outlineWidth) || 0) +
+          (Number.parseFloat(style.outlineOffset) || 0)
+        return {
+          style: style.outlineStyle,
+          color: style.outlineColor,
+          inside: {
+            left: box.left - reach >= clipBox.left - 0.5,
+            right: box.right + reach <= clipBox.right + 0.5,
+            top: box.top - reach >= clipBox.top - 0.5,
+            bottom: box.bottom + reach <= clipBox.bottom + 0.5
+          }
+        }
+      })
+      expect(ring.style).toBe('solid')
+      expect(ring.color).toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+      expect(ring.inside).toEqual({ left: true, right: true, top: true, bottom: true })
+    }
+  })
+
+  test('@editorial-t07 窄窗外部点击与鼠标换期沿用指针收合并可反向，键盘和减少动态即时', async ({ page }) => {
+    await page.setViewportSize({ width: 1100, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.clock.setFixedTime(new Date(2026, 7, 28, 13, 4, 5))
+    await loadApp(page, 'default', {
+      articles: [editorialIssue('2026-08-28'), editorialIssue('2026-08-27'), editorialIssue('2026-08-26')],
+      settings: {
+        themeMode: 'light',
+        juyaLightStyleId: 'editorial',
+        issueWidgetExpanded: true,
+        readingWidgets: DEFAULT_SETTINGS.readingWidgets
+      }
+    })
+    await openFirstArticle(page)
+    const reader = activeTab(page)
+    const panel = widgetPanel(reader, true)
+    const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const calendar = calendarGroup(panel)
+    await settleEditorialLayout(page)
+    await expectEditorialExpanded(reader, false)
+
+    const paper = () => panel.evaluate((node) => {
+      const style = getComputedStyle(node)
+      const clip = style.clipPath === 'none'
+        ? [0, 0, 0, 0]
+        : [...style.clipPath.matchAll(/-?[\d.]+/g)].map((match) => Number(match[0]))
+      return {
+        visibility: style.visibility,
+        opacity: Number.parseFloat(style.opacity),
+        clipBottom: clip[2] ?? 0,
+        clipLeft: clip[3] ?? 0
+      }
+    })
+    const openTemporary = async (): Promise<void> => {
+      const box = (await capsule.boundingBox())!
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expectEditorialExpanded(reader, true)
+    }
+    const reverseClose = async (): Promise<void> => {
+      const box = (await capsule.boundingBox())!
+      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
+      await expectEditorialExpanded(reader, true)
+    }
+
+    await page.evaluate(() => {
+      const probe = document.createElement('button')
+      probe.id = 'editorial-outside-focus-probe'
+      probe.type = 'button'
+      probe.textContent = '外部焦点'
+      probe.style.cssText = 'position:fixed;left:8px;top:420px;z-index:50'
+      document.body.appendChild(probe)
+    })
+    const outside = page.locator('#editorial-outside-focus-probe')
+
+    // 点外部：纸面保留 190ms 收起过程，外部目标保持焦点；中途点胶囊从当前画面反向。
+    await openTemporary()
+    await waitForEditorialPanelOpen(page)
+    await outside.click()
+    await page.waitForTimeout(40)
+    const closingOutside = await paper()
+    expect(closingOutside.visibility).toBe('visible')
+    expect(closingOutside.opacity).toBeGreaterThan(0)
+    expect(closingOutside.opacity).toBeLessThan(0.99)
+    expect(closingOutside.clipBottom).toBeGreaterThan(0)
+    expect(closingOutside.clipLeft).toBeGreaterThan(0)
+    await expect(outside).toBeFocused()
+    await reverseClose()
+    await page.waitForTimeout(24)
+    const reopeningOutside = await paper()
+    expect(reopeningOutside.visibility).toBe('visible')
+    expect(reopeningOutside.opacity).toBeGreaterThan(closingOutside.opacity)
+    expect(reopeningOutside.clipBottom).toBeLessThan(closingOutside.clipBottom)
+    expect(reopeningOutside.clipLeft).toBeLessThan(closingOutside.clipLeft)
+    await waitForEditorialPanelOpen(page)
+
+    // 外部点击走完整个收起后也不把焦点抢回胶囊。
+    await outside.click()
+    await page.waitForTimeout(230)
+    await expectEditorialExpanded(reader, false)
+    expect((await paper()).visibility).toBe('hidden')
+    await expect(outside).toBeFocused()
+
+    // 鼠标成功换期：旧期号已切换，同时沿用指针收起与反向。
+    await openTemporary()
+    await waitForEditorialPanelOpen(page)
+    const nextIssue = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+    await nextIssue.click()
+    await page.waitForTimeout(40)
+    const closingSwitch = await paper()
+    expect(closingSwitch.visibility).toBe('visible')
+    expect(closingSwitch.opacity).toBeGreaterThan(0)
+    expect(closingSwitch.opacity).toBeLessThan(0.99)
+    expect(closingSwitch.clipBottom).toBeGreaterThan(0)
+    expect(closingSwitch.clipLeft).toBeGreaterThan(0)
+    await reverseClose()
+    await page.waitForTimeout(24)
+    const reopeningSwitch = await paper()
+    expect(reopeningSwitch.visibility).toBe('visible')
+    expect(reopeningSwitch.opacity).toBeGreaterThan(closingSwitch.opacity)
+    expect(reopeningSwitch.clipBottom).toBeLessThan(closingSwitch.clipBottom)
+    expect(reopeningSwitch.clipLeft).toBeLessThan(closingSwitch.clipLeft)
+    await waitForEditorialPanelOpen(page)
+    await expect(calendar.getByRole('button', { name: '2026年8月27日', exact: true }))
+      .toHaveAttribute('aria-pressed', 'true')
+
+    // 键盘换期即时收起并交回胶囊焦点。
+    const keyboardIssue = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+    await keyboardIssue.focus()
+    await page.keyboard.press('Enter')
+    await expectEditorialExpanded(reader, false)
+    expect((await paper()).visibility).toBe('hidden')
+    await expect(capsule).toBeFocused()
+    await expect(page.getByRole('button', { name: '2026-08-28（当前标签）' })).toBeVisible()
+
+    // 减少动态效果时，鼠标点外部同样即时收起。
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await openTemporary()
+    await outside.click()
+    await expectEditorialExpanded(reader, false)
+    expect((await paper()).visibility).toBe('hidden')
+    await expect(outside).toBeFocused()
+  })
 })
 
 async function loadEditorialMotionPage(page: Page, options: {

@@ -118,6 +118,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const collapse = useRef<HTMLButtonElement>(null)
   const fold = useRef<HTMLButtonElement>(null)
   const focusTarget = useRef<'panel' | 'capsule' | null>(null)
+  const issueSwitchPointer = useRef(false)
   // 票 02 四层架构：optics 层的位移贴图与几何随面板实测尺寸重建。
   const [refractionMap, setRefractionMap] = useState('')
   const [refractionSize, setRefractionSize] = useState<{ width: number; height: number; radius: number } | null>(null)
@@ -347,7 +348,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     if (!active || wide || !expanded) return
     const dismiss = (event: PointerEvent): void => {
       if (event.target instanceof Node && !root.current?.contains(event.target)) {
-        setPointerFold(nocturne)
+        if (editorial) {
+          const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+          focusTarget.current = null
+          setPointerFold(!reduceMotion)
+          setEditorialMotion(reduceMotion ? null : 'closing')
+        } else {
+          setPointerFold(nocturne)
+        }
         setTemporary(false)
       }
     }
@@ -363,7 +371,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       document.removeEventListener('pointerdown', dismiss)
       document.removeEventListener('keydown', dismissOnEscape)
     }
-  }, [active, expanded, wide, nocturne])
+  }, [active, expanded, wide, nocturne, editorial])
 
   useEffect(() => {
     if (!editorial || !pointerFold || expanded) return
@@ -562,10 +570,17 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
                 aria-label="收起阅读小组件" aria-controls={panelId} aria-expanded={true}
                 tabIndex={0}
                 onClick={event => setExpanded(false, event.detail > 0)} />
-              <div className="issue-widget-editorial-content-body">
+              <div className="issue-widget-editorial-content-body"
+                onClickCapture={(event) => { issueSwitchPointer.current = event.detail > 0 }}>
                 {widgets.clock.enabled && <EditorialClock settings={widgets.clock} active={active && expanded} />}
                 {widgets.clock.enabled && widgets.calendar.enabled && <div className="issue-widget-editorial-divider" aria-hidden="true" />}
-                {widgets.calendar.enabled && <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={(next) => { const opened = onOpen(next); if (opened && !wide) setExpanded(false); return opened }} />}
+                {widgets.calendar.enabled && <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={(next) => {
+                  const pointer = issueSwitchPointer.current
+                  issueSwitchPointer.current = false
+                  const opened = onOpen(next)
+                  if (opened && !wide) setExpanded(false, pointer)
+                  return opened
+                }} />}
               </div>
             </div>
           : <>

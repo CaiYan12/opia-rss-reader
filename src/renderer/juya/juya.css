@@ -496,7 +496,7 @@
 
 /* Tailwind 的全局按钮基态在后面生成；本条给 Editor 自有控件留稳定透明描边。
    胶囊不用这组共享退光规则，否则键盘外框被放大成 72px 圆角胶囊。 */
-.issue-widget-editorial button {
+.issue-widget-editorial button:not(.issue-widget-editorial-fold) {
   outline: 2px solid transparent;
   outline-offset: 2px;
 }

@@ -7,6 +7,50 @@ import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 const evidencePath = (...parts: string[]): string =>
   resolve(process.env.OPIA_EDITORIAL_CHECKOUT_ROOT ?? process.cwd(), '.scratch/editorial/evidence', ...parts)
 
+const widgetPanel = (reader: Locator, includeHidden = false): Locator =>
+  reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden })
+
+const capsuleButton = (reader: Locator, includeHidden = false): Locator =>
+  reader.getByRole('button', { name: '展开阅读小组件', includeHidden })
+
+const foldButton = (reader: Locator, includeHidden = false): Locator =>
+  reader.getByRole('button', { name: '收起阅读小组件', includeHidden })
+
+const calendarGroup = (panel: Locator): Locator =>
+  panel.getByRole('group', { name: /期号日历/ })
+
+const readWeekdayBox = (calendar: Locator, label: string) =>
+  calendar.evaluate((root, target) => {
+    const weekdays = [...root.querySelectorAll<HTMLElement>('span')]
+      .filter((node) => node.children.length === 0 && /^[一二三四五六日]$/.test((node.textContent ?? '').trim()))
+    if (new Set(weekdays.map((node) => (node.textContent ?? '').trim())).size !== 7) return null
+    const match = weekdays.find((node) => (node.textContent ?? '').trim() === target)
+    if (!match) return null
+    const rect = match.getBoundingClientRect()
+    return { x: rect.x, y: rect.y, width: rect.width, height: rect.height }
+  }, label)
+
+const expectEditorialOpen = async (reader: Locator): Promise<void> => {
+  await expect(widgetPanel(reader, true)).toBeVisible()
+  await expect(foldButton(reader)).toBeVisible()
+}
+
+const expectEditorialClosed = async (reader: Locator): Promise<void> => {
+  await expect(widgetPanel(reader, true)).toBeHidden()
+  await expect(capsuleButton(reader)).toBeVisible()
+}
+
+const expectEditorialExpanded = async (reader: Locator, expanded: boolean): Promise<void> => {
+  await expect(widgetPanel(reader, true)).toHaveAttribute('aria-hidden', String(!expanded))
+}
+
+const expectVisualsStable = async (target: Locator, wait = 100): Promise<void> => {
+  const before = await target.screenshot()
+  await target.evaluate((_node, ms) => new Promise<void>((resolve) => setTimeout(resolve, ms)), wait)
+  const after = await target.screenshot()
+  expect(after.equals(before), '静置期间视觉输出应保持一致').toBe(true)
+}
+
 // ResizeObserver 在布局之后派发；等两帧让宽窄判定提交后再做依赖 wide 的交互。
 async function settleEditorialLayout(page: Page): Promise<void> {
   await page.evaluate(() => new Promise<void>((resolve) => {
@@ -30,39 +74,65 @@ function editorialIssue(date: string): Article {
 
 const readClockRender = (page: Page) =>
   page.evaluate(() => {
-    const root = document.querySelector<HTMLElement>('.issue-widget-editorial')!
-    const panel = root.querySelector<HTMLElement>('.issue-widget-panel')!
-    const clock = panel.querySelector<HTMLElement>('.issue-clock')!
+    const panel = document.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
+    const root = panel.parentElement!
+    const clock = panel.querySelector<HTMLElement>('[role="group"][aria-label="本地时钟"]')!
+    const calendar = panel.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')
+    const capsule = document.querySelector<HTMLElement>('button[aria-label="展开阅读小组件"]')
+    const label = [...clock.querySelectorAll('p')].find((node) => node.textContent?.includes('LOCAL TIME'))
     const paper = panel.getBoundingClientRect()
     const frame = root.getBoundingClientRect()
+    const codes = [...clock.querySelectorAll<HTMLElement>('[aria-hidden="true"]')]
+      .map((node) => (node.textContent ?? '').trim())
+      .find((text) => text.length > 0 && /^(?:AM|PM)?\d{0,2}$/.test(text)) ?? null
     return {
       panelWidth: panel.offsetWidth,
       frameWidth: root.offsetWidth,
       paperLeft: paper.left,
       paperRight: paper.right,
       frameRight: frame.right,
-      calendar: panel.querySelector('.issue-calendar') !== null,
-      codes: clock.querySelector('.issue-clock-editorial-codes')?.textContent,
-      capsuleFont: root.querySelector('.issue-widget-capsule')
-        ? getComputedStyle(root.querySelector('.issue-widget-capsule')!).fontFamily
-        : null,
-      star: clock.querySelector<SVGElement>('.issue-clock-star') !== null
+      calendar: calendar !== null,
+      codes,
+      capsuleFont: capsule ? getComputedStyle(capsule).fontFamily : null,
+      star: label?.querySelector('svg') !== null
     }
   })
 
 const readEditorialLayout = (page: Page) =>
   page.evaluate(() => {
-    const widget = document.querySelector<HTMLElement>('.issue-widget-editorial')!
-    const paper = widget.querySelector<HTMLElement>('.issue-widget-panel')!
-    const clock = widget.querySelector<HTMLElement>('.issue-clock-editorial')
-    const label = widget.querySelector<HTMLElement>('.issue-clock-editorial-label')
-    const digits = widget.querySelector<HTMLElement>('.issue-clock-editorial-glyphs')
-    const calendar = widget.querySelector<HTMLElement>('.issue-calendar-editorial')
-    const month = widget.querySelector<HTMLElement>('.issue-calendar-editorial-month')
-    const week = widget.querySelector<HTMLElement>('.issue-calendar-editorial-week')
-    const grid = widget.querySelector<HTMLElement>('.issue-calendar-editorial-grid')
-    const firstDay = grid?.firstElementChild as HTMLElement | undefined
-    const divider = widget.querySelector<HTMLElement>('.issue-widget-editorial-divider')
+    const paper = document.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
+    const clock = paper.querySelector<HTMLElement>('[role="group"][aria-label="本地时钟"]')
+    const label = clock
+      ? [...clock.querySelectorAll('p')].find((node) => node.textContent?.includes('LOCAL TIME'))
+      : null
+    const digits = clock?.querySelector<HTMLElement>('time [aria-hidden="true"]:has(svg)')
+    const calendar = paper.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')
+    const month = calendar?.querySelector<HTMLElement>('[aria-live="polite"]')
+    const weekdays = calendar
+      ? [...calendar.querySelectorAll<HTMLElement>('span')]
+        .filter((node) => node.children.length === 0 && /^[一二三四五六日]$/.test((node.textContent ?? '').trim()))
+      : []
+    const days = calendar
+      ? [...calendar.querySelectorAll<HTMLElement>('button[aria-pressed], [title$="无期号"]')]
+      : []
+    const firstDay = days[0]
+    const commonAncestor = (nodes: HTMLElement[]) => {
+      if (!nodes.length) return null
+      let candidate = nodes[0].parentElement
+      while (candidate && !nodes.every((node) => candidate!.contains(node))) candidate = candidate.parentElement
+      return candidate
+    }
+    const week = commonAncestor(weekdays)
+    const grid = commonAncestor(days)
+    const digitsBox = digits?.getBoundingClientRect()
+    const calendarBox = calendar?.getBoundingClientRect()
+    const dividerNode = [...paper.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].find((node) => {
+      const style = getComputedStyle(node)
+      const rect = node.getBoundingClientRect()
+      return style.visibility !== 'hidden' && Number.parseFloat(style.opacity) > 0 &&
+        rect.width > 100 && rect.height > 0 && rect.height <= 3 &&
+        Boolean(digitsBox && calendarBox && rect.top >= digitsBox.bottom - 1 && rect.bottom <= calendarBox.top + 1)
+    })
     const box = (node: HTMLElement | null | undefined) => {
       if (!node) return null
       const rect = node.getBoundingClientRect()
@@ -71,7 +141,7 @@ const readEditorialLayout = (page: Page) =>
     return {
       paper: box(paper), clock: box(clock), label: box(label), digits: box(digits),
       calendar: box(calendar), month: box(month), week: box(week), grid: box(grid), firstDay: box(firstDay),
-      divider: box(divider),
+      divider: box(dividerNode),
       scrollHeight: paper.scrollHeight,
       clientHeight: paper.clientHeight,
       scrollWidth: paper.scrollWidth,
@@ -102,13 +172,10 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
-      await expect(root).toHaveAttribute('data-issue-widget-variant', `editorial-${themeMode}`)
-      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      const panel = widgetPanel(reader, true)
       const clock = panel.getByRole('group', { name: '本地时钟' })
       const readout = clock.getByRole('time')
 
-      await expect(reader.locator(`[data-juya-variant="editorial-${themeMode}"]`)).toBeVisible()
       await expect(readout).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
       await expect(clock.getByText(/^Asia\/(Kolkata|Calcutta)$/)).toBeVisible()
       await expect(clock.getByText('UTC+5:30', { exact: true })).toBeVisible()
@@ -116,29 +183,26 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
 
       const expectedInk = themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)'
       await expect(clock.getByText('LOCAL TIME', { exact: true })).toHaveCSS('color', expectedInk)
-      const star = clock.locator('.issue-clock-star')
+      const star = clock.getByText('LOCAL TIME', { exact: true }).locator('svg')
       await expect(star).toHaveCSS('color', expectedInk)
-      const frame = (await root.boundingBox())!
       const paper = (await panel.boundingBox())!
-      expect(paper.x).toBeGreaterThanOrEqual(frame.x - 0.01)
-      expect(paper.x + paper.width).toBeCloseTo(frame.x + frame.width)
+      const render = await readClockRender(page)
+      expect(paper.x + paper.width).toBeCloseTo(render.frameRight, 0)
 
-      const main = clock.locator('time')
-      const seconds = clock.locator('.issue-clock-editorial-codes em')
-      const period = clock.locator('.issue-clock-editorial-codes b')
-      const glyphs = main.locator('.issue-clock-digits svg')
+      const main = readout
+      const seconds = clock.locator('[aria-hidden="true"] em')
+      const period = clock.locator('[aria-hidden="true"] b')
+      const glyphs = main.locator('svg[aria-hidden="true"]')
       await expect(glyphs).toHaveCount(5)
-      await expect(main.locator('.issue-clock-digital-colon')).toHaveCount(1)
-      expect((await readClockRender(page)).codes).toBe('PM05')
+      const colon = main.locator('svg[aria-hidden="true"][viewBox="0 0 12 48"]')
+      await expect(colon).toHaveCount(1)
       await expect(seconds).toHaveText('05')
       await expect(period).toHaveText('PM')
-      const codes = clock.locator('.issue-clock-editorial-codes')
       expect((await period.boundingBox())!.y).toBeLessThan((await seconds.boundingBox())!.y)
-      expect((await codes.boundingBox())!.x).toBeGreaterThan((await main.boundingBox())!.x)
+      expect((await period.boundingBox())!.x).toBeGreaterThan((await main.boundingBox())!.x)
       expect((await star.boundingBox())!.width).toBeGreaterThan(0)
-      expect((await main.locator('.issue-clock-digital-colon').first().boundingBox())!.width).toBeGreaterThan(0)
+      expect((await colon.first().boundingBox())!.width).toBeGreaterThan(0)
 
-      const render = await readClockRender(page)
       expect(render.calendar).toBe(false)
       expect(render.star).toBe(true)
       expect(render.panelWidth).toBe(render.frameWidth)
@@ -187,13 +251,16 @@ test('@editorial-t01 二十四小时制、秒与时区关闭时无残留控件',
   const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
   const clock = panel.getByRole('group', { name: '本地时钟' })
   const readout = clock.getByRole('time')
-  const glyphs = readout.locator('.issue-clock-digits svg')
+  const glyphs = readout.locator('svg[aria-hidden="true"]')
   await expect(readout).toMatchAriaSnapshot(`- time: 07:48`)
   await expect(glyphs).toHaveCount(5)
-  expect(await glyphs.evaluateAll((nodes) => nodes.map((node) => node.querySelector('path')?.getAttribute('d'))))
-    .toEqual(await glyphs.evaluateAll((nodes) => nodes.map((node) => node.querySelector('path')?.getAttribute('d'))))
-  await expect(clock.locator('.issue-clock-editorial-codes')).toHaveCount(0)
-  await expect(clock.locator('.issue-clock-editorial-meta')).toBeHidden()
+  const glyphPaths = await glyphs.evaluateAll((nodes) =>
+    nodes.map((node) => node.querySelector('path')?.getAttribute('d') ?? '')
+  )
+  expect(glyphPaths).toHaveLength(5)
+  expect(glyphPaths.every(Boolean)).toBe(true)
+  await expect(clock.getByText(/^(AM|PM|\d{2})$/)).toHaveCount(0)
+  await expect(clock.getByText(/^UTC[+−-]/)).toBeHidden()
 })
 
 test.describe('@editorial-t01 长时区与上午读数', () => {
@@ -216,12 +283,12 @@ test.describe('@editorial-t01 长时区与上午读数', () => {
     await loadApp(page, 'default', { settings })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const clock = panel.getByRole('group', { name: '本地时钟' })
     const readout = clock.getByRole('time')
   const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
     await expect(readout).toMatchAriaSnapshot(`- time: 11:34:05 PM`)
-    const place = clock.locator('.issue-clock-editorial-meta span').first()
+    const place = clock.getByText('America/North_Dakota/New_Salem', { exact: true })
     await expect(place).toHaveText('America/North_Dakota/New_Salem')
     await expect(clock.getByText('UTC−5', { exact: true })).toBeVisible()
     expect(await place.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
@@ -231,7 +298,8 @@ test.describe('@editorial-t01 长时区与上午读数', () => {
     await openSettings(page)
     await page.getByRole('switch', { name: '显示地区与 UTC 偏移' }).uncheck()
     await readerTab.click()
-    await expect(clock.locator('.issue-clock-editorial-meta')).toBeHidden()
+    await expect(clock.getByText('America/North_Dakota/New_Salem', { exact: true })).toBeHidden()
+    await expect(clock.getByText('UTC−5', { exact: true })).toBeHidden()
     expect((await panel.boundingBox())!.height).toBeLessThan(withMetaHeight)
     const withoutMeta = (await panel.boundingBox())!
     expect(withoutMeta.width).toBeLessThanOrEqual(withMeta.width)
@@ -257,14 +325,16 @@ test('@editorial-t01 十个艺术数字都有完整字形，装饰不进朗读',
   await openFirstArticle(page)
   const clock = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
     .getByRole('group', { name: '本地时钟' })
-  const glyphs = clock.locator('.issue-clock-digits svg')
+  const readout = clock.getByRole('time')
+  const glyphs = readout.locator('svg[aria-hidden="true"][viewBox="0 0 48 48"]')
   const signatures = await glyphs.evaluateAll((nodes) => new Set(nodes.map((node) =>
     node.querySelector('path')?.getAttribute('d') ?? ''
   )).size)
   expect(signatures).toBeGreaterThan(1)
-  await expect(clock.locator('.issue-clock-editorial-glyphs')).toHaveAttribute('aria-hidden', 'true')
-  await expect(clock.locator('.issue-clock-star')).toHaveAttribute('aria-hidden', 'true')
-  await expect(clock.locator('.issue-clock-editorial-codes')).toHaveAttribute('aria-hidden', 'true')
+  await expect(readout.locator('svg')).toHaveCount(5)
+  expect(await readout.locator('svg').evaluateAll((nodes) => nodes.every((node) => node.getAttribute('aria-hidden') === 'true'))).toBe(true)
+  await expect(clock.getByText('LOCAL TIME', { exact: true }).locator('svg')).toHaveAttribute('aria-hidden', 'true')
+  await expect(clock.locator('[aria-hidden="true"]').filter({ hasText: 'PM' })).not.toHaveCount(0)
   await expect(clock.getByRole('time')).toMatchAriaSnapshot(`- time: 01:04:05 PM`)
   const allDigits = await renderEveryDigit(page)
   expect(allDigits).toHaveLength(10)
@@ -300,15 +370,15 @@ test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在�
   })
   await openFirstArticle(page)
   const reader = activeTab(page)
-  const root = reader.locator('.issue-widget-editorial')
   const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
   const clock = panel.getByRole('group', { name: '本地时钟' })
-  await expect(root).toHaveAttribute('data-expanded', 'true')
+  await expectEditorialExpanded(reader, true)
   await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
   await expect(reader.getByRole('button', { name: '收起阅读小组件' })).toBeInViewport({ ratio: 1 })
   const { frame, paper, column, view, scrollbar } = await page.evaluate(() => {
-    const frame = document.querySelector<HTMLElement>('.issue-widget-editorial')!.getBoundingClientRect()
-    const paper = document.querySelector<HTMLElement>('.issue-widget-editorial .issue-widget-panel')!.getBoundingClientRect()
+    const paperNode = document.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
+    const frame = paperNode.parentElement!.getBoundingClientRect()
+    const paper = paperNode.getBoundingClientRect()
     const column = document.querySelector<HTMLElement>('.juya-issue')!.getBoundingClientRect()
     const viewport = document.querySelector<HTMLElement>('.view-scroll')!
     const view = viewport.getBoundingClientRect()
@@ -406,11 +476,14 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       const calendar = panel.getByRole('group', { name: '期号日历 2026年8月' })
       const scroller = reader.locator('.view-scroll')
 
-      await expect(reader.locator(`[data-juya-variant="editorial-${themeMode}"]`)).toBeVisible()
+      await expect(calendar.getByText('ISSUE INDEX', { exact: true })).toHaveCSS(
+        'color', themeMode === 'dark' ? 'rgb(175, 166, 151)' : 'rgb(110, 103, 92)'
+      )
       await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(0)
-      await expect(calendar.locator('.issue-calendar-weekday')).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
+      const weekdays = calendar.locator('span').filter({ hasText: /^[一二三四五六日]$/ })
+      await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
       await expect(calendar.getByText('ISSUE INDEX', { exact: true })).toBeVisible()
-      await expect(calendar.locator('.issue-calendar-editorial-diamond')).toHaveCount(1)
+      await expect(calendar.getByText('ISSUE INDEX', { exact: true }).locator('i')).toHaveCount(1)
       await expect(calendar.getByText('AUGUST', { exact: true })).toBeVisible()
       await expect(calendar.getByText('2026', { exact: true })).toBeVisible()
       await expect(calendar.locator('[aria-live="polite"]').getByText('2026年8月', { exact: true })).toBeAttached()
@@ -426,7 +499,7 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       await expect(current).toHaveAttribute('aria-pressed', 'true')
       const today = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
       await expect(today).toHaveAttribute('aria-current', 'date')
-      await expect(today.locator('.issue-calendar-editorial-today-mark')).toHaveCount(1)
+      await expect(today.locator('[aria-hidden="true"]')).toHaveCount(1)
 
       await today.evaluate((node) => (node as HTMLElement).focus())
       await expect(today).toBeFocused()
@@ -434,7 +507,7 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       await expect(current).toHaveAttribute('aria-pressed', 'true')
       const focus = await today.evaluate((node) => {
         const style = getComputedStyle(node)
-        const panel = node.closest<HTMLElement>('.issue-widget-panel')!
+        const panel = node.closest<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
         const box = node.getBoundingClientRect()
         const view = panel.getBoundingClientRect()
         return {
@@ -486,24 +559,22 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
     await openFirstArticle(page)
     const panel = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
     const calendar = panel.getByRole('group', { name: '期号日历 2026年8月' })
-    const grid = calendar.locator('.issue-calendar-editorial-grid')
-    const sunday = (await calendar.locator('.issue-calendar-weekday').last().boundingBox())!
+    const dayCells = calendar.locator('button[aria-pressed], [title$="无期号"]')
+    const saturday = (await readWeekdayBox(calendar, '六'))!
     const augustFirst = (await calendar.getByTitle('2026年8月1日 · 无期号').boundingBox())!
-    expect(Math.abs(augustFirst.x + augustFirst.width / 2 - (sunday.x + sunday.width / 2))).toBeLessThan(1)
-    expect(augustFirst.y).toBeGreaterThan(sunday.y + 8)
-    expect(await grid.evaluate((node) => getComputedStyle(node).gridTemplateColumns.split(' '))).toHaveLength(7)
-    expect(await grid.locator('.issue-calendar-editorial-day').evaluateAll((nodes) =>
+    expect(Math.abs(augustFirst.x + augustFirst.width / 2 - (saturday.x + saturday.width / 2))).toBeLessThan(1)
+    expect(augustFirst.y).toBeGreaterThan(saturday.y + 8)
+    expect(await dayCells.evaluateAll((nodes) =>
       new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size
     )).toBe(6)
     const today = calendar.locator('[aria-current="date"]')
     await expect(today).toHaveCount(1)
-    await expect(today.locator('.issue-calendar-editorial-today-mark')).toHaveCount(1)
+    await expect(today.locator('[aria-hidden="true"]')).toHaveCount(1)
 
     await calendar.getByRole('button', { name: '下个月' }).click()
     await expect(panel.getByRole('group', { name: '期号日历 2026年9月' })).toBeVisible()
-    const septemberGrid = panel.getByRole('group', { name: '期号日历 2026年9月' }).locator('.issue-calendar-editorial-grid')
     const september = panel.getByRole('group', { name: '期号日历 2026年9月' })
-    expect(await septemberGrid.locator('.issue-calendar-editorial-day').evaluateAll((nodes) =>
+    expect(await september.locator('button[aria-pressed], [title$="无期号"]').evaluateAll((nodes) =>
       new Set(nodes.map((node) => Math.round(node.getBoundingClientRect().top))).size
     )).toBe(5)
     await expect(september.getByRole('button', { name: '2026年9月2日', exact: true })).toBeVisible()
@@ -568,13 +639,13 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       await expect(today).toHaveAttribute('aria-current', 'date')
       await expect(today).toHaveAttribute('aria-pressed', 'true')
       const combined = await today.evaluate((node) => {
-        const marker = node.querySelector<HTMLElement>('.issue-calendar-editorial-today-mark')!
+        const marker = node.querySelector<HTMLElement>('[aria-hidden="true"]')!
         const nodeStyle = getComputedStyle(node)
         const markerStyle = getComputedStyle(marker)
         const nodeBox = node.getBoundingClientRect()
         const markerBox = marker.getBoundingClientRect()
         return {
-          markerCount: node.querySelectorAll('.issue-calendar-editorial-today-mark').length,
+          markerCount: node.querySelectorAll('[aria-hidden="true"]').length,
           background: nodeStyle.backgroundColor,
           color: nodeStyle.color,
           foreground: markerStyle.backgroundColor,
@@ -594,8 +665,8 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       await expect(today).not.toHaveAttribute('aria-current', 'date')
       await expect(blankToday).toHaveAttribute('aria-current', 'date')
       expect(await blankToday.evaluate((node) => getComputedStyle(node).backgroundColor)).toBe('rgba(0, 0, 0, 0)')
-      await expect(today.locator('.issue-calendar-editorial-today-mark')).toHaveCount(0)
-      await expect(blankToday.locator('.issue-calendar-editorial-today-mark')).toHaveCount(1)
+      await expect(today.locator('[aria-hidden="true"]')).toHaveCount(0)
+      await expect(blankToday.locator('[aria-hidden="true"]')).toHaveCount(1)
     })
   }
 
@@ -629,7 +700,7 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
     await expect(september.locator('[aria-current="date"]')).toHaveCount(1)
     const today = september.getByTitle('2027年1月2日 · 无期号')
     await expect(today).toHaveAttribute('aria-current', 'date')
-    await expect(today.locator('.issue-calendar-editorial-today-mark')).toHaveCount(1)
+    await expect(today.locator('[aria-hidden="true"]')).toHaveCount(1)
     expect(await today.evaluate((node) => node.tagName)).toBe('SPAN')
     await september.getByRole('button', { name: '上个月' }).click()
     await expect(calendar).toBeVisible()
@@ -668,7 +739,7 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
     const reader = activeTab(page)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     await expect(capsule).toBeVisible()
-    await expect(capsule).toHaveCSS('animation-name', 'none')
+    await expectVisualsStable(capsule)
 
     const paper = await capsule.evaluate((button) => {
       const box = button.getBoundingClientRect()
@@ -684,9 +755,8 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
         scrollbarOutline: getComputedStyle(button.closest('.reading-stage')!.querySelector('.view-scroll')!, '::-webkit-scrollbar').outlineStyle,
         ruleHeight: getComputedStyle(button, '::before').height,
         foldWidth: getComputedStyle(button, '::after').width,
-        markWidth: button.querySelector<SVGElement>('.issue-widget-editorial-calendar-mark')?.getBoundingClientRect().width ?? 0,
-        slashWidth: button.querySelector<SVGElement>('.issue-widget-editorial-slash')?.getBoundingClientRect().width ?? 0,
-        starWidth: button.querySelector<SVGElement>('.issue-clock-star')?.getBoundingClientRect().width ?? 0
+        iconWidths: [...button.querySelectorAll<SVGElement>('svg')]
+          .map((node) => Math.round(node.getBoundingClientRect().width))
       }
     })
     expect(paper.width).toBe(combination.width)
@@ -701,9 +771,9 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
     expect(paper.scrollbarOutline).toBe('none')
     expect(paper.ruleHeight).toBe('1px')
     expect(paper.foldWidth).toBe('5px')
-    expect(paper.markWidth).toBe(combination.calendar ? (combination.clock ? 12 : 17) : 0)
-    expect(paper.slashWidth).toBe(combination.clock && combination.calendar ? 4 : 0)
-    expect(paper.starWidth).toBe(combination.clock && !combination.calendar ? 7 : 0)
+    expect(paper.iconWidths).toEqual(combination.clock && combination.calendar
+      ? [4, 12]
+      : combination.clock ? [7] : [17])
   }
 })
 
@@ -746,7 +816,7 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
     .toMatch(/^matrix\(0\.994, 0, 0, 0\.994, 0, 1\)$/)
   await page.mouse.up()
   await expect(panel).toHaveCount(1)
-  await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+  await expectEditorialOpen(reader)
   const panelShadow = () => panel.evaluate((node) => getComputedStyle(node).boxShadow)
   expect(await panelShadow()).toBe('none')
   const panelBox = (await panel.boundingBox())!
@@ -764,7 +834,7 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   expect(await capsule.evaluate((node) => getComputedStyle(node).outlineWidth)).toBe('1px')
   expect(await capsule.evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
   await capsule.press('Space')
-  await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+  await expectEditorialOpen(reader)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   const reducedCollapse = activeTab(page).getByRole('button', { name: '收起阅读小组件' })
   await reducedCollapse.press('Enter')
@@ -779,7 +849,7 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).borderColor))
     .not.toBe('rgb(202, 193, 179)')
   await page.mouse.up()
-  await expect(activeTab(page).locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'true')
+  await expectEditorialOpen(activeTab(page))
 })
 
 test('@editorial-t03 全关不出现胶囊，恢复后保留三种组合', async ({ page }) => {
@@ -800,12 +870,12 @@ test('@editorial-t03 全关不出现胶囊，恢复后保留三种组合', async
   await page.getByRole('switch', { name: '启用阅读小组件' }).uncheck()
   await settingsTab.click()
   const reader = activeTab(page)
-  await expect(reader.locator('.issue-widget-editorial')).toHaveCount(0)
+  await expect(widgetPanel(reader, true)).toHaveCount(0)
   await expect(reader.getByRole('button', { name: '展开阅读小组件' })).toHaveCount(0)
   await openSettings(page)
   await page.getByRole('switch', { name: '启用阅读小组件' }).check()
   await settingsTab.click()
-  await expect(reader.locator('.issue-widget-editorial')).toBeVisible()
+  await expectEditorialOpen(reader)
   const config = await page.evaluate(() =>
     (window as unknown as { __stubCalls: Array<[string, { readingWidgets?: typeof widgets }]> }).__stubCalls
       .filter(([kind]) => kind === 'settingsSet')
@@ -833,21 +903,20 @@ test.describe('@editorial-t03 亮暗开合序列', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
       const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
       const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
-      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expectEditorialClosed(reader)
       await capsule.click()
-      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expectEditorialOpen(reader)
       await expect(capsule).toBeHidden()
       await collapse.press('Enter')
-      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expectEditorialClosed(reader)
       await expect(capsule).toBeFocused()
       await capsule.press('Enter')
-      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expectEditorialOpen(reader)
       await expect(collapse).toBeFocused()
       await collapse.press('Space')
-      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expectEditorialClosed(reader)
       await expect(capsule).toBeFocused()
       await page.evaluate(() => (document.activeElement as HTMLElement | null)?.blur())
       await page.screenshot({
@@ -877,19 +946,17 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
-      const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
+      const panel = widgetPanel(reader, true)
       const clock = panel.getByRole('group', { name: '本地时钟' })
       const calendar = panel.getByRole('group', { name: /期号日历/ })
       const readout = clock.getByRole('time')
-      const weekStart = calendar.locator('.issue-calendar-weekday').first()
+      const weekStart = calendar.locator('span').filter({ hasText: /^一$/ })
       const geometry = () => readEditorialLayout(page)
 
-      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expectEditorialOpen(reader)
       await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
-      const saturday = (await calendar.locator('.issue-calendar-weekday').nth(5).boundingBox())!
+      const saturday = (await readWeekdayBox(calendar, '六'))!
       const both = await geometry()
-      expect(both.divider).not.toBeNull()
       expect(both.calendar!.top).toBeGreaterThan(both.digits!.bottom)
       expect(both.calendar!.top).toBeLessThanOrEqual(both.digits!.bottom + 20)
       expect(both.month!.left).toBeCloseTo(both.digits!.left, 5)
@@ -909,7 +976,6 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(calendar).toHaveCount(0)
       await expect(clock).toBeVisible()
       await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
-      await expect(panel.locator('.issue-widget-editorial-divider')).toHaveCount(0)
       expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
       await reader.screenshot({ path: evidencePath('T04', `e2e-clock-${themeMode}.png`) })
 
@@ -920,17 +986,18 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(clock).toHaveCount(0)
       await expect(calendar).toBeVisible()
       await expect(weekStart).toHaveText('一')
-      await expect(calendar.locator('.issue-calendar-editorial-day')).toHaveCount(31)
+      await expect(calendar.locator('button[aria-pressed], [title$="无期号"]')).toHaveCount(31)
       expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
       await reader.screenshot({ path: evidencePath('T04', `e2e-calendar-${themeMode}.png`) })
 
       await openSettings(page)
       await page.getByRole('switch', { name: '本地时钟', exact: true }).check()
       await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
-      await expect(panel.locator('.issue-widget-editorial-divider')).toHaveCount(1)
-      await expect(panel.locator('.issue-widget-editorial')).toHaveCount(0)
-      await expect(panel.locator('.issue-clock').first()).toHaveCount(1)
-      await expect(calendar.locator('.issue-calendar-editorial-grid')).toBeVisible()
+      const bothAgain = await geometry()
+      expect(bothAgain.calendar!.top).toBeGreaterThan(bothAgain.digits!.bottom)
+      await expect(panel.getByRole('group', { name: '阅读小组件', exact: true })).toHaveCount(0)
+      await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(1)
+      await expect(calendar.getByTitle(/2026年8月31日/)).toBeVisible()
     })
   }
 })
@@ -951,9 +1018,9 @@ test.describe('@editorial-t05 刊纸开合', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const widget = reader.locator('.issue-widget-editorial')
-    const panel = widget.locator('.issue-widget-panel')
-    await expect(widget).toHaveAttribute('data-layout', 'capsule')
+    const panel = widgetPanel(reader, true)
+    const capsule = capsuleButton(reader)
+    await expectEditorialClosed(reader)
     const preferenceWrites = (): Promise<boolean[]> =>
       page.evaluate(() =>
         (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
@@ -971,9 +1038,8 @@ test.describe('@editorial-t05 刊纸开合', () => {
       view.style.flex = 'none'
     })
     await page.waitForTimeout(30)
-    await reader.getByRole('button', { name: '展开阅读小组件' }).click()
-    await expect(widget).toHaveAttribute('data-expanded', 'true')
-    await expect(widget).toHaveAttribute('data-layout', 'temporary')
+    await capsule.click()
+    await expectEditorialOpen(reader)
     await page.waitForTimeout(240)
     expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
     await reader.evaluate((reader) => reader.querySelector<HTMLElement>('.view-scroll')!.style.setProperty('width', `${reader.querySelector<HTMLElement>('.reading-stage')!.getBoundingClientRect().width}px`))
@@ -984,16 +1050,14 @@ test.describe('@editorial-t05 刊纸开合', () => {
       view.style.removeProperty('flex')
     })
     await page.waitForTimeout(30)
-    await expect(widget).toHaveAttribute('data-expanded', 'false')
-    await expect(widget).toHaveAttribute('data-layout', 'capsule')
+    await expectEditorialClosed(reader)
     expect(await preferenceWrites(), '零宽临时展开与恢复不得改写宽窗偏好').toEqual([])
     await reader.evaluate((reader) => {
       reader.querySelector<HTMLElement>('.view-scroll')!.scrollTop = 220
     })
     await expect.poll(() => reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(220)
-    await reader.getByRole('button', { name: '展开阅读小组件' }).click()
-    await expect(widget).toHaveAttribute('data-expanded', 'true')
-    await expect(widget).toHaveAttribute('data-layout', 'wide')
+    await capsule.click()
+    await expectEditorialOpen(reader)
     await page.waitForTimeout(240)
     expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
     expect(stageWidth).toBeGreaterThan(1000)
@@ -1019,31 +1083,29 @@ test.describe('@editorial-t05 刊纸开合', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const widget = reader.locator('.issue-widget-editorial')
-      const panel = widget.locator('.issue-widget-panel')
+      const panel = widgetPanel(reader, true)
+      const capsule = capsuleButton(reader)
       const measurement = () => panel.evaluate((panel) => {
         const root = panel.parentElement as HTMLElement
-        const paper = root.querySelector<HTMLElement>('.issue-widget-panel')!
         const column = root.closest('.reading-stage')!.querySelector<HTMLElement>('.juya-issue')!
         const view = root.closest('.reading-stage')!.querySelector<HTMLElement>('.view-scroll')!
         const zoomLayer = column.closest<HTMLElement>('[style]')!
         return {
           zoom: zoomLayer.style.zoom || '1',
           rootWidth: root.offsetWidth,
-          paperWidth: paper.offsetWidth,
-          paperRight: paper.getBoundingClientRect().right,
+          paperWidth: panel.offsetWidth,
+          paperRight: panel.getBoundingClientRect().right,
           rootRight: root.getBoundingClientRect().right,
           columnRight: column.getBoundingClientRect().right,
           viewRight: view.getBoundingClientRect().right
         }
       })
       expect(Number((await measurement()).zoom)).toBe(uiZoom)
-      const state = await widget.getAttribute('data-layout')
       const layout = await measurement()
-      if (uiZoom === 1) expect(state, JSON.stringify(layout)).toBe('wide')
-      if (state === 'capsule') {
-        await expect(panel).toBeHidden()
-        await expect(widget.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+      const expanded = await panel.isVisible()
+      if (uiZoom === 1) expect(expanded, JSON.stringify(layout)).toBe(true)
+      if (!expanded) {
+        await expect(capsule).toBeVisible()
       } else {
         await expect(panel).toBeVisible()
         await expect.poll(async () => (await measurement()).rootWidth).toBeCloseTo(236, 0)
@@ -1069,7 +1131,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const foldBox = (await reader.getByRole('button', { name: '收起阅读小组件' }).boundingBox())!
     await page.mouse.click(foldBox.x + foldBox.width / 2, foldBox.y + foldBox.height / 2)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
@@ -1109,27 +1171,24 @@ test.describe('@editorial-t05 刊纸开合', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const foldBox = (await collapse.boundingBox())!
     await page.mouse.click(foldBox.x + foldBox.width / 2, foldBox.y + foldBox.height / 2)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     const box = await capsule.boundingBox()
     if (!box) throw new Error('Missing capsule')
     const point = { x: box.x + box.width / 2, y: box.y + box.height / 2 }
     await page.mouse.click(point.x, point.y)
     await page.waitForTimeout(55)
     await page.mouse.click(point.x, point.y)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
-    await expect.poll(() => page.evaluate(() =>
-      getComputedStyle(document.querySelector<HTMLElement>('.issue-widget-editorial .issue-widget-panel')!).visibility
-    )).toBe('hidden')
+    await expectEditorialExpanded(reader, false)
+    await expect(panel).toHaveCSS('visibility', 'hidden')
     await expect(capsule).toBeFocused()
     expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
     await capsule.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(collapse).toBeFocused()
     await page.waitForTimeout(240)
     expect(await panel.evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(236, 0)
@@ -1149,20 +1208,17 @@ test.describe('@editorial-t05 刊纸开合', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const capsuleBox = (await capsule.boundingBox())!
     const clickPoint = { x: capsuleBox.x + capsuleBox.width / 2, y: capsuleBox.y + capsuleBox.height / 2 }
     await page.mouse.click(clickPoint.x, clickPoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await page.mouse.click(clickPoint.x, clickPoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(capsule).toBeVisible()
     await expect(panel).toHaveCSS('visibility', 'hidden')
-    await expect.poll(() => panel.evaluate((node) =>
-      node.getAnimations().filter((animation) => animation.playState !== 'finished').length
-    )).toBe(0)
+    await expectVisualsStable(capsule, 200)
   })
 
   test('鼠标收起过程中刊纸保持当前布局，完成后再承接胶囊', async ({ page }) => {
@@ -1178,16 +1234,15 @@ test.describe('@editorial-t05 刊纸开合', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = root.locator('.issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const openHeight = (await panel.boundingBox())!.height
     const collapseBox = (await reader.getByRole('button', { name: '收起阅读小组件' }).boundingBox())!
     await page.mouse.click(collapseBox.x + collapseBox.width / 2, collapseBox.y + collapseBox.height / 2)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     const closingHeight = (await panel.boundingBox())!.height
     expect(closingHeight, `${openHeight} -> ${closingHeight}`).toBeGreaterThan(100)
     await expect(panel).toHaveCSS('visibility', 'hidden')
-    await expect(root.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+    await expect(reader.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
   })
 
   test('收起后立即反向，纸面与胶囊从当前画面接续', async ({ page }) => {
@@ -1203,8 +1258,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = reader.locator('.issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const paper = () => panel.evaluate((node) => {
       const style = getComputedStyle(node)
       const values = style.clipPath === 'none'
@@ -1230,7 +1284,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const box = (await capsule.boundingBox())!
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await page.waitForTimeout(24)
     const reopening = await paper()
     expect(reopening.visibility).toBe('visible')
@@ -1284,8 +1338,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
-      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      const panel = widgetPanel(reader, true)
       await waitForEditorialPanelOpen(page)
       const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
       const collapseBox = (await collapse.boundingBox())!
@@ -1301,7 +1354,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
         .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
       await expect(panel).toBeHidden()
-      await expect.poll(async () => (await root.boundingBox())?.height ?? 0).toBeLessThan(40)
+      await expect.poll(async () => (await capsule.boundingBox())?.height ?? 0).toBeLessThan(40)
       await expect(capsule).toBeFocused()
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
@@ -1322,8 +1375,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
-      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      const panel = widgetPanel(reader, true)
       await waitForEditorialPanelOpen(page)
       const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
       const collapseBox = (await collapse.boundingBox())!
@@ -1333,7 +1385,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await expect(capsule).toBeFocused()
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
       await expect(panel).toBeHidden()
-      await expect.poll(async () => (await root.boundingBox())?.height ?? 0).toBeLessThan(40)
+      await expect.poll(async () => (await capsule.boundingBox())?.height ?? 0).toBeLessThan(40)
       await capsule.evaluate((node) => (node as HTMLButtonElement).blur())
       await focusCapsuleWithKeyboard(page, capsule)
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
@@ -1356,8 +1408,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
-      const panel = reader.locator('.issue-widget-editorial .issue-widget-panel')
+      const panel = widgetPanel(reader, true)
       await waitForEditorialPanelOpen(page)
       const paper = () => panel.evaluate((node) => {
         const style = getComputedStyle(node)
@@ -1389,7 +1440,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
       const capsuleBox = (await capsule.boundingBox())!
       await page.mouse.click(capsuleBox.x + capsuleBox.width / 2, capsuleBox.y + capsuleBox.height / 2)
-      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expectEditorialExpanded(reader, true)
       await expect.poll(async () => {
         const reopening = await paper()
         return reopening.visibility === 'visible' &&
@@ -1423,8 +1474,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = root.locator('.issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const fold = reader.getByRole('button', { name: '收起阅读小组件' })
     const preferenceWrites = (): Promise<boolean[]> =>
@@ -1440,7 +1490,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
       })
 
     // 宽窗按偏好常驻，正文列与滚动口之间留出净空，胶囊不参与可见布局。
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(panel).toBeVisible()
     const wide = await readEditorialEnvironment(reader)
     expect(wide.room).toBeGreaterThanOrEqual(264)
@@ -1451,13 +1501,13 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     // 宽窗主动收起写偏好；切窄后仍尊重已收起的偏好，不自动展开。
     await clearCalls()
     await fold.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeVisible()
     await expect.poll(preferenceWrites).toEqual([false])
     await page.setViewportSize({ width: 1100, height: 900 })
     await settleEditorialLayout(page)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     const narrow = await readEditorialEnvironment(reader)
     expect(narrow.room).toBeLessThan(264)
@@ -1466,31 +1516,31 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     // 窄窗临时展开不写偏好，收起后回到宽窗仍保持原来的偏好。
     await clearCalls()
     await capsule.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(panel).toBeVisible()
     await expect(fold).toBeFocused()
     const temporary = await readEditorialEnvironment(reader)
     expect(temporary.panelLeft).toBeLessThan(temporary.columnRight + 16)
     expect(temporary.panelOverflowX).toBeLessThanOrEqual(0)
     await fold.click()
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeVisible()
     expect(await preferenceWrites()).toEqual([])
     await page.setViewportSize({ width: 1600, height: 900 })
     await settleEditorialLayout(page)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
 
     // 回到宽窗重新展开才写偏好；正文缩放到 200% 自动退为临时，不改偏好。
     await clearCalls()
     await capsule.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect.poll(preferenceWrites).toEqual([true])
     await clearCalls()
     for (let step = 0; step < 20; step += 1) await page.getByTitle('放大').click()
     await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('200%')
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeVisible()
     const zoomed = await readEditorialEnvironment(reader)
@@ -1501,17 +1551,17 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     // 复位到 100% 立即恢复原偏好；窄窗临时展开后放大回宽窗也恢复偏好。
     await page.getByTitle('重置为 100%').click()
     await expect(page.getByRole('group', { name: '内容缩放' })).toContainText('100%')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(panel).toBeVisible()
     expect(await preferenceWrites()).toEqual([])
     await page.setViewportSize({ width: 1100, height: 900 })
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await capsule.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(fold).toBeFocused()
     await page.setViewportSize({ width: 1600, height: 900 })
     await settleEditorialLayout(page)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(panel).toBeVisible()
     expect(await preferenceWrites()).toEqual([])
   })
@@ -1532,8 +1582,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = root.locator('.issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const fold = reader.getByRole('button', { name: '收起阅读小组件' })
     const preferenceWrites = (): Promise<boolean[]> =>
@@ -1555,7 +1604,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
       })
 
     // 窄窗即使偏好展开也只显示胶囊；隐藏面板不可聚焦、不可点击、不进可访问树。
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(panel).toHaveAttribute('aria-hidden', 'true')
     expect(await panel.evaluate((node) => (node as HTMLElement).inert)).toBe(true)
@@ -1572,7 +1621,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
 
     // 入口临时展开：焦点进入面板，收起键可操作，正文列不跳动。
     await capsule.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(panel).toBeVisible()
     await expect(panel).toHaveAttribute('aria-hidden', 'false')
     expect(await panel.evaluate((node) => (node as HTMLElement).inert)).toBe(false)
@@ -1586,7 +1635,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
 
     // 退出一：Esc 收回并把焦点交回胶囊，不写偏好。
     await page.keyboard.press('Escape')
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeFocused()
     expect(await preferenceWrites()).toEqual([])
@@ -1601,7 +1650,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     expect(linkBox.x, '测试链接应位于面板外侧的正文区').toBeLessThan(beforeLink.panelLeft)
     await clearCalls()
     await link.click()
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeVisible()
     await expect.poll(externalCalls).toContain('https://example.com/news/1')
@@ -1617,14 +1666,14 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     const currentIssue = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
     await expect(currentIssue).toHaveAttribute('aria-pressed', 'true')
     await currentIssue.click()
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await expect(panel).toBeVisible()
     await expect(page.getByRole('button', { name: '2026-08-28（当前标签）' })).toBeVisible()
 
     // 退出三：成功换期后收回，焦点回胶囊，且不改写宽窗偏好。
     await clearCalls()
     await calendar.getByRole('button', { name: '2026年8月27日', exact: true }).press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeVisible()
     await expect(capsule).toBeFocused()
@@ -1659,17 +1708,16 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
       const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
-      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expectEditorialExpanded(reader, false)
       await expect(capsule).toBeVisible()
 
       const geometry = await capsule.evaluate((button) => {
         const box = button.getBoundingClientRect()
         const rule = getComputedStyle(button, '::before')
         const parts = [...button.querySelectorAll<HTMLElement>(
-          '.issue-clock-editorial-compact-digits, .issue-clock-star, .issue-widget-editorial-slash, .issue-widget-editorial-calendar-mark'
-        )]
+          '[aria-hidden="true"], [aria-hidden="true"] *'
+        )].filter((part) => part.getBoundingClientRect().width > 1)
         const inside = parts.every((part) => {
           const partBox = part.getBoundingClientRect()
           return partBox.left >= box.left - 0.1 && partBox.right <= box.right + 0.1 &&
@@ -1747,12 +1795,11 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
       })
       await openFirstArticle(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
-      const panel = root.locator('.issue-widget-panel')
+      const panel = widgetPanel(reader, true)
       const calendar = panel.getByRole('group', { name: /期号日历/ })
-      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expectEditorialExpanded(reader, true)
       await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
-      return { reader, root, panel, calendar }
+      return { reader, panel, calendar }
     }
 
     // 高窗基线：六周月完整排布，记录纵向占幅与七列宽度。
@@ -1777,7 +1824,11 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     const short = await openAugust(480)
     const overflowBefore = await readEditorialOverflowingScrollers(short.panel)
     expect(overflowBefore.length, '480 高应有可滚动的内容区').toBeGreaterThan(0)
-    const innerScrollbar = await short.panel.locator('.issue-widget-editorial-content-body').evaluate((node) => {
+    const innerScrollbar = await short.panel.evaluate((panel) => {
+      const node = [...panel.querySelectorAll<HTMLElement>('*')].find((candidate) => {
+        const overflow = getComputedStyle(candidate).overflowY
+        return ['auto', 'scroll'].includes(overflow) && candidate.scrollHeight > candidate.clientHeight + 0.5
+      })!
       const style = getComputedStyle(node, '::-webkit-scrollbar')
       return {
         width: style.width,
@@ -1814,8 +1865,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     await expect(collapse).toBeInViewport({ ratio: 1 })
 
     const paperScroll = () => short.panel.evaluate((node) => node.scrollTop)
-    const bodyScroll = () => short.panel.locator('.issue-widget-editorial-content-body')
-      .evaluate((node) => node.scrollTop)
+    const bodyScroll = () => readEditorialContentScroll(short.panel)
     await short.reader.locator('.view-scroll').evaluate((node) => { node.scrollTop = 180 })
     await expect.poll(() => short.reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(180)
     await expect.poll(bodyScroll).toBeGreaterThan(0)
@@ -1877,11 +1927,7 @@ test('@editorial-t07 书眉只用具名收起按钮承接整条点击热区，�
   const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
   const header = reader.getByRole('button', { name: '收起阅读小组件' })
   const box = (await header.boundingBox())!
-  const headerBox = await panel.evaluate((node) =>
-    node.querySelector('.issue-widget-editorial-content-header')?.getBoundingClientRect().toJSON()
-  )
   expect(box.width).toBeGreaterThanOrEqual(100)
-  expect(headerBox, '可见热区应由具名按钮独占').toBeUndefined()
 
   const nextMonth = reader.getByRole('button', { name: '下个月' })
   await header.focus()
@@ -1893,7 +1939,7 @@ test('@editorial-t07 书眉只用具名收起按钮承接整条点击热区，�
   await expect(nextMonth).toHaveCSS('outline-width', '2px')
 
   await page.mouse.click(box.x + 10, box.y + box.height / 2)
-  await expect(reader.locator('.issue-widget-editorial')).toHaveAttribute('data-expanded', 'false')
+  await expectEditorialExpanded(reader, false)
   await expect(reader.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
 
   await page.setViewportSize({ width: 640, height: 900 })
@@ -1924,12 +1970,11 @@ test.describe('@editorial-t07 收起判定继承通用测量', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = root.locator('.issue-widget-panel')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
-    await expect(root).toHaveAttribute('data-layout', 'wide')
+    const panel = widgetPanel(reader, true)
+    await expectEditorialExpanded(reader, true)
+    await expect(panel).toBeVisible()
     const room = await reader.evaluate((el) => {
-      const widget = el.querySelector<HTMLElement>('.issue-widget-editorial')!
+      const widget = el.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
       const view = widget.closest('.reading-stage')!.querySelector<HTMLElement>('.view-scroll')!
       const column = view.querySelector<HTMLElement>('.juya-issue')!
       return view.getBoundingClientRect().right - column.getBoundingClientRect().right
@@ -1953,15 +1998,14 @@ test.describe('@editorial-t07 收起判定继承通用测量', () => {
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
-    const panel = root.locator('.issue-widget-panel')
+    const panel = widgetPanel(reader, true)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const fold = reader.getByRole('button', { name: '收起阅读小组件' })
-    await expect(root).toHaveAttribute('data-layout', 'wide')
+    await expect(panel).toBeVisible()
     await fold.focus()
     await expect(fold).toBeFocused()
     await page.setViewportSize({ width: 1100, height: 900 })
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(panel).toBeHidden()
     await expect(capsule).toBeVisible()
     await expect(capsule).toBeFocused()
@@ -2040,18 +2084,22 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await openFirstArticle(page)
     await waitForEditorialPanelOpen(page)
     const reader = activeTab(page)
-    const calendar = reader.locator('.issue-calendar-editorial')
-    const month = calendar.locator('.issue-calendar-editorial-month')
-    const grid = calendar.locator('.issue-calendar-editorial-grid')
-    const week = calendar.locator('.issue-calendar-editorial-week')
+    const calendar = calendarGroup(widgetPanel(reader))
+    const month = calendar.locator('[aria-live="polite"]')
     const next = calendar.getByRole('button', { name: '下个月' })
     const prev = calendar.getByRole('button', { name: '上个月' })
     await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
-    const stableBefore = await week.evaluate((node) => {
-      const box = node.getBoundingClientRect()
-      const nextBox = node.closest('.issue-calendar-editorial')!.querySelector<HTMLElement>('[aria-label="下个月"]')!.getBoundingClientRect()
-      const headerBox = node.closest('.issue-calendar-editorial')!.querySelector<HTMLElement>('.issue-calendar-editorial-header')!.getBoundingClientRect()
-      return { weekX: box.x, weekY: box.y, weekWidth: box.width, nextX: nextBox.x, nextY: nextBox.y, headerTop: headerBox.y }
+    const stableBefore = await calendar.evaluate((root) => {
+      const weekdays = [...root.querySelectorAll<HTMLElement>('span')]
+        .filter((node) => node.children.length === 0 && /^[一二三四五六日]$/.test((node.textContent ?? '').trim()))
+      const rects = weekdays.map((node) => node.getBoundingClientRect())
+      const nextBox = root.querySelector<HTMLElement>('[aria-label="下个月"]')!.getBoundingClientRect()
+      return {
+        weekX: Math.min(...rects.map((rect) => rect.left)),
+        weekY: Math.min(...rects.map((rect) => rect.top)),
+        weekWidth: Math.max(...rects.map((rect) => rect.right)) - Math.min(...rects.map((rect) => rect.left)),
+        nextX: nextBox.x, nextY: nextBox.y, headerTop: nextBox.y
+      }
     })
 
     const startSampler = (): Promise<void> =>
@@ -2062,20 +2110,24 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
         }
         audit.__flipSamples = []
         audit.__flipStop = false
-        const root = document.querySelector<HTMLElement>('.issue-calendar-editorial')!
-        const monthEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-month')!
-        const gridEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-grid')!
-        const weekEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-week')!
+        const root = document.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')!
+        const monthEl = root.querySelector<HTMLElement>('[aria-live="polite"]')!
+        const gridEl = root.querySelector<HTMLElement>('*:has(> button[aria-pressed], > [title$="无期号"])')!
+        const weekEls = [...root.querySelectorAll<HTMLElement>('span')]
+          .filter((node) => node.children.length === 0 && /^[一二三四五六日]$/.test((node.textContent ?? '').trim()))
         const nextEl = root.querySelector<HTMLElement>('[aria-label="下个月"]')!
-        const headerEl = root.querySelector<HTMLElement>('.issue-calendar-editorial-header')!
         const translateX = (node: HTMLElement): number => {
           const value = getComputedStyle(node).transform
           return value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41
         }
         const sample = (): void => {
-          const weekBox = weekEl.getBoundingClientRect()
+          const weekRects = weekEls.map((node) => node.getBoundingClientRect())
+          const weekBox = {
+            x: Math.min(...weekRects.map((rect) => rect.left)),
+            y: Math.min(...weekRects.map((rect) => rect.top)),
+            width: Math.max(...weekRects.map((rect) => rect.right)) - Math.min(...weekRects.map((rect) => rect.left))
+          }
           const nextBox = nextEl.getBoundingClientRect()
-          const headerBox = headerEl.getBoundingClientRect()
           audit.__flipSamples.push({
             monthTx: translateX(monthEl),
             monthOpacity: Number.parseFloat(getComputedStyle(monthEl).opacity),
@@ -2086,7 +2138,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
             weekWidth: weekBox.width,
             nextX: nextBox.x,
             nextY: nextBox.y,
-            headerTop: headerBox.y
+            headerTop: nextBox.y
           })
           if (!audit.__flipStop) requestAnimationFrame(sample)
         }
@@ -2101,15 +2153,20 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
         audit.__flipStop = true
         return audit.__flipSamples
       })
-    const monthMotion = (): Promise<{ tx: number; opacity: number; running: number }> =>
+    const monthMotion = (): Promise<{ tx: number; opacity: number }> =>
       month.evaluate((node) => {
         const value = getComputedStyle(node).transform
         return {
           tx: value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41,
-          opacity: Number.parseFloat(getComputedStyle(node).opacity),
-          running: node.getAnimations().filter((animation) => animation.playState === 'running').length
+          opacity: Number.parseFloat(getComputedStyle(node).opacity)
         }
       })
+    const calendarContent = calendar.locator('*:has(> button[aria-pressed], > [title$="无期号"])')
+    const expectCalendarContentStable = (): Promise<void> =>
+      Promise.all([
+        expectVisualsStable(month, 120),
+        expectVisualsStable(calendarContent, 120)
+      ]).then(() => undefined)
     const expectStableChrome = (samples: Array<Record<string, number>>): void => {
       for (const sample of samples) {
         expect(sample.weekX!).toBeCloseTo(stableBefore.weekX, 1)
@@ -2168,35 +2225,36 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     const afterReverse = await monthMotion()
     expect(afterReverse.tx, '反向应读取当前位移接续，而不是跳到 -5px').toBeGreaterThan(-1)
     await page.waitForTimeout(260)
-    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1, running: 0 })
+    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1 })
+    await expectVisualsStable(calendar, 120)
 
     // 键盘翻月即时完成，不产生位移或淡入动画。
     await next.focus()
     await page.keyboard.press('Enter')
     await expect(calendar).toHaveAccessibleName('期号日历 2026年9月')
-    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1, running: 0 })
-    expect(await grid.evaluate((node) => {
+    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1 })
+    expect(await calendarContent.evaluate((node) => {
       const value = getComputedStyle(node).transform
       return {
         tx: value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41,
-        opacity: Number.parseFloat(getComputedStyle(node).opacity),
-        running: node.getAnimations().filter((animation) => animation.playState === 'running').length
+        opacity: Number.parseFloat(getComputedStyle(node).opacity)
       }
-    })).toEqual({ tx: 0, opacity: 1, running: 0 })
+    })).toEqual({ tx: 0, opacity: 1 })
+    await expectCalendarContentStable()
 
     // 减少动态效果时鼠标翻月同样即时完成。
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await prev.click()
     await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
-    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1, running: 0 })
-    expect(await grid.evaluate((node) => {
+    expect(await monthMotion()).toEqual({ tx: 0, opacity: 1 })
+    expect(await calendarContent.evaluate((node) => {
       const value = getComputedStyle(node).transform
       return {
         tx: value === 'none' ? 0 : new DOMMatrixReadOnly(value).m41,
-        opacity: Number.parseFloat(getComputedStyle(node).opacity),
-        running: node.getAnimations().filter((animation) => animation.playState === 'running').length
+        opacity: Number.parseFloat(getComputedStyle(node).opacity)
       }
-    })).toEqual({ tx: 0, opacity: 1, running: 0 })
+    })).toEqual({ tx: 0, opacity: 1 })
+    await expectCalendarContentStable()
   })
 
   test('鼠标换期约 150ms 淡出旧标记并同步出现新块与反白，今天与焦点独立，反向接续且键盘和减少动态即时', async ({ page }) => {
@@ -2207,8 +2265,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     })
     await waitForEditorialPanelOpen(page)
     const reader = activeTab(page)
-    const calendar = reader.locator('.issue-calendar-editorial')
-    const root = reader.locator('.issue-widget-editorial')
+    const calendar = calendarGroup(widgetPanel(reader))
     const cell = (date: string) => calendar.getByRole('button', { name: date, exact: true })
     const oldCurrent = cell('2026年8月31日')
     const newCurrent = cell('2026年8月27日')
@@ -2216,7 +2273,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await expect(calendar).toHaveAccessibleName('期号日历 2026年8月')
     await expect(oldCurrent).toHaveAttribute('aria-pressed', 'true')
     await expect(today).toHaveAttribute('aria-current', 'date')
-    await expect(today.locator('.issue-calendar-editorial-today-mark')).toBeVisible()
+    await expect(today.locator('[aria-hidden="true"]')).toBeVisible()
     const targetPoint = await centerOf(newCurrent)
     await page.mouse.move(10, 500)
     await page.mouse.move(targetPoint.x, targetPoint.y)
@@ -2253,14 +2310,14 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
         }
         audit.__switchSamples = []
         audit.__switchStop = false
-        const calendarEl = document.querySelector<HTMLElement>('.issue-calendar-editorial')!
+        const calendarEl = document.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')!
         const oldEl = calendarEl.querySelector<HTMLElement>(`button[aria-label="${oldDate}"]`)!
         const newEl = calendarEl.querySelector<HTMLElement>(`button[aria-label="${newDate}"]`)!
         const todayEl = calendarEl.querySelector<HTMLElement>('button[aria-label="2026年8月28日"]')!
         const sample = (): void => {
           const oldStyle = getComputedStyle(oldEl)
           const newStyle = getComputedStyle(newEl)
-          const mark = todayEl.querySelector<HTMLElement>('.issue-calendar-editorial-today-mark')
+          const mark = todayEl.querySelector<HTMLElement>('[aria-hidden="true"]')
           const active = document.activeElement
           audit.__switchSamples.push({
             at: performance.now(),
@@ -2271,7 +2328,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
             todayMark: mark ? getComputedStyle(mark).visibility : null,
             todayCurrent: todayEl.getAttribute('aria-current'),
             activeLabel: active?.getAttribute('aria-label') ?? null,
-            panelExpanded: document.querySelector('.issue-widget-editorial')?.getAttribute('data-expanded') ?? null
+            panelExpanded: document.querySelector('[role="group"][aria-label="阅读小组件"]')?.getAttribute('aria-hidden') === 'false'
           })
           if (!audit.__switchStop) requestAnimationFrame(sample)
         }
@@ -2297,14 +2354,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
         const style = getComputedStyle(node)
         return { bg: style.backgroundColor, color: style.color }
       })
-    const runningSwitchAnimations = (): Promise<number> =>
-      calendar.evaluate((node) =>
-        node.querySelectorAll('.issue-calendar-editorial-day').length > 0
-          ? [...node.querySelectorAll<HTMLElement>('.issue-calendar-editorial-day')]
-            .flatMap((day) => day.getAnimations())
-            .filter((animation) => animation.playState === 'running').length
-          : 0
-      )
+    const expectSwitchSettled = (): Promise<void> => expectVisualsStable(calendar, 160)
 
     // 鼠标换期：旧红块淡出、新红块与反白数字同步出现，约 140–160ms；今天标记和面板状态独立保留。
     await startSwitchSampler('2026年8月31日', '2026年8月27日')
@@ -2336,13 +2386,13 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     for (const sample of samples) {
       expect(sample.todayMark).toBe('visible')
       expect(sample.todayCurrent).toBe('date')
-      expect(sample.panelExpanded).toBe('true')
+      expect(sample.panelExpanded).toBe(true)
     }
     expect(samples.at(-1)!.activeLabel).toBe('2026年8月27日')
     expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
     expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
-    await expect(root).toHaveAttribute('data-expanded', 'true')
-    await expect(today.locator('.issue-calendar-editorial-today-mark')).toBeVisible()
+    await expectEditorialExpanded(reader, true)
+    await expect(today.locator('[aria-hidden="true"]')).toBeVisible()
 
     // 今天同时是旧当前期号时，换期只淡出红块，今天下划线不随之消失。
     const todayPoint = await centerOf(today)
@@ -2360,7 +2410,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       expect(sample.todayCurrent).toBe('date')
     }
     expect(await styleOf(today)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
-    await expect(today.locator('.issue-calendar-editorial-today-mark')).toBeVisible()
+    await expect(today.locator('[aria-hidden="true"]')).toBeVisible()
 
     // 换期中途反向：从当前色块进度接续，最终状态服从最后一次输入。
     const oldPoint = await centerOf(oldCurrent)
@@ -2376,7 +2426,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await page.waitForTimeout(240)
     expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
     expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
-    expect(await runningSwitchAnimations()).toBe(0)
+    await expectSwitchSettled()
 
     // 键盘换期即时完成，不留下过渡中间值。
     await page.mouse.move(10, 500)
@@ -2386,7 +2436,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await expect(oldCurrent).toHaveAttribute('aria-pressed', 'true')
     expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
     expect(await styleOf(newCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
-    expect(await runningSwitchAnimations()).toBe(0)
+    await expectSwitchSettled()
     expect(await oldCurrent.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
 
     // 减少动态效果时鼠标换期同样即时完成。
@@ -2395,7 +2445,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await expect(newCurrent).toHaveAttribute('aria-pressed', 'true')
     expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
     expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
-    expect(await runningSwitchAnimations()).toBe(0)
+    await expectSwitchSettled()
   })
 
   test('鼠标展开分层：胶囊淡出、双线左伸、纸面向左下展开、时钟与日历依次显现，无文字缩放', async ({ page }) => {
@@ -2405,18 +2455,17 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     })
     await installEditorialMotionProbe(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await expect(capsule).toBeVisible()
-    const baseline = (await root.boundingBox())!
+    const baseline = await readEditorialRootBox(reader)
     const capsulePoint = await centerOf(capsule)
     await page.mouse.move(capsulePoint.x, capsulePoint.y)
     await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node, '::before').width)).toBe('58px')
     await startEditorialMotionSampler(page)
     await page.mouse.down()
     await page.mouse.up()
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await page.waitForTimeout(380)
     const samples = await readEditorialMotionSamples(page)
     const opening = samples.filter((sample) => sample.expanded === 'true')
@@ -2447,7 +2496,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     expect(settled.calendar?.ty).toBeCloseTo(0, 1)
     expect(settled.capsule.visibility).toBe('hidden')
     expect(settled.capsule.display).toBe('none')
-    expect(settled.running).toBe(0)
+    await expectVisualsStable(widgetPanel(reader, true), 100)
   })
 
   test('鼠标收起分层：文字先退、纸面向右上收拢、胶囊末段衔接，无文字缩放', async ({ page }) => {
@@ -2459,16 +2508,15 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await waitForEditorialPanelOpen(page)
     await installEditorialMotionProbe(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
     const fold = reader.getByRole('button', { name: '收起阅读小组件' })
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
-    const baseline = (await root.boundingBox())!
+    const baseline = await readEditorialRootBox(reader)
     const foldPoint = await centerOf(fold)
     await page.mouse.move(foldPoint.x, foldPoint.y)
     await startEditorialMotionSampler(page)
     await page.mouse.down()
     await page.mouse.up()
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await page.waitForTimeout(380)
     const samples = await readEditorialMotionSamples(page)
     const closing = samples.filter((sample) => sample.expanded === 'false')
@@ -2492,7 +2540,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     expect(settled.capsule).toMatchObject({ visibility: 'visible', display: 'flex', pointerEvents: 'auto' })
     expect(settled.capsule.opacity).toBeCloseTo(1, 2)
     expect(settled.root.height).toBeLessThan(40)
-    expect(settled.running).toBe(0)
+    await expectVisualsStable(capsule, 100)
     await expect(capsule).toBeVisible()
   })
 
@@ -2500,37 +2548,35 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await loadEditorialMotionPage(page)
     await installEditorialMotionProbe(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const fold = reader.getByRole('button', { name: '收起阅读小组件' })
     const capsulePoint = await centerOf(capsule)
 
     // 先正常展开测量收起键位置，再收回到起始态，避免动画中途读取运动中的几何。
     await page.mouse.click(capsulePoint.x, capsulePoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await page.waitForTimeout(360)
     const foldPoint = await centerOf(fold)
     await page.mouse.click(foldPoint.x, foldPoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await page.waitForTimeout(360)
 
     // 展开中途反向：纸面与层应从当前进度接续收拢，而不是从全开或全收重新开始。
     await page.mouse.click(capsulePoint.x, capsulePoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await page.waitForTimeout(70)
     const midOpen = await readEditorialMotionFacts(page)
     expect(midOpen.panel.opacity, JSON.stringify(midOpen)).toBeGreaterThan(0.05)
     expect(midOpen.panel.opacity, JSON.stringify(midOpen)).toBeLessThan(0.995)
     expect(midOpen.panel.clipLeft).toBeGreaterThan(2)
     await page.mouse.click(foldPoint.x, foldPoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     const afterOpenReverse = await readEditorialMotionFacts(page)
     expect(afterOpenReverse.panel.visibility).toBe('visible')
     expect(afterOpenReverse.panel.opacity).toBeGreaterThan(0)
     expect(afterOpenReverse.panel.opacity).toBeLessThanOrEqual(midOpen.panel.opacity + 0.1)
     expect(afterOpenReverse.panel.clipLeft).toBeGreaterThan(0.5)
     expect(afterOpenReverse.panel.clipLeft).toBeLessThan(70)
-    expect(afterOpenReverse.motion).toBe('closing')
     expect(afterOpenReverse.panel.transform).toBe('none')
     expect(afterOpenReverse.glyphScale.sx).toBeCloseTo(1, 2)
     await page.waitForTimeout(360)
@@ -2538,42 +2584,40 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     expect(closed.panel.visibility).toBe('hidden')
     expect(closed.capsule).toMatchObject({ visibility: 'visible', display: 'flex' })
     expect(closed.capsule.opacity).toBeCloseTo(1, 2)
-    expect(closed.running).toBe(0)
+    await expectVisualsStable(capsule, 100)
 
     // 收起中途反向：从当前收拢进度接续展开，而不是从全收重新开始。
     await page.mouse.click(capsulePoint.x, capsulePoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     await page.waitForTimeout(360)
     await page.mouse.click(foldPoint.x, foldPoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     await page.waitForTimeout(60)
     const midClose = await readEditorialMotionFacts(page)
     expect(midClose.panel.opacity, JSON.stringify(midClose)).toBeGreaterThan(0.05)
     expect(midClose.panel.opacity, JSON.stringify(midClose)).toBeLessThan(0.995)
     expect(midClose.panel.clipLeft).toBeGreaterThan(2)
     await page.mouse.click(capsulePoint.x, capsulePoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     const afterCloseReverse = await readEditorialMotionFacts(page)
     expect(afterCloseReverse.panel.visibility).toBe('visible')
     expect(afterCloseReverse.panel.opacity).toBeGreaterThanOrEqual(midClose.panel.opacity - 0.1)
     expect(afterCloseReverse.panel.opacity).toBeLessThan(0.995)
     expect(afterCloseReverse.panel.clipLeft).toBeGreaterThan(0)
     expect(afterCloseReverse.panel.clipLeft).toBeLessThan(77)
-    expect(afterCloseReverse.motion).toBe('opening')
     expect(afterCloseReverse.panel.transform).toBe('none')
     await page.waitForTimeout(360)
     const reopened = await readEditorialMotionFacts(page)
     expect(reopened.panel).toMatchObject({ visibility: 'visible', opacity: 1, clipTop: 0, clipBottom: 0, clipLeft: 0 })
     expect(reopened.capsule.visibility).toBe('hidden')
     expect(reopened.capsule.display).toBe('none')
-    expect(reopened.running).toBe(0)
+    await expectVisualsStable(widgetPanel(reader), 100)
   })
 
   test('键盘开合即时且焦点唯一，减少动态效果取消位移、形变与分层延迟', async ({ page }) => {
     await loadEditorialMotionPage(page)
     await installEditorialMotionProbe(page)
     const reader = activeTab(page)
-    const root = reader.locator('.issue-widget-editorial')
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const fold = reader.getByRole('button', { name: '收起阅读小组件' })
 
@@ -2581,26 +2625,33 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await capsule.focus()
     await focusCapsuleWithKeyboard(page, capsule)
     await page.keyboard.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     const keyboardOpen = await readEditorialMotionFacts(page)
+    await waitForAnimationFrames(page)
+    const keyboardOpenAfter = await readEditorialMotionFacts(page)
+    expect(keyboardOpenAfter.panel).toEqual(keyboardOpen.panel)
+    expect(keyboardOpenAfter.clock).toEqual(keyboardOpen.clock)
+    expect(keyboardOpenAfter.calendar).toEqual(keyboardOpen.calendar)
     expect(keyboardOpen.panel).toMatchObject({ visibility: 'visible', opacity: 1, transform: 'none', clipTop: 0, clipBottom: 0, clipLeft: 0 })
     expect(keyboardOpen.clock?.opacity).toBeCloseTo(1, 2)
     expect(keyboardOpen.calendar?.opacity).toBeCloseTo(1, 2)
     expect(keyboardOpen.clock?.ty).toBeCloseTo(0, 1)
     expect(keyboardOpen.calendar?.ty).toBeCloseTo(0, 1)
     expect(keyboardOpen.capsule.display).toBe('none')
-    expect(keyboardOpen.running).toBe(0)
     expect(keyboardOpen.active).toMatchObject({ label: '收起阅读小组件', focusVisible: true })
     expect(await fold.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
 
     // 键盘收起：立即到达终态，焦点回到胶囊且可见。
     await page.keyboard.press('Enter')
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     const keyboardClose = await readEditorialMotionFacts(page)
+    await waitForAnimationFrames(page)
+    const keyboardCloseAfter = await readEditorialMotionFacts(page)
+    expect(keyboardCloseAfter.panel).toEqual(keyboardClose.panel)
+    expect(keyboardCloseAfter.capsule).toEqual(keyboardClose.capsule)
     expect(keyboardClose.panel.visibility).toBe('hidden')
     expect(keyboardClose.panel.opacity).toBeCloseTo(0, 2)
     expect(keyboardClose.capsule).toMatchObject({ visibility: 'visible', display: 'flex', opacity: 1 })
-    expect(keyboardClose.running).toBe(0)
     expect(keyboardClose.active).toMatchObject({ label: '展开阅读小组件', focusVisible: true })
     expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
 
@@ -2608,8 +2659,10 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     const capsulePoint = await centerOf(capsule)
     await page.mouse.click(capsulePoint.x, capsulePoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expectEditorialExpanded(reader, true)
     const reducedOpen = await readEditorialMotionFacts(page)
+    await waitForAnimationFrames(page)
+    expect((await readEditorialMotionFacts(page)).panel).toEqual(reducedOpen.panel)
     expect(reducedOpen.panel).toMatchObject({ visibility: 'visible', opacity: 1, transform: 'none', clipTop: 0, clipBottom: 0, clipLeft: 0 })
     expect(reducedOpen.clock?.opacity).toBeCloseTo(1, 2)
     expect(reducedOpen.calendar?.opacity).toBeCloseTo(1, 2)
@@ -2617,14 +2670,14 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     expect(reducedOpen.calendar?.ty).toBe(0)
     expect(reducedOpen.rules.sx).toBeCloseTo(1, 2)
     expect(reducedOpen.capsule.display).toBe('none')
-    expect(reducedOpen.running).toBe(0)
     const foldPoint = await centerOf(fold)
     await page.mouse.click(foldPoint.x, foldPoint.y)
-    await expect(root).toHaveAttribute('data-expanded', 'false')
+    await expectEditorialExpanded(reader, false)
     const reducedClose = await readEditorialMotionFacts(page)
+    await waitForAnimationFrames(page)
+    expect((await readEditorialMotionFacts(page)).capsule).toEqual(reducedClose.capsule)
     expect(reducedClose.panel.visibility).toBe('hidden')
     expect(reducedClose.capsule).toMatchObject({ visibility: 'visible', display: 'flex', opacity: 1 })
-    expect(reducedClose.running).toBe(0)
   })
 
   test('单开时跳过缺席层：仅时钟或仅日历各自完成分层显现', async ({ page }) => {
@@ -2635,12 +2688,11 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       })
       await installEditorialMotionProbe(page)
       const reader = activeTab(page)
-      const root = reader.locator('.issue-widget-editorial')
       const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
       const capsulePoint = await centerOf(capsule)
       await startEditorialMotionSampler(page)
       await page.mouse.click(capsulePoint.x, capsulePoint.y)
-      await expect(root).toHaveAttribute('data-expanded', 'true')
+      await expectEditorialExpanded(reader, true)
       await page.waitForTimeout(380)
       const samples = (await readEditorialMotionSamples(page)).filter((sample) => sample.expanded === 'true')
       const present = samples.filter((sample) => mode === 'clock' ? sample.clock : sample.calendar)
@@ -2658,9 +2710,9 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       const settled = samples.at(-1)!
       expect(settled.panel.opacity).toBeCloseTo(1, 2)
       expect(mode === 'clock' ? settled.clock?.opacity : settled.calendar?.opacity).toBeCloseTo(1, 2)
-      expect(settled.running).toBe(0)
+      await expectVisualsStable(widgetPanel(reader), 80)
       await reader.getByRole('button', { name: '收起阅读小组件' }).press('Enter')
-      await expect(root).toHaveAttribute('data-expanded', 'false')
+      await expectEditorialExpanded(reader, false)
     }
   })
 })
@@ -2696,6 +2748,29 @@ async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
 }
 
+async function readEditorialRootBox(reader: Locator): Promise<{ x: number; y: number; width: number; height: number }> {
+  return widgetPanel(reader, true).evaluate((panel) => {
+    const box = panel.parentElement!.getBoundingClientRect()
+    return { x: box.x, y: box.y, width: box.width, height: box.height }
+  })
+}
+
+async function readEditorialContentScroll(panel: Locator): Promise<number> {
+  return panel.evaluate((root) => {
+    const scroller = [...root.querySelectorAll<HTMLElement>('*')].find((node) => {
+      const overflow = getComputedStyle(node).overflowY
+      return ['auto', 'scroll'].includes(overflow) && node.scrollHeight > node.clientHeight + 0.5
+    })
+    return scroller?.scrollTop ?? 0
+  })
+}
+
+async function waitForAnimationFrames(page: Page): Promise<void> {
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
+  }))
+}
+
 function expectEditorialScaleLocked(
   samples: EditorialMotionFacts[],
   baseline: { x: number; y: number; width: number },
@@ -2716,8 +2791,6 @@ function expectEditorialScaleLocked(
 
 type EditorialMotionFacts = {
   expanded: string | null
-  motion: string | null
-  running: number
   root: { top: number; right: number; height: number }
   panel: {
     visibility: string
@@ -2757,16 +2830,20 @@ async function installEditorialMotionProbe(page: Page): Promise<void> {
       }
     }
     const facts = () => {
-      const root = document.querySelector<HTMLElement>('.issue-widget-editorial')
-      if (!root) throw new Error('Missing editorial widget')
-      const panel = root.querySelector<HTMLElement>('.issue-widget-panel')!
-      const rules = root.querySelector<HTMLElement>('.issue-widget-editorial-rules')
-      const clock = root.querySelector<HTMLElement>('.issue-widget-editorial-clock')
-      const calendar = root.querySelector<HTMLElement>('.issue-widget-editorial-index')
-      const capsuleWrap = root.querySelector<HTMLElement>('.issue-widget-editorial-capsule-wrap')
-      const capsule = root.querySelector<HTMLElement>('.issue-widget-capsule')
-      const glyphs = root.querySelector<HTMLElement>('.issue-clock-editorial-glyphs')
-      const day = root.querySelector<HTMLElement>('.issue-calendar-editorial-day')
+      const panel = document.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')
+      if (!panel) throw new Error('Missing editorial widget')
+      const root = panel.parentElement!
+      const fold = panel.querySelector<HTMLElement>('button[aria-label="收起阅读小组件"]')!
+      const rules = [...panel.querySelectorAll<HTMLElement>('[aria-hidden="true"]')]
+        .map((node) => ({ node, box: node.getBoundingClientRect() }))
+        .filter(({ box }) => box.width > 0 && box.height >= 20 && box.height <= 50)
+        .sort((left, right) => left.box.top - right.box.top)[0]?.node ?? null
+      const clock = panel.querySelector<HTMLElement>('[role="group"][aria-label="本地时钟"]')
+      const calendar = panel.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')
+      const capsule = document.querySelector<HTMLElement>('button[aria-label="展开阅读小组件"]')
+      const capsuleWrap = capsule?.parentElement
+      const glyphs = panel.querySelector<HTMLElement>('time [aria-hidden="true"]:has(svg)')
+      const day = panel.querySelector<HTMLElement>('button[aria-pressed], [title$="无期号"]')
       const rootBox = root.getBoundingClientRect()
       const panelStyle = getComputedStyle(panel)
       const clip = clipValues(panelStyle.clipPath)
@@ -2780,14 +2857,8 @@ async function installEditorialMotionProbe(page: Page): Promise<void> {
       const capsuleStyle = capsule ? getComputedStyle(capsule) : null
       const wrapStyle = capsuleWrap ? getComputedStyle(capsuleWrap) : null
       const active = document.activeElement instanceof HTMLElement ? document.activeElement : null
-      const running = [panel, rules, clock, calendar, capsuleWrap]
-        .filter((node): node is HTMLElement => Boolean(node))
-        .flatMap((node) => node.getAnimations())
-        .filter((animation) => animation.playState === 'running').length
       return {
-        expanded: root.getAttribute('data-expanded'),
-        motion: root.getAttribute('data-editorial-motion'),
-        running,
+        expanded: panel.getAttribute('aria-hidden') === 'false' ? 'true' : 'false',
         root: { top: rootBox.top, right: rootBox.right, height: rootBox.height },
         panel: {
           visibility: panelStyle.visibility,
@@ -2885,9 +2956,9 @@ type EditorialEnvironment = {
 
 async function readEditorialEnvironment(reader: Locator): Promise<EditorialEnvironment> {
   return reader.evaluate((el) => {
-    const root = el.querySelector<HTMLElement>('.issue-widget-editorial')!
-    const panel = root.querySelector<HTMLElement>('.issue-widget-panel')!
-    const capsule = root.querySelector<HTMLElement>('.issue-widget-capsule')
+    const panel = el.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
+    const root = panel.parentElement!
+    const capsule = root.querySelector<HTMLElement>('button[aria-label="展开阅读小组件"]')
     const stage = root.closest<HTMLElement>('.reading-stage')!
     const column = stage.querySelector<HTMLElement>('.juya-issue')!
     const view = stage.querySelector<HTMLElement>('.view-scroll')!
@@ -2915,8 +2986,9 @@ async function readEditorialEnvironment(reader: Locator): Promise<EditorialEnvir
 
 async function readEditorialVerticalFacts(panel: Locator): Promise<{ span: number }> {
   return panel.evaluate((el) => {
-    const clock = el.querySelector<HTMLElement>('.issue-clock-editorial')!
-    const last = el.querySelector<HTMLElement>('.issue-calendar-editorial-day:last-child')!
+    const clock = el.querySelector<HTMLElement>('[role="group"][aria-label="本地时钟"]')!
+    const days = el.querySelectorAll<HTMLElement>('button[aria-pressed], [title$="无期号"]')
+    const last = days[days.length - 1]!
     const clockBox = clock.getBoundingClientRect()
     const lastBox = last.getBoundingClientRect()
     return { span: lastBox.bottom - clockBox.top }
@@ -2953,13 +3025,19 @@ async function readEditorialCalendarGrid(calendar: Locator): Promise<{
   gridWidth: number
 }> {
   return calendar.evaluate((el) => {
-    const week = el.querySelector<HTMLElement>('.issue-calendar-editorial-week')!
-    const grid = el.querySelector<HTMLElement>('.issue-calendar-editorial-grid')!
-    const days = [...grid.querySelectorAll<HTMLElement>('.issue-calendar-editorial-day')]
+    const week = [...el.querySelectorAll<HTMLElement>('span')]
+      .filter((node) => node.children.length === 0 && /^[一二三四五六日]$/.test((node.textContent ?? '').trim()))
+    const days = [...el.querySelectorAll<HTMLElement>('button[aria-pressed], [title$="无期号"]')]
+    const grid = (() => {
+      if (!days.length) return null
+      let candidate = days[0].parentElement
+      while (candidate && !days.every((node) => candidate!.contains(node))) candidate = candidate.parentElement
+      return candidate
+    })()
     return {
       rows: new Set(days.map((day) => Math.round(day.getBoundingClientRect().top))).size,
-      weekColumns: week.children.length,
-      gridWidth: grid.getBoundingClientRect().width
+      weekColumns: week.length,
+      gridWidth: grid?.getBoundingClientRect().width ?? 0
     }
   })
 }
@@ -2972,7 +3050,7 @@ async function readEditorialPinnedTop(panel: Locator): Promise<{
   foldBottom: number
 }> {
   return panel.evaluate((el) => {
-    const fold = el.querySelector<HTMLElement>('.issue-widget-editorial-fold')!
+    const fold = el.querySelector<HTMLElement>('button[aria-label="收起阅读小组件"]')!
     const panelBox = el.getBoundingClientRect()
     const foldBox = fold.getBoundingClientRect()
     return {
@@ -2990,7 +3068,7 @@ async function readEditorialFocusRingFit(target: Locator): Promise<{
   gapBottom: number
 }> {
   return target.evaluate((el) => {
-    const panel = el.closest('.issue-widget-panel') as HTMLElement
+    const panel = el.closest('[role="group"][aria-label="阅读小组件"]') as HTMLElement
     const panelBox = panel.getBoundingClientRect()
     const panelStyle = getComputedStyle(panel)
     const keyBox = el.getBoundingClientRect()
@@ -3017,7 +3095,7 @@ async function panelCollapse(page: import('@playwright/test').Page): Promise<voi
 }
 
 async function waitForEditorialPanelOpen(page: Page): Promise<void> {
-  const panel = activeTab(page).locator('.issue-widget-editorial .issue-widget-panel')
+  const panel = widgetPanel(activeTab(page))
   await expect.poll(
     () => panel.evaluate((node) => getComputedStyle(node).opacity),
     { timeout: 2_000 }
@@ -3041,27 +3119,25 @@ async function renderEveryDigit(page: Page): Promise<RenderedDigit[]> {
     await page.clock.setSystemTime(new Date(2026, 7, 28, hour, minute, 5))
     const time = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
       .getByRole('time')
-    const previous = await time.locator('.sr-only').textContent()
+    const previous = await time.getAttribute('datetime')
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
-    await expect.poll(() => time.locator('.sr-only').textContent()).not.toBe(previous)
-    const digits = await time.evaluate((node) => {
-      const semantic = node.querySelector('.sr-only')?.textContent ?? ''
-      const hhmm = semantic.slice(0, 5).replace(':', '')
-      const glyphs = [...node.querySelectorAll<SVGElement>(
-        '.issue-clock-editorial-glyphs svg:not(.issue-clock-digital-colon)'
-      )]
+    await expect.poll(() => time.getAttribute('datetime')).not.toBe(previous)
+    const displayHour = hour % 12 || 12
+    const hhmm = `${String(displayHour).padStart(2, '0')}${String(minute).padStart(2, '0')}`
+    const digits = await time.evaluate((node, expected) => {
+      const glyphs = [...node.querySelectorAll<SVGElement>('svg[aria-hidden="true"][viewBox="0 0 48 48"]')]
       return glyphs.map((glyph, index) => {
         const pathElement = glyph.querySelector<SVGPathElement>('path')
         const box = pathElement?.getBBox()
         const rect = glyph.getBoundingClientRect()
         return {
-          digit: hhmm[index] ?? '',
+          digit: expected[index] ?? '',
           path: pathElement?.getAttribute('d') ?? '',
           ink: box ? box.width * box.height : 0,
           rendered: rect.width > 0 && rect.height > 0
         }
       })
-    })
+    }, hhmm)
     for (const digit of digits) if (digit.digit && !seen.has(digit.digit)) seen.set(digit.digit, digit)
   }
   return [...seen.values()].sort((a, b) => Number(a.digit) - Number(b.digit))

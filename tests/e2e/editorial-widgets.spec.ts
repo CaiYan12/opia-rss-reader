@@ -122,17 +122,85 @@ const readEditorialLayout = (page: Page) =>
       while (candidate && !nodes.every((node) => candidate!.contains(node))) candidate = candidate.parentElement
       return candidate
     }
+    const colorAlpha = (color: string): number => {
+      if (!color || color === 'transparent') return 0
+      const ordinal = color.match(/^rgba?\(([^)]+)\)$/i)
+      if (ordinal) {
+        const parts = ordinal[1].split(/[,\s/]+/).filter(Boolean)
+        if (parts.length >= 4) {
+          const alpha = parts[3]!.endsWith('%') ? Number.parseFloat(parts[3]!) / 100 : Number.parseFloat(parts[3]!)
+          return Number.isFinite(alpha) ? alpha : 0
+        }
+        return 1
+      }
+      const slash = color.match(/\/\s*([\d.]+)(%?)\s*\)/)
+      if (!slash) return 1
+      const alpha = Number.parseFloat(slash[1]!) / (slash[2] ? 100 : 1)
+      return Number.isFinite(alpha) ? alpha : 0
+    }
+    const painted = (node: HTMLElement): boolean => {
+      let current: HTMLElement | null = node
+      while (current) {
+        const style = getComputedStyle(current)
+        if (style.display === 'none' || style.visibility !== 'visible' || Number.parseFloat(style.opacity) <= 0) return false
+        if (current === paper) return true
+        current = current.parentElement
+      }
+      return false
+    }
+    const lineBox = (left: number, right: number, top: number, bottom: number) => ({
+      left, right, top, bottom, width: right - left, height: bottom - top
+    })
     const week = commonAncestor(weekdays)
     const grid = commonAncestor(days)
-    const digitsBox = digits?.getBoundingClientRect()
-    const calendarBox = calendar?.getBoundingClientRect()
-    const dividerNode = [...paper.querySelectorAll<HTMLElement>('[aria-hidden="true"]')].find((node) => {
-      const style = getComputedStyle(node)
-      const rect = node.getBoundingClientRect()
-      return style.visibility !== 'hidden' && Number.parseFloat(style.opacity) > 0 &&
-        rect.width > 100 && rect.height > 0 && rect.height <= 3 &&
-        Boolean(digitsBox && calendarBox && rect.top >= digitsBox.bottom - 1 && rect.bottom <= calendarBox.top + 1)
-    })
+    const paperRect = paper.getBoundingClientRect()
+    const clockRect = clock?.getBoundingClientRect()
+    const calendarRect = calendar?.getBoundingClientRect()
+    const divider = (() => {
+      if (!clock || !calendar || !clockRect || !calendarRect) return null
+      if (!painted(clock) || !painted(calendar)) return null
+      if (clockRect.width <= 100 || calendarRect.width <= 100) return null
+      if (clockRect.bottom > calendarRect.top + 0.5) return null
+      const clockStyle = getComputedStyle(clock)
+      const borderWidth = Number.parseFloat(clockStyle.borderBottomWidth)
+      const lines: ReturnType<typeof lineBox>[] = []
+      if (clockStyle.borderBottomStyle === 'solid' && borderWidth >= 1 && borderWidth <= 3 &&
+        colorAlpha(clockStyle.borderBottomColor) > 0) {
+        const line = lineBox(clockRect.left, clockRect.right, clockRect.bottom - borderWidth, clockRect.bottom)
+        if (line.width > 100 && line.bottom <= calendarRect.top + 0.5) lines.push(line)
+      }
+      if (clockStyle.boxShadow !== 'none') {
+        for (const shadow of clockStyle.boxShadow.split(/,(?![^(]*\))/).map((part) => part.trim())) {
+          const color = shadow.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)|transparent/i)?.[0] ?? ''
+          if (colorAlpha(color) <= 0) continue
+          const lengths = [...shadow.replace(color, '').matchAll(/-?(?:\d+\.?\d*|\.\d+)px/g)]
+            .map((match) => Number.parseFloat(match[0]))
+          if (lengths.length < 2) continue
+          const [offsetX = 0, offsetY = 0, blurRadius = 0, spreadRadius = 0] = lengths
+          if (blurRadius > 0.5) continue
+          const left = clockRect.left + offsetX - spreadRadius
+          const right = clockRect.right + offsetX + spreadRadius
+          const shadowBottom = clockRect.bottom + offsetY + spreadRadius
+          if (right - left <= 100 || shadowBottom <= clockRect.bottom + 0.25 ||
+            shadowBottom > calendarRect.top + 0.5 || shadowBottom - clockRect.bottom > 3) continue
+          lines.push(lineBox(left, right, clockRect.bottom, shadowBottom))
+        }
+      }
+      const visible = lines.filter((line) =>
+        line.left >= paperRect.left - 0.5 && line.right <= paperRect.right + 0.5 &&
+        line.top >= paperRect.top - 0.5 && line.bottom <= paperRect.bottom + 0.5
+      )
+      if (visible.length < 2) return null
+      return {
+        left: Math.min(...visible.map((line) => line.left)),
+        right: Math.max(...visible.map((line) => line.right)),
+        top: Math.min(...visible.map((line) => line.top)),
+        bottom: Math.max(...visible.map((line) => line.bottom)),
+        width: Math.max(...visible.map((line) => line.right)) - Math.min(...visible.map((line) => line.left)),
+        height: Math.max(...visible.map((line) => line.bottom)) - Math.min(...visible.map((line) => line.top)),
+        lines: visible
+      }
+    })()
     const box = (node: HTMLElement | null | undefined) => {
       if (!node) return null
       const rect = node.getBoundingClientRect()
@@ -141,7 +209,7 @@ const readEditorialLayout = (page: Page) =>
     return {
       paper: box(paper), clock: box(clock), label: box(label), digits: box(digits),
       calendar: box(calendar), month: box(month), week: box(week), grid: box(grid), firstDay: box(firstDay),
-      divider: box(dividerNode),
+      divider,
       scrollHeight: paper.scrollHeight,
       clientHeight: paper.clientHeight,
       scrollWidth: paper.scrollWidth,
@@ -957,6 +1025,15 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
       const saturday = (await readWeekdayBox(calendar, '六'))!
       const both = await geometry()
+      expect(both.divider, JSON.stringify(both)).not.toBeNull()
+      expect(both.divider!.lines.length).toBeGreaterThanOrEqual(2)
+      for (const line of both.divider!.lines) {
+        expect(line.width).toBeGreaterThan(100)
+        expect(line.height).toBeGreaterThan(0.5)
+        expect(line.height).toBeLessThanOrEqual(3)
+        expect(line.top).toBeGreaterThanOrEqual(both.clock!.bottom - 3)
+        expect(line.bottom).toBeLessThanOrEqual(both.calendar!.top)
+      }
       expect(both.calendar!.top).toBeGreaterThan(both.digits!.bottom)
       expect(both.calendar!.top).toBeLessThanOrEqual(both.digits!.bottom + 20)
       expect(both.month!.left).toBeCloseTo(both.digits!.left, 5)
@@ -976,7 +1053,9 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(calendar).toHaveCount(0)
       await expect(clock).toBeVisible()
       await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
-      expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
+      const clockOnly = await geometry()
+      expect(clockOnly.divider).toBeNull()
+      expect(clockOnly.paper!.height).toBeLessThan(both.paper!.height)
       await reader.screenshot({ path: evidencePath('T04', `e2e-clock-${themeMode}.png`) })
 
       await openSettings(page)
@@ -987,13 +1066,24 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(calendar).toBeVisible()
       await expect(weekStart).toHaveText('一')
       await expect(calendar.locator('button[aria-pressed], [title$="无期号"]')).toHaveCount(31)
-      expect((await geometry()).paper!.height).toBeLessThan(both.paper!.height)
+      const calendarOnly = await geometry()
+      expect(calendarOnly.divider).toBeNull()
+      expect(calendarOnly.paper!.height).toBeLessThan(both.paper!.height)
       await reader.screenshot({ path: evidencePath('T04', `e2e-calendar-${themeMode}.png`) })
 
       await openSettings(page)
       await page.getByRole('switch', { name: '本地时钟', exact: true }).check()
       await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
       const bothAgain = await geometry()
+      expect(bothAgain.divider, JSON.stringify(bothAgain)).not.toBeNull()
+      expect(bothAgain.divider!.lines.length).toBeGreaterThanOrEqual(2)
+      for (const line of bothAgain.divider!.lines) {
+        expect(line.width).toBeGreaterThan(100)
+        expect(line.height).toBeGreaterThan(0.5)
+        expect(line.height).toBeLessThanOrEqual(3)
+        expect(line.top).toBeGreaterThanOrEqual(bothAgain.clock!.bottom - 3)
+        expect(line.bottom).toBeLessThanOrEqual(bothAgain.calendar!.top)
+      }
       expect(bothAgain.calendar!.top).toBeGreaterThan(bothAgain.digits!.bottom)
       await expect(panel.getByRole('group', { name: '阅读小组件', exact: true })).toHaveCount(0)
       await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(1)
@@ -1340,6 +1430,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       const reader = activeTab(page)
       const panel = widgetPanel(reader, true)
       await waitForEditorialPanelOpen(page)
+      const hitProbe = await installEditorialHitProbe(page, panel)
       const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
       const collapseBox = (await collapse.boundingBox())!
       await page.mouse.click(collapseBox.x + collapseBox.width / 2, collapseBox.y + collapseBox.height / 2)
@@ -1354,11 +1445,13 @@ test.describe('@editorial-t05 刊纸开合', () => {
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
         .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
       await expect(panel).toBeHidden()
+      await expect.poll(async () => (await readEditorialRootBox(reader)).height).toBeLessThan(40)
       await expect.poll(async () => (await capsule.boundingBox())?.height ?? 0).toBeLessThan(40)
       await expect(capsule).toBeFocused()
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
         .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+      await expectCollapsedEditorialHitProbe(page, hitProbe)
     })
 
     test(`${themeMode} 减少动态效果时鼠标收起后键盘进入立即显示焦点框`, async ({ page }) => {
@@ -1377,6 +1470,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       const reader = activeTab(page)
       const panel = widgetPanel(reader, true)
       await waitForEditorialPanelOpen(page)
+      const hitProbe = await installEditorialHitProbe(page, panel)
       const collapse = reader.getByRole('button', { name: '收起阅读小组件' })
       const collapseBox = (await collapse.boundingBox())!
       await page.mouse.click(collapseBox.x + collapseBox.width / 2, collapseBox.y + collapseBox.height / 2)
@@ -1385,6 +1479,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await expect(capsule).toBeFocused()
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(false)
       await expect(panel).toBeHidden()
+      await expect.poll(async () => (await readEditorialRootBox(reader)).height).toBeLessThan(40)
       await expect.poll(async () => (await capsule.boundingBox())?.height ?? 0).toBeLessThan(40)
       await capsule.evaluate((node) => (node as HTMLButtonElement).blur())
       await focusCapsuleWithKeyboard(page, capsule)
@@ -1392,6 +1487,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid')
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
         .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+      await expectCollapsedEditorialHitProbe(page, hitProbe)
     })
 
     test(`${themeMode} 鼠标收起连续收拢纸面，中途反向从当前画面接续`, async ({ page }) => {
@@ -2746,6 +2842,72 @@ async function loadEditorialMotionPage(page: Page, options: {
 async function centerOf(locator: Locator): Promise<{ x: number; y: number }> {
   const box = (await locator.boundingBox())!
   return { x: box.x + box.width / 2, y: box.y + box.height / 2 }
+}
+
+type EditorialHitProbe = {
+  probe: Locator
+  points: Array<{ x: number; y: number }>
+  clickPoint: { x: number; y: number }
+}
+
+async function installEditorialHitProbe(page: Page, panel: Locator): Promise<EditorialHitProbe> {
+  await expect(panel).toBeVisible()
+  const panelBox = (await panel.boundingBox())!
+  const probeBox = {
+    x: panelBox.x + 6,
+    y: panelBox.y + 6,
+    width: panelBox.width - 12,
+    height: panelBox.height - 12
+  }
+  const points = [
+    { x: probeBox.x + 8, y: probeBox.y + 8 },
+    { x: probeBox.x + probeBox.width / 2, y: probeBox.y + probeBox.height / 2 },
+    { x: probeBox.x + probeBox.width - 8, y: probeBox.y + probeBox.height / 2 },
+    { x: probeBox.x + probeBox.width / 2, y: probeBox.y + probeBox.height - 8 }
+  ]
+  await page.evaluate(({ x, y, width, height }) => {
+    const probe = document.createElement('button')
+    probe.type = 'button'
+    probe.tabIndex = -1
+    probe.textContent = '收起后正文点击探针'
+    probe.setAttribute('aria-label', '收起后正文点击探针')
+    probe.setAttribute('aria-pressed', 'false')
+    Object.assign(probe.style, {
+      position: 'fixed',
+      left: `${x}px`,
+      top: `${y}px`,
+      width: `${width}px`,
+      height: `${height}px`,
+      padding: '0',
+      margin: '0',
+      border: '0',
+      zIndex: '29',
+      boxSizing: 'border-box'
+    })
+    probe.addEventListener('click', () => probe.setAttribute('aria-pressed', 'true'))
+    document.body.appendChild(probe)
+  }, probeBox)
+  const covered = await panel.evaluate((node, targets) => targets.map(({ x, y }) => {
+    const hit = document.elementFromPoint(x, y)
+    return Boolean(hit && node.contains(hit))
+  }), points)
+  expect(covered).toEqual(points.map(() => true))
+  return {
+    probe: page.getByRole('button', { name: '收起后正文点击探针', exact: true }),
+    points,
+    clickPoint: points[1]!
+  }
+}
+
+async function expectCollapsedEditorialHitProbe(page: Page, hit: EditorialHitProbe): Promise<void> {
+  const hits = await hit.probe.evaluate((node, targets) => targets.map(({ x, y }) => {
+    const target = document.elementFromPoint(x, y)
+    return Boolean(target && (target === node || node.contains(target)))
+  }), hit.points)
+  expect(hits, JSON.stringify(hit.points)).toEqual(hit.points.map(() => true))
+  await expect(hit.probe).toHaveAttribute('aria-pressed', 'false')
+  await page.mouse.click(hit.clickPoint.x, hit.clickPoint.y)
+  await expect(hit.probe).toHaveAttribute('aria-pressed', 'true')
 }
 
 async function readEditorialRootBox(reader: Locator): Promise<{ x: number; y: number; width: number; height: number }> {

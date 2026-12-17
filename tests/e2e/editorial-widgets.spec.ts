@@ -303,6 +303,8 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
       await expect(clock.getByText('LOCAL TIME', { exact: true })).toHaveCSS('color', expectedInk)
       const star = clock.getByText('LOCAL TIME', { exact: true }).locator('svg')
       await expect(star).toHaveCSS('color', expectedInk)
+      await expect(star).toHaveCSS('fill', expectedInk)
+      await expect(star.locator('path').first()).toHaveCSS('fill', expectedInk)
       const paper = (await panel.boundingBox())!
       const render = await readClockRender(page)
       expect(paper.x + paper.width).toBeCloseTo(render.frameRight, 0)

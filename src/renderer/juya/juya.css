@@ -11261,7 +11261,8 @@
   width: 10px;
   height: 10px;
   flex: none;
-  color: currentColor;
+  color: var(--ed-red);
+  fill: currentColor;
 }
 
 .issue-widget-editorial .issue-clock-editorial-meta {

@@ -2504,6 +2504,79 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
         const style = getComputedStyle(node)
         return { bg: style.backgroundColor, color: style.color }
       })
+    type MidReverseSample = {
+      at: number
+      oldBg: string
+      oldColor: string
+      newBg: string
+      newColor: string
+      afterReverse: boolean
+    }
+    const startMidReverseAudit = (oldDate: string, newDate: string, reverseDate: string): Promise<void> =>
+      page.evaluate(({ oldDate, newDate, reverseDate }) => {
+        const audit = window as unknown as {
+          __midReverseSamples: MidReverseSample[]
+          __midReverseStop: boolean
+          __midReverseClickBg: string | null
+          __midReverseProgress: Promise<number>
+        }
+        const calendarEl = document.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')!
+        const oldEl = calendarEl.querySelector<HTMLElement>(`button[aria-label="${oldDate}"]`)!
+        const newEl = calendarEl.querySelector<HTMLElement>(`button[aria-label="${newDate}"]`)!
+        const reverseEl = calendarEl.querySelector<HTMLElement>(`button[aria-label="${reverseDate}"]`)!
+        const alpha = (color: string): number => {
+          const match = /rgba?\(([^)]+)\)/.exec(color)
+          if (!match) return 0
+          const parts = match[1]!.split(/[,/\s]+/).filter(Boolean).map(Number)
+          return parts.length >= 4 ? parts[3]! : 1
+        }
+        audit.__midReverseSamples = []
+        audit.__midReverseStop = false
+        audit.__midReverseClickBg = null
+        reverseEl.addEventListener('click', () => {
+          audit.__midReverseClickBg = getComputedStyle(oldEl).backgroundColor
+        }, { capture: true, once: true })
+        audit.__midReverseProgress = new Promise<number>((resolve, reject) => {
+          const started = performance.now()
+          const inspect = (): void => {
+            const value = alpha(getComputedStyle(oldEl).backgroundColor)
+            if (value > 0.05 && value < 0.95) {
+              resolve(value)
+              return
+            }
+            if (performance.now() - started > 2_000) {
+              reject(new Error('Editorial mid-reverse progress did not enter visible band'))
+              return
+            }
+            requestAnimationFrame(inspect)
+          }
+          requestAnimationFrame(inspect)
+        })
+        const sample = (): void => {
+          const oldStyle = getComputedStyle(oldEl)
+          const newStyle = getComputedStyle(newEl)
+          audit.__midReverseSamples.push({
+            at: performance.now(),
+            oldBg: oldStyle.backgroundColor,
+            oldColor: oldStyle.color,
+            newBg: newStyle.backgroundColor,
+            newColor: newStyle.color,
+            afterReverse: audit.__midReverseClickBg !== null
+          })
+          if (!audit.__midReverseStop) requestAnimationFrame(sample)
+        }
+        requestAnimationFrame(sample)
+      }, { oldDate, newDate, reverseDate })
+    const readMidReverseAudit = (): Promise<{ clickBg: string | null; samples: MidReverseSample[] }> =>
+      page.evaluate(() => {
+        const audit = window as unknown as {
+          __midReverseSamples: MidReverseSample[]
+          __midReverseStop: boolean
+          __midReverseClickBg: string | null
+        }
+        audit.__midReverseStop = true
+        return { clickBg: audit.__midReverseClickBg, samples: audit.__midReverseSamples }
+      })
     const expectSwitchSettled = (): Promise<void> => expectVisualsStable(calendar, 160)
 
     // 鼠标换期：旧红块淡出、新红块与反白数字同步出现，约 140–160ms；今天标记和面板状态独立保留。
@@ -2565,15 +2638,31 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     // 换期中途反向：从当前色块进度接续，最终状态服从最后一次输入。
     const oldPoint = await centerOf(oldCurrent)
     const currentPoint = targetPoint
+    await startMidReverseAudit('2026年8月31日', '2026年8月27日', '2026年8月27日')
     await page.mouse.click(oldPoint.x, oldPoint.y)
-    await page.waitForTimeout(40)
-    await page.mouse.click(currentPoint.x, currentPoint.y)
+    await page.mouse.move(currentPoint.x, currentPoint.y)
+    const forwardProgress = await page.evaluate(() =>
+      (window as unknown as { __midReverseProgress: Promise<number> }).__midReverseProgress
+    )
+    expect(forwardProgress).toBeGreaterThan(0.02)
+    expect(forwardProgress).toBeLessThan(0.995)
+    await page.mouse.down()
+    await page.mouse.up()
     await expect(newCurrent).toHaveAttribute('aria-pressed', 'true')
-    await page.waitForTimeout(40)
-    const midReverse = { old: await styleOf(oldCurrent), next: await styleOf(newCurrent) }
-    expect(alphaOf(midReverse.old.bg), JSON.stringify(midReverse)).toBeGreaterThan(0.02)
-    expect(alphaOf(midReverse.old.bg), JSON.stringify(midReverse)).toBeLessThan(0.995)
     await page.waitForTimeout(240)
+    const reverseAudit = await readMidReverseAudit()
+    expect(reverseAudit.clickBg, JSON.stringify(reverseAudit)).not.toBeNull()
+    const clickAlpha = alphaOf(reverseAudit.clickBg!)
+    expect(clickAlpha, JSON.stringify(reverseAudit)).toBeGreaterThan(0.02)
+    expect(clickAlpha, JSON.stringify(reverseAudit)).toBeLessThan(0.995)
+    const afterReverse = reverseAudit.samples.filter((sample) => sample.afterReverse)
+    expect(afterReverse.length, JSON.stringify(reverseAudit.samples)).toBeGreaterThan(0)
+    expect(alphaOf(afterReverse[0]!.oldBg), JSON.stringify(afterReverse)).toBeLessThanOrEqual(clickAlpha + 0.02)
+    const visibleReverse = afterReverse.filter((sample) => {
+      const value = alphaOf(sample.oldBg)
+      return value > 0.02 && value < 0.995
+    })
+    expect(visibleReverse.length, JSON.stringify(afterReverse)).toBeGreaterThan(0)
     expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
     expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
     await expectSwitchSettled()

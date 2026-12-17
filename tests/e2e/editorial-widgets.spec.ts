@@ -151,12 +151,20 @@ const readEditorialLayout = (page: Page) =>
     const lineBox = (left: number, right: number, top: number, bottom: number) => ({
       left, right, top, bottom, width: right - left, height: bottom - top
     })
+    const summarizeLines = (lines: ReturnType<typeof lineBox>[]) => {
+      if (!lines.length) return null
+      const left = Math.min(...lines.map((line) => line.left))
+      const right = Math.max(...lines.map((line) => line.right))
+      const top = Math.min(...lines.map((line) => line.top))
+      const bottom = Math.max(...lines.map((line) => line.bottom))
+      return { left, right, top, bottom, width: right - left, height: bottom - top, lines }
+    }
     const week = commonAncestor(weekdays)
     const grid = commonAncestor(days)
     const paperRect = paper.getBoundingClientRect()
     const clockRect = clock?.getBoundingClientRect()
     const calendarRect = calendar?.getBoundingClientRect()
-    const divider = (() => {
+    const boundaryDivider = (() => {
       if (!clock || !calendar || !clockRect || !calendarRect) return null
       if (!painted(clock) || !painted(calendar)) return null
       if (clockRect.width <= 100 || calendarRect.width <= 100) return null
@@ -190,17 +198,59 @@ const readEditorialLayout = (page: Page) =>
         line.left >= paperRect.left - 0.5 && line.right <= paperRect.right + 0.5 &&
         line.top >= paperRect.top - 0.5 && line.bottom <= paperRect.bottom + 0.5
       )
-      if (visible.length < 2) return null
-      return {
-        left: Math.min(...visible.map((line) => line.left)),
-        right: Math.max(...visible.map((line) => line.right)),
-        top: Math.min(...visible.map((line) => line.top)),
-        bottom: Math.max(...visible.map((line) => line.bottom)),
-        width: Math.max(...visible.map((line) => line.right)) - Math.min(...visible.map((line) => line.left)),
-        height: Math.max(...visible.map((line) => line.bottom)) - Math.min(...visible.map((line) => line.top)),
-        lines: visible
-      }
+      return visible.length >= 2 ? summarizeLines(visible) : null
     })()
+    const fold = paper.querySelector<HTMLElement>('button[aria-label="收起阅读小组件"]')
+    const foldRect = fold?.getBoundingClientRect()
+    const contentTop = foldRect?.bottom ??
+      Math.min(clockRect?.top ?? Number.POSITIVE_INFINITY, calendarRect?.top ?? Number.POSITIVE_INFINITY)
+    const residualLines: ReturnType<typeof lineBox>[] = []
+    const addResidual = (node: HTMLElement, left: number, right: number, top: number, bottom: number): void => {
+      const line = lineBox(left, right, top, bottom)
+      if (line.width <= 100 || line.height <= 0.25 || line.height > 3.5) return
+      if (line.left < paperRect.left - 0.5 || line.right > paperRect.right + 0.5 ||
+        line.top < contentTop - 0.5 || line.bottom > paperRect.bottom + 0.5 ||
+        line.left < 0 || line.right > window.innerWidth || line.top < 0 || line.bottom > window.innerHeight) return
+      if (painted(node)) residualLines.push(line)
+    }
+    for (const node of paper.querySelectorAll<HTMLElement>('*')) {
+      if (node === fold || clock?.contains(node) || calendar?.contains(node) || !painted(node)) continue
+      const rect = node.getBoundingClientRect()
+      const style = getComputedStyle(node)
+      if (rect.width > 100 && rect.height >= 0.5 && rect.height <= 3.5 &&
+        (colorAlpha(style.backgroundColor) > 0 || style.backgroundImage !== 'none')) {
+        addResidual(node, rect.left, rect.right, rect.top, rect.bottom)
+      }
+      const borderTop = Number.parseFloat(style.borderTopWidth)
+      if (style.borderTopStyle === 'solid' && borderTop >= 0.5 && borderTop <= 3.5 &&
+        colorAlpha(style.borderTopColor) > 0) {
+        addResidual(node, rect.left, rect.right, rect.top, rect.top + borderTop)
+      }
+      const borderBottom = Number.parseFloat(style.borderBottomWidth)
+      if (style.borderBottomStyle === 'solid' && borderBottom >= 0.5 && borderBottom <= 3.5 &&
+        colorAlpha(style.borderBottomColor) > 0) {
+        addResidual(node, rect.left, rect.right, rect.bottom - borderBottom, rect.bottom)
+      }
+      if (rect.height <= 6 && style.boxShadow !== 'none') {
+        for (const shadow of style.boxShadow.split(/,(?![^(]*\))/).map((part) => part.trim())) {
+          if (/inset/i.test(shadow)) continue
+          const color = shadow.match(/(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color)\([^)]*\)|transparent/i)?.[0] ?? ''
+          if (colorAlpha(color) <= 0) continue
+          const lengths = [...shadow.replace(color, '').matchAll(/-?(?:\d+\.?\d*|\.\d+)px/g)]
+            .map((match) => Number.parseFloat(match[0]))
+          if (lengths.length < 2) continue
+          const [offsetX = 0, offsetY = 0, blurRadius = 0, spreadRadius = 0] = lengths
+          if (blurRadius > 0.5) continue
+          const left = rect.left + offsetX - spreadRadius
+          const right = rect.right + offsetX + spreadRadius
+          const shadowTop = rect.top + offsetY - spreadRadius
+          const shadowBottom = rect.bottom + offsetY + spreadRadius
+          const visibleTop = Math.max(rect.bottom, shadowTop)
+          if (shadowBottom > visibleTop + 0.25) addResidual(node, left, right, visibleTop, shadowBottom)
+        }
+      }
+    }
+    const divider = boundaryDivider ?? summarizeLines(residualLines)
     const box = (node: HTMLElement | null | undefined) => {
       if (!node) return null
       const rect = node.getBoundingClientRect()
@@ -209,7 +259,7 @@ const readEditorialLayout = (page: Page) =>
     return {
       paper: box(paper), clock: box(clock), label: box(label), digits: box(digits),
       calendar: box(calendar), month: box(month), week: box(week), grid: box(grid), firstDay: box(firstDay),
-      divider,
+      divider, residualLines,
       scrollHeight: paper.scrollHeight,
       clientHeight: paper.clientHeight,
       scrollWidth: paper.scrollWidth,
@@ -1026,6 +1076,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       const saturday = (await readWeekdayBox(calendar, '六'))!
       const both = await geometry()
       expect(both.divider, JSON.stringify(both)).not.toBeNull()
+      expect(both.residualLines, JSON.stringify(both)).toEqual([])
       expect(both.divider!.lines.length).toBeGreaterThanOrEqual(2)
       for (const line of both.divider!.lines) {
         expect(line.width).toBeGreaterThan(100)
@@ -1055,6 +1106,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(readout).toMatchAriaSnapshot('- time: 06:34:05 AM')
       const clockOnly = await geometry()
       expect(clockOnly.divider).toBeNull()
+      expect(clockOnly.residualLines, JSON.stringify(clockOnly)).toEqual([])
       expect(clockOnly.paper!.height).toBeLessThan(both.paper!.height)
       await reader.screenshot({ path: evidencePath('T04', `e2e-clock-${themeMode}.png`) })
 
@@ -1068,6 +1120,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await expect(calendar.locator('button[aria-pressed], [title$="无期号"]')).toHaveCount(31)
       const calendarOnly = await geometry()
       expect(calendarOnly.divider).toBeNull()
+      expect(calendarOnly.residualLines, JSON.stringify(calendarOnly)).toEqual([])
       expect(calendarOnly.paper!.height).toBeLessThan(both.paper!.height)
       await reader.screenshot({ path: evidencePath('T04', `e2e-calendar-${themeMode}.png`) })
 
@@ -1076,6 +1129,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
       const bothAgain = await geometry()
       expect(bothAgain.divider, JSON.stringify(bothAgain)).not.toBeNull()
+      expect(bothAgain.residualLines, JSON.stringify(bothAgain)).toEqual([])
       expect(bothAgain.divider!.lines.length).toBeGreaterThanOrEqual(2)
       for (const line of bothAgain.divider!.lines) {
         expect(line.width).toBeGreaterThan(100)

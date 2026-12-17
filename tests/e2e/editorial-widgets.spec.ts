@@ -404,21 +404,50 @@ test.describe('@editorial-t01 长时区与上午读数', () => {
     const panel = widgetPanel(reader, true)
     const clock = panel.getByRole('group', { name: '本地时钟' })
     const readout = clock.getByRole('time')
-  const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
+    const readerTab = page.getByRole('button', { name: '2026-08-28', exact: true })
     await expect(readout).toMatchAriaSnapshot(`- time: 11:34:05 PM`)
     const place = clock.getByText('America/North_Dakota/New_Salem', { exact: true })
     await expect(place).toHaveText('America/North_Dakota/New_Salem')
-    await expect(clock.getByText('UTC−5', { exact: true })).toBeVisible()
+    const utc = clock.getByText('UTC−5', { exact: true })
+    await expect(utc).toBeVisible()
     expect(await place.evaluate((node) => node.scrollWidth > node.clientWidth)).toBe(true)
 
     const withMeta = (await panel.boundingBox())!
-    const withMetaHeight = (await panel.boundingBox())!.height
+    const withMetaHeight = withMeta.height
+    const clockWithMeta = (await clock.boundingBox())!
+    const readoutWithMeta = (await readout.boundingBox())!
+    const placeBox = (await place.boundingBox())!
+    const utcBox = (await utc.boundingBox())!
+    expect(
+      Math.abs((placeBox.y + placeBox.height / 2) - (utcBox.y + utcBox.height / 2)),
+      '时区名称与 UTC 偏移应在同一行'
+    ).toBeLessThanOrEqual(1)
+    expect(placeBox.x, '时区名称应贴左对齐').toBeCloseTo(clockWithMeta.x, 0)
+    expect(utcBox.x, 'UTC 偏移应位于名称右侧').toBeGreaterThanOrEqual(placeBox.x + placeBox.width - 0.5)
+    expect(
+      utcBox.x + utcBox.width,
+      '完整 UTC 偏移应贴右对齐且不被裁切'
+    ).toBeCloseTo(clockWithMeta.x + clockWithMeta.width, 0)
+    expect(await utc.evaluate((node) => node.scrollWidth <= node.clientWidth)).toBe(true)
+    expect(
+      Math.min(placeBox.y, utcBox.y),
+      '时区应独立成行并位于主读数下方'
+    ).toBeGreaterThanOrEqual(readoutWithMeta.y + readoutWithMeta.height - 0.5)
+
     await openSettings(page)
     await page.getByRole('switch', { name: '显示地区与 UTC 偏移' }).uncheck()
     await readerTab.click()
-    await expect(clock.getByText('America/North_Dakota/New_Salem', { exact: true })).toBeHidden()
-    await expect(clock.getByText('UTC−5', { exact: true })).toBeHidden()
+    await expect(place).toBeHidden()
+    await expect(utc).toBeHidden()
     expect((await panel.boundingBox())!.height).toBeLessThan(withMetaHeight)
+    const clockWithoutMeta = (await clock.boundingBox())!
+    const readoutWithoutMeta = (await readout.boundingBox())!
+    expect(
+      clockWithoutMeta.y + clockWithoutMeta.height - (readoutWithoutMeta.y + readoutWithoutMeta.height),
+      '关闭时区后应连同行距一并移除'
+    ).toBeLessThanOrEqual(
+      clockWithMeta.y + clockWithMeta.height - (readoutWithMeta.y + readoutWithMeta.height) - 6
+    )
     const withoutMeta = (await panel.boundingBox())!
     expect(withoutMeta.width).toBeLessThanOrEqual(withMeta.width)
   })

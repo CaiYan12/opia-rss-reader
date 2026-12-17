@@ -11225,7 +11225,7 @@
   box-sizing: border-box;
   display: flex;
   flex-direction: column;
-  margin: 0 13px 8px;
+  margin: 0 13px 2px;
   width: auto;
   height: auto;
   padding: 6px 0 0;
@@ -11269,7 +11269,7 @@
   align-items: center;
   gap: 5px;
   min-width: 0;
-  margin: 0;
+  margin: 2px 0 2px;
   color: var(--ed-quiet);
   font: 9px/1.25 var(--ed-label);
   letter-spacing: .015em;
@@ -11293,6 +11293,7 @@
   width: 1px;
   height: 9px;
   flex: none;
+  margin-left: auto;
   background: var(--ed-rule);
 }
 
@@ -11304,7 +11305,7 @@
   display: flex;
   align-items: center;
   min-width: 0;
-  min-height: 74px;
+  min-height: 66px;
   padding-top: 1px;
 }
 
@@ -12017,16 +12018,24 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 
   .issue-widget-editorial .issue-clock-editorial {
     margin-bottom: 2px;
-    padding-top: 2px;
+    padding-top: 0;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial-head {
+    min-height: 11px;
   }
 
   .issue-widget-editorial .issue-clock-editorial-dial {
-    min-height: 58px;
+    min-height: 50px;
     padding-top: 0;
   }
 
   .issue-widget-editorial .issue-clock-editorial-glyphs {
-    height: 56px;
+    height: 48px;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial-meta {
+    margin: 0;
   }
 
   .issue-widget-editorial .issue-clock-editorial-codes {

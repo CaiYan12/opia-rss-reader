@@ -107,9 +107,6 @@ export function EditorialClock({ active, settings, compact = false, showCapsuleS
     <div className="issue-clock issue-clock-editorial issue-widget-editorial-clock" role="group" aria-label="本地时钟">
       <div className="issue-clock-editorial-head">
         <p className="issue-clock-editorial-label"><Starburst />LOCAL TIME</p>
-        <p className="issue-clock-editorial-meta">
-          {settings.showZone && <><span>{zone}</span><i aria-hidden="true" /><span>{utc}</span></>}
-        </p>
       </div>
       <div className="issue-clock-editorial-dial">
         <time className="issue-clock-editorial-time" dateTime={now.toISOString()}>
@@ -125,6 +122,13 @@ export function EditorialClock({ active, settings, compact = false, showCapsuleS
           </span>
         )}
       </div>
+      {settings.showZone && (
+        <p className="issue-clock-editorial-meta">
+          <span>{zone}</span>
+          <i aria-hidden="true" />
+          <span>{utc}</span>
+        </p>
+      )}
     </div>
   )
 }

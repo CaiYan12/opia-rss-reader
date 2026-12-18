@@ -10830,86 +10830,106 @@
     inset 0 1px 0 rgba(255, 255, 255, 0.92);
 }
 
-/* ---- 阅读小组件（杂志编辑式 · 时钟单开，2026-12-13，T01） ----
-   T01 只定义刊纸、收起入口与时钟，分类采用的 A 参考为
-   .scratch/editorial/evidence/T01/ 下的原型画面。共享的 224px 根容器与右侧留白判定
-   保持不变，时钟单开时让纸面从根容器左缘收进到实际读数宽。 */
+/* ---- 阅读小组件（杂志编辑式 · 原型 A 对等，2026-12-18，T07） ----
+   视觉基准：.scratch/editorial/evidence/T07/2026-12-18-a-parity/ 与
+   原型 A 的 local-time / issue-index / capsule 画面。根宽与共享判定仍为 224px，
+   纸面在根内右缩 2px；这里只限定 Editorial 自己的纸张、时钟、日历、收起键与胶囊。 */
 .issue-widget-editorial {
-  --ed-paper: #fbf8f0;
-  --ed-ink: #1e1b17;
-  --ed-quiet: #6e675c;
+  --ed-paper: #fbf9f4;
+  --ed-card: #fff;
+  --ed-rule: #d8d2c4;
+  --ed-ink: #14120e;
+  --ed-text: #2e2b24;
+  --ed-quiet: #6e6a5e;
   --ed-red: #8a2f2b;
-  --ed-rule: #d2c8b8;
-  --ed-crease: #f2ebe0;
-  --ed-serif: 'Bodoni 72', 'Didot', 'Baskerville', 'Times New Roman', Georgia, serif;
-  --ed-label: 'Helvetica Neue', 'Segoe UI', Arial, sans-serif;
+  --ed-on-accent: #faf6ee;
+  --ed-link: #7a2825;
+  --ed-lead: #f4f0e6;
+  --ed-focus: #8a2f2b;
+  --ed-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman', serif;
+  --ed-label: 'Helvetica Neue', Helvetica, 'Segoe UI', 'Noto Sans SC', sans-serif;
   --ease-out: cubic-bezier(.22, .8, .28, 1);
   height: fit-content;
   transform-origin: top right;
 }
 
 .issue-widget-editorial[data-issue-widget-variant='editorial-dark'] {
-  --ed-paper: #1b1916;
-  --ed-ink: #f0eadf;
-  --ed-quiet: #afa697;
-  --ed-red: #d78779;
-  --ed-rule: #51483d;
-  --ed-crease: #29251f;
+  --ed-paper: #131210;
+  --ed-card: #1c1a17;
+  --ed-rule: #35312a;
+  --ed-ink: #ede8dd;
+  --ed-text: #c5bfb2;
+  --ed-quiet: #8b8577;
+  --ed-red: #c86b5f;
+  --ed-on-accent: #161310;
+  --ed-link: #cf7d6f;
+  --ed-lead: #1e1c18;
+  --ed-focus: #d08a7d;
 }
 
 .issue-widget-editorial .issue-widget-panel {
+  position: absolute;
+  top: 0;
+  right: 0;
   display: flex;
   flex-direction: column;
-  top: 6px;
-  width: 236px;
-  height: fit-content;
-  min-width: 208px;
-  max-height: calc(100% - 30px);
-  margin-left: auto;
-  padding: 1px;
-  overflow-x: hidden;
-  overflow-y: hidden;
+  width: 224px;
+  max-width: 224px;
+  height: auto;
+  min-width: 0;
+  max-height: calc(var(--reading-stage-height, 100vh) - 58px);
+  margin: 0;
+  padding: 0;
+  overflow: hidden;
   overscroll-behavior: contain;
-  scrollbar-width: thin;
-  border: 1px solid var(--ed-rule);
-  border-radius: 1px;
+  border: 0;
+  border-radius: 0;
   color: var(--ed-ink);
-  background: transparent;
+  background: none;
   background-image: none;
+  box-shadow: none;
   isolation: isolate;
-  scrollbar-color: var(--ed-rule) transparent;
+  scrollbar-width: thin;
+  scrollbar-color: transparent transparent;
   clip-path: inset(0);
   transform: none;
   transform-origin: top right;
   transition: none;
 }
 
-.issue-widget-editorial .issue-widget-editorial-surface {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  pointer-events: none;
-  background: var(--ed-paper);
+.issue-widget-editorial .issue-widget-editorial-sheet {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+  width: auto;
+  margin: 6px 2px 8px 0;
+  padding: 0;
+  overflow: hidden;
+  isolation: isolate;
+  color: var(--ed-ink);
+  background: var(--ed-card);
   background-image:
-    linear-gradient(100deg, transparent 12%, rgb(122 83 48 / .023) 52%, transparent 86%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .39 0 0 0 0 .35 0 0 0 0 .3 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23g)'/%3E%3C/svg%3E");
+    linear-gradient(100deg, transparent 0%, rgb(127 99 61 / .025) 48%, transparent 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .42 0 0 0 0 .38 0 0 0 0 .32 0 0 0 .022 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.55'/%3E%3C/svg%3E");
+  border: 1px solid var(--ed-rule);
   box-shadow:
-    0 8px 18px rgb(35 27 17 / .12),
-    1px 2px 0 rgb(95 82 66 / .06),
-    inset 0 0 0 1px rgb(255 254 246 / .65);
+    0 5px 10px rgb(19 18 16 / .09),
+    inset 0 0 0 1px rgb(255 255 255 / .5);
 }
 
-.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-editorial-surface {
+.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-editorial-sheet {
   background-image:
-    linear-gradient(100deg, transparent 12%, rgb(255 225 179 / .022) 52%, transparent 86%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='g'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .74 0 0 0 0 .64 0 0 0 .06 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23g)'/%3E%3C/svg%3E");
+    linear-gradient(100deg, transparent 0%, rgb(255 230 186 / .025) 48%, transparent 100%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='96' height='96'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.88' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .76 0 0 0 0 .68 0 0 0 .03 0'/%3E%3C/filter%3E%3Crect width='96' height='96' filter='url(%23n)' opacity='.52'/%3E%3C/svg%3E");
   box-shadow:
-    0 9px 20px rgb(0 0 0 / .34),
-    1px 0 0 rgb(69 60 49 / .65),
-    inset 0 0 0 1px rgb(250 236 212 / .035);
+    0 5px 14px #0007,
+    inset 0 0 0 1px rgb(255 244 222 / .035);
 }
 
 .issue-widget.issue-widget-editorial[data-expanded='true'] .issue-widget-panel {
+  position: relative;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -10919,6 +10939,7 @@
 }
 
 .issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-panel {
+  position: absolute;
   opacity: 0;
   visibility: hidden;
   pointer-events: none;
@@ -10947,24 +10968,32 @@
     visibility 0s 190ms;
 }
 
-/* 书眉双线独立成层：从右侧固定点向左伸展，缩放的是装饰线而不是纸面或文字。 */
 .issue-widget-editorial .issue-widget-editorial-rules {
   position: absolute;
-  top: 0;
-  right: 0;
-  left: 0;
-  z-index: 0;
-  height: 36px;
+  top: 7px;
+  right: 11px;
+  left: 11px;
+  z-index: 2;
+  height: 6px;
+  box-sizing: border-box;
   pointer-events: none;
   opacity: 1;
+  border-top: 2px solid var(--ed-rule);
+  border-bottom: 1px solid var(--ed-rule);
+  background: none;
   transform: scaleX(1);
   transform-origin: right center;
-  background:
-    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 34px / calc(100% - 24px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
   transition: none;
+}
+
+.issue-widget-editorial .issue-widget-editorial-rules::before {
+  position: absolute;
+  top: -2px;
+  right: 0;
+  left: 7px;
+  border-top: 1px solid var(--ed-card);
+  opacity: .95;
+  content: '';
 }
 
 .issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-rules {
@@ -11037,6 +11066,9 @@
 
 /* 胶囊常挂载：展开初段淡出读数，收起末段再衔接回来；反向由 transition 从当前值接续。 */
 .issue-widget-editorial .issue-widget-editorial-capsule-wrap {
+  position: absolute;
+  top: 0;
+  right: 0;
   opacity: 1;
   visibility: visible;
   pointer-events: auto;
@@ -11050,6 +11082,8 @@
 }
 
 .issue-widget.issue-widget-editorial[data-editorial-motion='opening'] .issue-widget-editorial-capsule-wrap {
+  visibility: visible;
+  pointer-events: auto;
   transition:
     opacity 60ms var(--ease-out),
     visibility 0s 60ms;
@@ -11061,39 +11095,22 @@
     visibility 0s;
 }
 
-.issue-widget.issue-widget-editorial[data-expanded='true'] .issue-widget-capsule {
+.issue-widget-editorial[data-expanded='true'] .issue-widget-capsule {
   display: none;
 }
 
-.issue-widget.issue-widget-editorial[data-expanded='false'] .issue-widget-capsule,
-.issue-widget.issue-widget-editorial[data-expanded='true'][data-editorial-motion='opening'] .issue-widget-capsule {
+.issue-widget-editorial[data-expanded='false'] .issue-widget-capsule,
+.issue-widget-editorial[data-expanded='true'][data-editorial-motion='opening'] .issue-widget-capsule {
   display: flex;
   opacity: 1;
 }
 
-.issue-widget-editorial[data-expanded='true'] .issue-widget-panel {
-  top: 34px;
-  width: 100%;
-  max-width: 236px;
-  max-height: calc(var(--reading-stage-height, 100vh) - 58px);
-}
-
-.issue-widget-editorial .issue-widget-editorial-content {
-  position: relative;
-  display: flex;
-  flex: 1 1 auto;
-  flex-direction: column;
-  min-height: 0;
-}
-
 .issue-widget-editorial .issue-widget-editorial-content-body {
+  position: relative;
   flex: 1 1 auto;
   min-height: 0;
-}
-
-.issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content {
-  min-height: 0;
-  overflow: hidden;
+  box-sizing: border-box;
+  padding: 20px 11px 12px;
 }
 
 .issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content-body {
@@ -11123,166 +11140,172 @@
   background: color-mix(in srgb, var(--ed-ink) 44%, transparent);
 }
 
-/* 上下角标与双线仅在纸面内侧，不占排字空间。 */
-.issue-widget-editorial .issue-widget-panel::before,
-.issue-widget-editorial .issue-widget-panel::after {
+.issue-widget-editorial .issue-widget-editorial-end {
   position: absolute;
-  z-index: 1;
-  width: 19px;
-  height: 19px;
-  pointer-events: none;
-  content: '';
-}
-
-.issue-widget-editorial .issue-widget-panel::before {
-  top: 6px;
-  left: 7px;
-  border-top: 1px solid var(--ed-rule);
-  border-left: 1px solid var(--ed-rule);
-}
-
-.issue-widget-editorial .issue-widget-panel::after {
   right: 6px;
-  bottom: 6px;
+  bottom: 5px;
+  z-index: 2;
+  width: 14px;
+  height: 14px;
+  pointer-events: none;
   border-right: 1px solid var(--ed-rule);
   border-bottom: 1px solid var(--ed-rule);
 }
 
-.issue-widget-editorial .issue-widget-controls {
-  box-sizing: border-box;
-  height: 45px;
-  margin: 0;
-  padding: 0 9px 0 15px;
-  border-top: 0;
-  border-top: 2px solid var(--ed-ink);
-  background:
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
-    linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat,
-    linear-gradient(var(--ed-ink), var(--ed-ink)) 15px calc(100% - 1px) / calc(100% - 25px) 1px no-repeat;
-  border-bottom: 0;
-  color: var(--ed-ink);
-}
-
-.issue-widget-editorial .issue-widget-collapse-nocturne,
-.issue-widget-editorial .issue-widget-controls > button {
+.issue-widget-editorial .issue-widget-editorial-fold {
+  position: absolute;
+  top: 13px;
+  right: 8px;
+  z-index: 3;
   display: grid;
-  width: 25px;
-  height: 27px;
+  width: 27px;
+  height: 26px;
   box-sizing: border-box;
   padding: 0;
   place-items: center;
   color: var(--ed-red);
   border: 0;
+  border-radius: 0;
   outline: 1px solid transparent;
   outline-offset: 2px;
-  border-radius: 0;
-  background: var(--ed-paper);
+  background: var(--ed-card);
   cursor: pointer;
+  pointer-events: auto;
 }
 
-.issue-widget-editorial .issue-widget-controls > span {
-  color: var(--ed-ink);
-  font: 600 9px/1 var(--ed-label);
-  letter-spacing: .04em;
+.issue-widget-editorial .issue-widget-editorial-fold span {
+  display: block;
+  width: 13px;
+  border-top: 1.5px solid currentColor;
 }
 
-.issue-widget-editorial .issue-widget-controls {
-  justify-content: flex-end !important;
-}
-
-.issue-widget-editorial .issue-widget-controls > span {
-  position: absolute;
-  margin: 0;
-  top: 17px;
-  left: 15px;
-}
-
-.issue-widget-editorial .issue-widget-controls {
-  position: relative;
-}
-
-.issue-widget-editorial .issue-widget-controls > button svg {
-  width: 14px;
-  height: 14px;
-  stroke-width: 1.25;
-}
-
-.issue-widget-editorial .issue-widget-controls > button:focus {
-  outline: 2px solid var(--ed-red);
+.issue-widget-editorial .issue-widget-editorial-fold:focus-visible {
+  outline: 2px solid var(--ed-focus);
   outline-offset: 2px;
 }
 
-@media (hover: hover) and (pointer: fine) {
-  .issue-widget-editorial .issue-widget-controls > button:hover {
-    color: var(--ed-ink);
-    background: var(--ed-crease);
-  }
-}
-
+/* 本地时钟：A 的 59px 行高与 47px 实际雕刻数字，辅助列与独立时区行保持可读。 */
 .issue-widget-editorial .issue-clock-editorial {
   position: relative;
   box-sizing: border-box;
-  display: flex;
-  flex-direction: column;
-  margin: 0 13px 2px;
+  display: block;
   width: auto;
   height: auto;
-  padding: 6px 0 0;
-  border-bottom: 2px solid var(--ed-rule);
-  box-shadow: 0 7px 0 -6px var(--ed-rule);
-}
-
-.issue-widget-editorial .issue-widget-editorial-divider {
-  display: none;
+  margin: 0;
+  padding: 1px 0 11px;
+  border-bottom: 1px solid var(--ed-rule);
+  box-shadow: none;
 }
 
 .issue-widget-editorial .issue-clock-editorial-head {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 5px 9px;
-  min-height: 12px;
+  min-height: 8px;
+  margin: 0;
+  padding: 0;
 }
 
 .issue-widget-editorial .issue-clock-editorial-label {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   margin: 0;
-  color: var(--ed-red);
-  font: 700 8.5px/1 var(--ed-label);
-  letter-spacing: .18em;
+  color: var(--ed-quiet);
+  font: 700 8px/1 var(--ed-label);
+  letter-spacing: .19em;
   white-space: nowrap;
 }
 
 .issue-widget-editorial .issue-clock-star {
-  width: 10px;
-  height: 10px;
+  width: 11px;
+  height: 11px;
   flex: none;
   color: var(--ed-red);
   fill: currentColor;
 }
 
+.issue-widget-editorial .issue-clock-editorial-dial {
+  display: block;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.issue-widget-editorial .issue-clock-editorial-time {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  height: 59px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  color: var(--ed-ink);
+  white-space: nowrap;
+}
+
+.issue-widget-editorial .issue-clock-editorial-numerals {
+  display: block;
+  width: auto;
+  height: 47px;
+  flex: none;
+  overflow: visible;
+  fill: currentColor;
+}
+
+.issue-widget-editorial .issue-clock-editorial-codes {
+  align-self: center;
+  display: grid;
+  gap: 4px;
+  margin: 0;
+  padding: 0 0 3px 2px;
+  color: var(--ed-quiet);
+  font-family: var(--ed-label);
+  font-variant-numeric: tabular-nums;
+}
+
+.issue-widget-editorial .issue-clock-editorial-codes b {
+  display: block;
+  color: inherit;
+  font: 600 8px/1 var(--ed-label);
+  font-style: normal;
+  letter-spacing: .1em;
+}
+
+.issue-widget-editorial .issue-clock-editorial-codes em {
+  display: block;
+  color: inherit;
+  font: 13px/1 var(--ed-label);
+  font-style: normal;
+}
+
 .issue-widget-editorial .issue-clock-editorial-meta {
   display: flex;
   align-items: center;
-  gap: 5px;
+  gap: 6px;
   min-width: 0;
-  margin: 2px 0 2px;
+  margin: 0;
+  padding: 0;
   color: var(--ed-quiet);
-  font: 9px/1.25 var(--ed-label);
+  font: 10px/1.2 var(--ed-label);
   letter-spacing: .015em;
   font-variant-numeric: tabular-nums;
 }
 
 .issue-widget-editorial .issue-clock-editorial-meta span:first-child {
+  flex: 0 1 auto;
   min-width: 0;
-  max-width: 100px;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  direction: rtl;
+  text-align: left;
+}
+
+.issue-widget-editorial .issue-clock-editorial-meta i {
+  width: 1px;
+  height: 10px;
+  flex: none;
+  background: var(--ed-rule);
 }
 
 .issue-widget-editorial .issue-clock-editorial-meta span:last-child {
@@ -11290,151 +11313,56 @@
   white-space: nowrap;
 }
 
-.issue-widget-editorial .issue-clock-editorial-meta i {
-  width: 1px;
-  height: 9px;
-  flex: none;
-  margin-left: auto;
-  background: var(--ed-rule);
-}
-
-.issue-widget-editorial .issue-clock-editorial-meta:empty {
-  display: none;
-}
-
-.issue-widget-editorial .issue-clock-editorial-dial {
-  display: flex;
-  align-items: center;
-  min-width: 0;
-  min-height: 66px;
-  padding-top: 1px;
-}
-
-.issue-widget-editorial .issue-clock-editorial-time {
-  display: block;
-  min-width: 0;
-  margin-left: 2px;
-  color: var(--ed-ink);
-}
-
-.issue-widget-editorial .issue-clock-editorial-glyphs {
-  display: flex;
-  align-items: center;
-  margin-left: -2px;
-  height: 66px;
-  white-space: nowrap;
-}
-
-.issue-widget-editorial .issue-clock-editorial-glyphs svg {
-  display: block;
-  width: 24px;
-  height: 48px;
-  overflow: visible;
-  fill: currentColor;
-  stroke: currentColor;
-  stroke: none;
-  stroke-linejoin: round;
-}
-
-.issue-widget-editorial .issue-clock-digital-colon {
-  width: 7px !important;
-  margin: 0 1px;
-  fill: var(--ed-red) !important;
-  stroke: none !important;
-}
-
-.issue-widget-editorial .issue-clock-editorial-codes {
-  align-self: center;
-  display: grid;
-  min-width: 23px;
-  gap: 5px;
-  margin: 0 0 0 4px;
-  color: var(--ed-quiet);
-  font: 10px/1 var(--ed-label);
-  letter-spacing: .03em;
-  font-variant-numeric: tabular-nums;
-}
-
-.issue-widget-editorial .issue-clock-editorial-codes b {
-  display: block;
-  color: var(--ed-red);
-  font-size: 8px;
-  font-weight: 700;
-  letter-spacing: .06em;
-  font-style: normal;
-}
-
-.issue-widget-editorial .issue-clock-editorial-codes em {
-  display: block;
-  min-height: 10px;
-  color: var(--ed-ink);
-  font-style: normal;
-  font: 10px/1 var(--ed-label);
+.issue-widget-editorial[data-clock-only='true'] .issue-widget-editorial-content-body {
+  padding-top: 15px;
+  padding-bottom: 10px;
 }
 
 .issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial {
-  margin-bottom: 4px;
-  padding-bottom: 3px;
+  padding-bottom: 4px;
+  border-bottom: 0;
 }
 
-.issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial-glyphs {
-  height: 72px;
+.issue-widget-editorial .issue-widget-editorial-divider {
+  display: none;
 }
 
-.issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial-glyphs svg {
-  width: 28px;
-  height: 57px;
-}
-
-.issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial-dial {
-  min-height: 69px;
-}
-
-/* 期号索引（T02）：月份刊头与七列日期共用同一张刊纸，翻月键内嵌在刊头右端。 */
+/* 期号日历：月份刊头、七列日期与空月旁注都落在同一张纸面内衬里。 */
 .issue-widget-editorial .issue-calendar-editorial {
   position: relative;
   box-sizing: border-box;
-  margin-top: 0;
   width: auto;
-  padding: 0 13px 14px;
+  margin-top: 12px;
+  padding: 9px 0 0;
   color: var(--ed-ink);
-  border-top: 0;
+  border: 0;
 }
 
-.issue-widget-editorial .issue-widget-panel {
-  display: flex;
-  flex-direction: column;
-}
-
-.issue-widget-editorial .issue-widget-controls,
-.issue-widget-editorial .issue-widget-editorial-clock,
-.issue-widget-editorial .issue-widget-editorial-index {
-  flex: none;
-}
-
-.issue-widget-editorial .issue-widget-editorial-clock,
-.issue-widget-editorial .issue-widget-editorial-index {
-  display: block;
+.issue-widget-editorial[data-calendar-only='true'] .issue-widget-editorial-content-body {
+  padding-top: 21px;
 }
 
 .issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial {
-  margin-top: 0;
-  padding-top: 10px;
-  padding-bottom: 19px;
-  border-top: 0;
+  margin-top: 9px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-legend {
-  position: relative;
+  position: absolute;
+  top: 0;
+  left: 10px;
   display: flex;
   align-items: center;
-  gap: 5px;
-  height: 20px;
+  gap: 6px;
   box-sizing: border-box;
-  padding: 6px 0 0;
+  height: auto;
+  margin: 0;
+  padding: 0 5px;
   color: var(--ed-quiet);
+  background: var(--ed-card);
   font: 700 7px/1 var(--ed-label);
   letter-spacing: .16em;
+  white-space: nowrap;
+  transform: translateY(-50%);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-diamond {
@@ -11448,13 +11376,9 @@
 
 .issue-widget-editorial .issue-calendar-editorial-header {
   display: flex;
-  height: 43px;
+  height: 51px;
   align-items: center;
   justify-content: space-between;
-}
-
-.issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial-header {
-  height: 50px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-month {
@@ -11462,39 +11386,31 @@
   min-width: 0;
   align-items: center;
   gap: 4px;
-  text-align: left;
   color: var(--ed-red);
+  text-align: left;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-number {
   display: inline-block;
-  font: italic 32px/.9 var(--ed-serif);
+  font: italic 38px/.9 var(--ed-serif);
   font-variant-numeric: lining-nums;
-  letter-spacing: -.06em;
+  letter-spacing: -.07em;
   white-space: nowrap;
 }
 
-.issue-widget-editorial .issue-calendar-editorial-month {
-  gap: 7px;
-}
-
-.issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial-number {
-  font-size: 38px;
-}
-
 .issue-widget-editorial .issue-calendar-editorial-slash {
-  width: 4px;
-  height: 21px;
+  width: 8px;
+  height: 26px;
   flex: none;
-  border-left: 1px solid var(--ed-red);
-  transform: skewX(-16deg);
+  color: var(--ed-red);
+  fill: currentColor;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-name {
   display: grid;
   min-width: 0;
-  gap: 5px;
-  padding-left: 4px;
+  gap: 4px;
+  padding-left: 1px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-name b {
@@ -11508,7 +11424,7 @@
 
 .issue-widget-editorial .issue-calendar-editorial-name span {
   color: var(--ed-quiet);
-  font: 10px/1 var(--ed-label);
+  font: 11px/1 var(--ed-label);
   font-style: normal;
   font-synthesis: none;
   letter-spacing: .12em;
@@ -11517,14 +11433,14 @@
 .issue-widget-editorial .issue-calendar-editorial-nav {
   display: flex;
   align-self: flex-start;
-  gap: 0;
-  padding-top: 0;
+  gap: 1px;
+  padding-top: 5px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-nav button {
   display: grid;
-  width: 27px;
-  height: 25px;
+  width: 29px;
+  height: 29px;
   margin: 0;
   padding: 0;
   place-items: center;
@@ -11532,15 +11448,15 @@
   border: 0;
   border-radius: 0;
   outline: 1px solid transparent;
-  outline-offset: 1px;
+  outline-offset: 2px;
   background: transparent;
   cursor: pointer;
-  transition: color 120ms var(--ease-out), transform 120ms var(--ease-out);
+  transition: color 140ms var(--ease-out), transform 140ms var(--ease-out);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-nav button:focus-visible {
-  outline: 2px solid var(--ed-red);
-  outline-offset: 1px;
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 2px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-nav button:disabled {
@@ -11553,7 +11469,7 @@
 }
 
 .issue-widget-editorial .issue-calendar-editorial-nav button:enabled:active {
-  transform: scale(.9);
+  transform: scale(.94);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-arrow {
@@ -11569,7 +11485,7 @@
 }
 
 .issue-widget-editorial .issue-calendar-editorial-week {
-  height: 20px;
+  height: 21px;
   align-items: center;
   color: var(--ed-quiet);
   border-bottom: 1px solid var(--ed-rule);
@@ -11577,29 +11493,31 @@
 }
 
 .issue-widget-editorial .issue-calendar-editorial-grid {
-  grid-auto-rows: 25px;
-  row-gap: 0;
-  padding-top: 7px;
+  grid-auto-rows: 29px;
+  row-gap: 1px;
   align-items: center;
+  padding-top: 4px;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-day {
   position: relative;
   display: grid;
   width: 25px;
-  height: 24px;
+  height: 26px;
   box-sizing: border-box;
   padding: 0;
   place-items: center;
   justify-self: center;
   color: var(--ed-ink);
-  border: 0;
+  border: 1px solid transparent;
   border-radius: 0;
   outline: 1px solid transparent;
   outline-offset: 2px;
   background: transparent;
-  font: 600 14px/1 var(--ed-serif);
+  font: 14px/1 Georgia, 'Noto Serif SC', serif;
+  font-weight: 600;
   font-variant-numeric: lining-nums tabular-nums;
+  cursor: default;
   transition: color 120ms var(--ease-out), background-color 120ms var(--ease-out);
 }
 
@@ -11613,7 +11531,7 @@
   transition: color 150ms var(--ease-out), background-color 150ms var(--ease-out);
 }
 
-button.issue-widget-editorial .issue-calendar-editorial-day {
+.issue-widget-editorial button.issue-calendar-editorial-day {
   cursor: pointer;
 }
 
@@ -11623,24 +11541,31 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 }
 
 .issue-widget-editorial .issue-calendar-editorial-current {
-  color: var(--ed-paper);
+  color: var(--ed-on-accent);
+  border-color: var(--ed-red);
   background: var(--ed-red);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-today-mark {
   position: absolute;
-  right: 6px;
-  bottom: 2px;
-  left: 6px;
-  height: 1px;
+  bottom: 1px;
+  left: 50%;
   z-index: 1;
-  background: var(--ed-red);
-  visibility: visible;
+  width: 8px;
+  height: 0;
   pointer-events: none;
+  visibility: visible;
+  border-bottom: 1.5px solid var(--ed-red);
+  background: transparent;
+  transform: translateX(-50%);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-current .issue-calendar-editorial-today-mark {
-  background: var(--ed-paper);
+  bottom: 2px;
+  width: 5px;
+  height: 1px;
+  border: 0;
+  background: var(--ed-on-accent);
 }
 
 .issue-widget-editorial .issue-calendar-editorial-day {
@@ -11648,19 +11573,19 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 }
 
 .issue-widget-editorial .issue-calendar-editorial-day:focus-visible {
-  outline: 1px solid var(--ed-red);
-  outline-offset: 2px;
+  outline: 2px solid var(--ed-focus);
+  outline-offset: 1px;
 }
 
 @media (hover: hover) and (pointer: fine) {
   .issue-widget-editorial button.issue-calendar-editorial-day:hover {
     color: var(--ed-red);
-    background: var(--ed-crease);
+    background: var(--ed-lead);
   }
 
   .issue-widget-editorial button.issue-calendar-editorial-current:hover {
-    color: var(--ed-paper);
-    background: var(--ed-red);
+    color: var(--ed-on-accent);
+    background: var(--ed-link);
   }
 }
 
@@ -11668,16 +11593,23 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   display: flex;
   align-items: center;
   gap: 7px;
-  margin: 3px 1px 1px;
+  margin: 4px 1px 1px;
   padding-top: 7px;
   color: var(--ed-quiet);
   border-top: 1px solid var(--ed-rule);
   font: 10px/1 var(--ed-label);
-  letter-spacing: .06em;
+  letter-spacing: .08em;
 }
 
+.issue-widget-editorial .issue-calendar-editorial-empty .issue-clock-star {
+  width: 9px;
+  height: 9px;
+}
+
+/* 收起胶囊：72×28 / 52×28 / 28×28 三档；纸面只留接触阴影与左侧朱线。 */
 .issue-widget-editorial .issue-widget-capsule {
   position: relative;
+  z-index: 2;
   display: flex;
   width: 72px;
   height: 28px;
@@ -11687,40 +11619,24 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   justify-content: center;
   gap: 2px;
   margin: 0 0 0 auto;
-  padding: 3px 4px 4px;
+  padding: 2px 4px;
   overflow: hidden;
   color: var(--ed-ink);
   border: 1px solid var(--ed-rule);
   border-radius: 1px;
-  background: var(--ed-paper);
-  background-image:
-    linear-gradient(102deg, rgb(255 255 255 / .34), transparent 42%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .39 0 0 0 0 .35 0 0 0 0 .3 0 0 0 .055 0'/%3E%3C/filter%3E%3Crect width='64' height='32' filter='url(%23c)'/%3E%3C/svg%3E");
+  background: var(--ed-card);
+  background-image: none;
   box-shadow:
     inset 2px 0 0 var(--ed-red),
-    inset 0 1px 0 rgb(255 255 255 / .46),
-    0 2px 0 rgb(78 62 45 / .065),
-    0 3px 5px rgb(35 27 17 / .12);
-  font: 600 13px/1 var(--ed-serif);
+    0 2px 5px #0002;
+  font: 13px/.95 Georgia, 'Times New Roman', serif;
   font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: -.035em;
+  letter-spacing: -.04em;
+  cursor: pointer;
   transition:
-    border-color 140ms var(--ease-out),
     color 140ms var(--ease-out),
-    box-shadow 140ms var(--ease-out),
     background-color 140ms var(--ease-out),
-    transform 120ms var(--ease-out);
-}
-
-.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-capsule {
-  background-image:
-    linear-gradient(102deg, rgb(255 236 207 / .055), transparent 43%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='64' height='32'%3E%3Cfilter id='c'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='1.2' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .8 0 0 0 0 .74 0 0 0 0 .64 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='64' height='32' filter='url(%23c)'/%3E%3C/svg%3E");
-  box-shadow:
-    inset 2px 0 0 var(--ed-red),
-    inset 0 1px 0 rgb(255 243 224 / .055),
-    0 2px 0 rgb(0 0 0 / .24),
-    0 3px 6px rgb(0 0 0 / .28);
+    box-shadow 140ms var(--ease-out);
 }
 
 .issue-widget-editorial[data-clock-only='true'] .issue-widget-capsule {
@@ -11735,260 +11651,131 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   padding: 3px;
 }
 
-.issue-widget-editorial[data-calendar-only='true'] .issue-widget-capsule::before {
-  width: 5px;
-}
-
-.issue-widget-editorial-fold {
-  position: relative;
-  z-index: 1;
-  flex: none;
-  display: block;
-  width: 100%;
-  height: 36px;
-  margin: 0;
-  padding: 0;
-  color: var(--ed-red);
-  border: 0;
-  outline: 1px solid transparent;
-  outline-offset: -3px;
-  border-radius: 0;
-  background: none;
-  cursor: pointer;
-  pointer-events: auto;
-}
-
-.issue-widget-editorial-fold:focus-visible {
-  outline-color: var(--ed-red);
-}
-
-.issue-widget-editorial-head {
-  position: absolute;
-  top: 0;
-  right: 0;
-  z-index: 30;
-  width: 72px;
-  height: 28px;
-  pointer-events: none;
-}
-
-.issue-widget-editorial-fold::before {
-  position: absolute;
-  top: 13px;
-  right: 11px;
-  z-index: 1;
-  content: '';
-  width: 12px;
-  height: 7px;
-  border-top: 1px solid currentColor;
-  border-right: 1px solid currentColor;
-  border-bottom: 1px solid currentColor;
-}
-
-.issue-widget-editorial-fold::after {
+.issue-widget-editorial .issue-widget-editorial-capsule-line {
   position: absolute;
   top: 3px;
-  right: 4px;
-  width: 26px;
-  height: 28px;
-  border: 1px solid var(--ed-rule);
-  background: var(--ed-paper);
+  left: 8px;
+  display: block;
+  width: 5px;
+  height: 1px;
+  pointer-events: none;
+  border-top: 1px solid var(--ed-red);
+  transition: width 180ms var(--ease-out);
+}
+
+.issue-widget-editorial .issue-widget-editorial-capsule-line::after {
+  position: absolute;
+  top: 1px;
+  left: 0;
+  display: block;
+  width: 100%;
+  border-top: 1px solid var(--ed-red);
   content: '';
+}
+
+.issue-widget-editorial[data-calendar-only='true'] .issue-widget-editorial-capsule-line {
+  left: 5px;
+}
+
+.issue-widget-editorial .issue-widget-editorial-capsule-corner {
+  position: absolute;
+  right: 3px;
+  bottom: 3px;
+  display: block;
+  width: 5px;
+  height: 5px;
   pointer-events: none;
+  border-right: 1px solid var(--ed-quiet);
+  border-bottom: 1px solid var(--ed-quiet);
+  transform-origin: center;
+  transition: transform 160ms var(--ease-out), border-color 140ms var(--ease-out);
 }
 
-.issue-widget-editorial[data-expanded='false'] .issue-widget-editorial-head {
-  visibility: hidden;
-  pointer-events: none;
-}
-
-.issue-widget-editorial .issue-widget-editorial-calendar-mark {
-  width: 12px;
-  height: 12px;
-  overflow: visible;
-  fill: currentColor;
-}
-
-.issue-widget-editorial[data-calendar-only='true'] .issue-widget-editorial-calendar-mark {
-  width: 17px;
-  height: 17px;
-  color: var(--ed-ink);
-}
-
-.issue-widget-editorial .issue-widget-editorial-calendar-mark {
-  flex: none;
-}
-
-.issue-widget-editorial .issue-widget-editorial-calendar-mark path {
-  fill: none;
-  stroke: currentColor;
-  stroke-width: 1.3px;
-  stroke-linecap: square;
-}
-
-.issue-widget-editorial .issue-widget-editorial-calendar-mark .issue-widget-editorial-calendar-current {
-  fill: var(--ed-red);
-}
-
-.issue-widget-editorial .issue-widget-capsule > span {
-  color: inherit;
-}
-
-.issue-widget-editorial .issue-widget-capsule > span[id] {
+.issue-widget-editorial .issue-widget-editorial-capsule-clock {
   display: flex;
-}
-
-.issue-widget-editorial .issue-widget-capsule time {
-  white-space: nowrap;
+  min-width: 0;
+  align-items: center;
 }
 
 .issue-widget-editorial .issue-clock-editorial-compact-time {
   display: flex;
   align-items: center;
-  gap: 1px;
+  gap: 2px;
+  min-width: 0;
+  color: var(--ed-ink);
+  white-space: nowrap;
 }
 
 .issue-widget-editorial .issue-clock-editorial-compact-time .issue-clock-star {
   width: 7px;
   height: 7px;
-  color: var(--ed-red);
 }
 
 .issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial-compact-time {
-  margin-right: 1px;
+  gap: 1px;
 }
 
 .issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial-compact-time .issue-clock-star {
-  width: 7px;
-  height: 7px;
+  width: 6px;
+  height: 6px;
 }
 
-.issue-widget-editorial .issue-clock-editorial-compact-digits {
+.issue-widget-editorial .issue-editorial-mini-digits {
   display: flex;
   align-items: center;
-  height: 19px;
   color: var(--ed-ink);
-  font: 600 13.5px/.95 var(--ed-serif);
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 400;
+  line-height: .95;
   font-variant-numeric: lining-nums tabular-nums;
-  letter-spacing: -.045em;
+  letter-spacing: -.04em;
+  white-space: nowrap;
 }
 
-.issue-widget-editorial .issue-clock-editorial-compact-digits i,
-.issue-widget-editorial .issue-clock-editorial-compact-digits b {
+.issue-widget-editorial .issue-editorial-mini-colon {
   position: relative;
   display: block;
-  width: 4px;
+  width: 5px;
   height: 10px;
   flex: none;
+  font-style: normal;
 }
 
-.issue-widget-editorial .issue-clock-editorial-compact-digits i {
-  margin: 0 -1px;
-}
-
-.issue-widget-editorial .issue-clock-editorial-compact-digits b {
-  margin: 0 -1px;
-}
-
-.issue-widget-editorial .issue-clock-editorial-compact-digits i::before,
-.issue-widget-editorial .issue-clock-editorial-compact-digits i::after,
-.issue-widget-editorial .issue-clock-editorial-compact-digits b::before,
-.issue-widget-editorial .issue-clock-editorial-compact-digits b::after {
+.issue-widget-editorial .issue-editorial-mini-colon::before,
+.issue-widget-editorial .issue-editorial-mini-colon::after {
   position: absolute;
-  left: 1px;
+  left: 2px;
   width: 2px;
   height: 2px;
   background: var(--ed-red);
-  transform: rotate(45deg);
   content: '';
+  transform: rotate(45deg);
 }
 
-.issue-widget-editorial .issue-clock-editorial-compact-digits i::before,
-.issue-widget-editorial .issue-clock-editorial-compact-digits b::before {
+.issue-widget-editorial .issue-editorial-mini-colon::before {
   top: 1px;
 }
 
-.issue-widget-editorial .issue-clock-editorial-compact-digits i::after,
-.issue-widget-editorial .issue-clock-editorial-compact-digits b::after {
+.issue-widget-editorial .issue-editorial-mini-colon::after {
   bottom: 1px;
 }
 
 .issue-widget-editorial .issue-widget-editorial-slash {
   width: 4px;
-  height: 17px;
-  margin: 0 1px 0 0;
+  height: 11px;
   flex: none;
   color: var(--ed-red);
   fill: currentColor;
 }
 
-.issue-widget-editorial .issue-widget-capsule::before {
-  position: absolute;
-  top: 3px;
-  left: 7px;
-  width: 8px;
-  height: 1px;
-  overflow: hidden;
-  border-top: 1px solid var(--ed-red);
-  box-shadow: 0 1px 0 var(--ed-red);
-  content: '';
-  transition: width 140ms var(--ease-out), border-color 140ms var(--ease-out);
-}
-
-.issue-widget-editorial .issue-widget-capsule::after {
-  position: absolute;
-  right: 3px;
-  bottom: 3px;
-  width: 5px;
-  height: 5px;
-  border-right: 1px solid var(--ed-quiet);
-  border-bottom: 1px solid var(--ed-quiet);
-  content: '';
-  transition: transform 140ms var(--ease-out), border-color 140ms var(--ease-out);
-}
-
-@media (hover: hover) and (pointer: fine) {
-  .issue-widget-editorial .issue-widget-capsule:hover {
-    background-color: var(--ed-crease);
-    border-color: color-mix(in srgb, var(--ed-rule) 72%, var(--ed-red));
-    box-shadow:
-      inset 2px 0 0 var(--ed-red),
-      inset 0 1px 0 rgb(255 255 255 / .58),
-      0 2px 0 rgb(78 62 45 / .055),
-      0 3px 4px rgb(35 27 17 / .14);
-  }
-
-  .issue-widget-editorial .issue-widget-capsule:hover::before {
-    width: 58px;
-  }
-
-  .issue-widget-editorial[data-clock-only='true'] .issue-widget-capsule:hover::before {
-    width: 38px;
-  }
-
-  .issue-widget-editorial[data-calendar-only='true'] .issue-widget-capsule:hover::before {
-    width: 16px;
-  }
-
-  .issue-widget-editorial .issue-widget-capsule:hover::after {
-    border-color: var(--ed-red);
-    transform: rotate(-45deg) scale(.82);
-  }
-}
-
-.issue-widget-editorial .issue-widget-capsule:active {
-  border-color: color-mix(in srgb, var(--ed-rule) 72%, var(--ed-red));
-  box-shadow:
-    inset 2px 0 0 var(--ed-red),
-    inset 1px 0 0 rgb(255 255 255 / .22),
-    inset 0 1px 2px rgb(35 27 17 / .15),
-    0 1px 1px rgb(35 27 17 / .08);
-  transform: translateY(1px) scale(.994);
-}
-
-.issue-widget-editorial .issue-widget-capsule:active::before {
-  width: 9px;
-  border-color: color-mix(in srgb, var(--ed-red) 76%, var(--ed-rule));
+.issue-widget-editorial .issue-widget-editorial-calendar-mark {
+  width: 12px;
+  height: 12px;
+  flex: none;
+  overflow: visible;
+  color: var(--ed-ink);
 }
 
 .issue-widget-editorial .issue-widget-capsule:focus {
@@ -11997,69 +11784,67 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
 }
 
 .issue-widget-editorial .issue-widget-capsule:focus-visible {
-  outline: 1px solid var(--ed-red);
+  outline: 2px solid var(--ed-focus);
   outline-offset: 2px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .issue-widget-editorial .issue-widget-capsule:hover .issue-widget-editorial-capsule-line::after {
+    width: 68%;
+  }
+
+  .issue-widget-editorial .issue-widget-capsule:hover .issue-widget-editorial-capsule-corner {
+    border-color: var(--ed-red);
+    transform: rotate(-45deg) scale(.76);
+  }
 }
 
 /* 矮窗先压缩非必要纵向留白，再把滚动留在内容体内；顶部双线与收起键保持固定。 */
 @media (max-height: 560px) {
-  .issue-widget-editorial-fold {
-    height: 31px;
-    background: none;
-  }
-
-  .issue-widget-editorial .issue-widget-editorial-rules {
-    height: 31px;
-    background:
-      linear-gradient(var(--ed-ink), var(--ed-ink)) 15px 29px / calc(100% - 24px) 1px no-repeat,
-      linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 5px / calc(100% - 25px) 1px no-repeat,
-      linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 7px / calc(100% - 39px) 1px no-repeat,
-      linear-gradient(var(--ed-rule), var(--ed-rule)) 15px 9px / calc(100% - 26px) 1px no-repeat;
-  }
-
-  .issue-widget-editorial .issue-clock-editorial {
-    margin-bottom: 2px;
-    padding-top: 0;
-  }
-
-  .issue-widget-editorial .issue-clock-editorial-head {
-    min-height: 11px;
-  }
-
-  .issue-widget-editorial .issue-clock-editorial-dial {
-    min-height: 50px;
-    padding-top: 0;
-  }
-
-  .issue-widget-editorial .issue-clock-editorial-glyphs {
-    height: 48px;
-  }
-
-  .issue-widget-editorial .issue-clock-editorial-meta {
-    margin: 0;
-  }
-
-  .issue-widget-editorial .issue-calendar-editorial {
+  .issue-widget-editorial .issue-widget-editorial-content-body {
+    padding-top: 10px;
     padding-bottom: 4px;
   }
 
-  .issue-widget-editorial .issue-calendar-editorial-legend {
-    height: 11px;
-    padding-top: 2px;
+  .issue-widget-editorial[data-clock-only='true'] .issue-widget-editorial-content-body {
+    padding-top: 10px;
+    padding-bottom: 4px;
+  }
+
+  .issue-widget-editorial .issue-clock-editorial {
+    padding-bottom: 2px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial {
+    margin-top: 4px;
+    padding-top: 3px;
+  }
+
+  .issue-widget-editorial[data-calendar-only='true'] .issue-calendar-editorial {
+    margin-top: 4px;
   }
 
   .issue-widget-editorial .issue-calendar-editorial-header {
-    height: 36px;
+    height: 38px;
   }
 
   .issue-widget-editorial .issue-calendar-editorial-week {
-    height: 18px;
+    height: 17px;
   }
 
   .issue-widget-editorial .issue-calendar-editorial-grid {
-    padding-top: 1px;
+    grid-auto-rows: 25px;
+    row-gap: 0;
+    padding-top: 2px;
+  }
+
+  .issue-widget-editorial .issue-calendar-editorial-day {
+    width: 24px;
+    height: 24px;
+    font-size: 13px;
   }
 }
+
 @media (prefers-reduced-motion: reduce) {
   .issue-widget-editorial .issue-widget-panel,
   .issue-widget-editorial .issue-widget-editorial-rules,
@@ -12091,16 +11876,12 @@ button.issue-widget-editorial .issue-calendar-editorial-day {
   }
 
   .issue-widget-editorial .issue-widget-capsule,
-  .issue-widget-editorial .issue-widget-capsule::before,
-  .issue-widget-editorial .issue-widget-capsule::after {
+  .issue-widget-editorial .issue-widget-editorial-capsule-line,
+  .issue-widget-editorial .issue-widget-editorial-capsule-corner {
     transition: none !important;
   }
 
-  .issue-widget-editorial .issue-widget-capsule:hover::after {
-    transform: none;
-  }
-
-  .issue-widget-editorial .issue-widget-capsule:active {
+  .issue-widget-editorial .issue-widget-capsule:hover .issue-widget-editorial-capsule-corner {
     transform: none;
   }
 }

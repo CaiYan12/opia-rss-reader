@@ -105,7 +105,7 @@ const readEditorialLayout = (page: Page) =>
     const label = clock
       ? [...clock.querySelectorAll('p')].find((node) => node.textContent?.includes('LOCAL TIME'))
       : null
-    const digits = clock?.querySelector<HTMLElement>('time [aria-hidden="true"]:has(svg)')
+    const digits = clock?.querySelector<HTMLElement>('time svg[aria-hidden="true"]')
     const calendar = paper.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')
     const month = calendar?.querySelector<HTMLElement>('[aria-live="polite"]')
     const weekdays = calendar
@@ -198,7 +198,7 @@ const readEditorialLayout = (page: Page) =>
         line.left >= paperRect.left - 0.5 && line.right <= paperRect.right + 0.5 &&
         line.top >= paperRect.top - 0.5 && line.bottom <= paperRect.bottom + 0.5
       )
-      return visible.length >= 2 ? summarizeLines(visible) : null
+      return visible.length >= 1 ? summarizeLines(visible) : null
     })()
     const fold = paper.querySelector<HTMLElement>('button[aria-label="收起阅读小组件"]')
     const foldRect = fold?.getBoundingClientRect()
@@ -214,8 +214,9 @@ const readEditorialLayout = (page: Page) =>
       if (painted(node)) residualLines.push(line)
     }
     for (const node of paper.querySelectorAll<HTMLElement>('*')) {
-      if (node === fold || clock?.contains(node) || calendar?.contains(node) || !painted(node)) continue
       const rect = node.getBoundingClientRect()
+      if (node.parentElement === paper && rect.width >= paperRect.width - 3) continue
+      if (node === fold || clock?.contains(node) || calendar?.contains(node) || !painted(node)) continue
       const style = getComputedStyle(node)
       if (rect.width > 100 && rect.height >= 0.5 && rect.height <= 3.5 &&
         (colorAlpha(style.backgroundColor) > 0 || style.backgroundImage !== 'none')) {
@@ -299,12 +300,13 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
       await expect(clock.getByText('UTC+5:30', { exact: true })).toBeVisible()
       await expect(panel.getByRole('group', { name: /期号日历/ })).toHaveCount(0)
 
-      const expectedInk = themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)'
-      await expect(clock.getByText('LOCAL TIME', { exact: true })).toHaveCSS('color', expectedInk)
+      const expectedQuiet = themeMode === 'light' ? 'rgb(110, 106, 94)' : 'rgb(139, 133, 119)'
+      const expectedAccent = themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(200, 107, 95)'
+      await expect(clock.getByText('LOCAL TIME', { exact: true })).toHaveCSS('color', expectedQuiet)
       const star = clock.getByText('LOCAL TIME', { exact: true }).locator('svg')
-      await expect(star).toHaveCSS('color', expectedInk)
-      await expect(star).toHaveCSS('fill', expectedInk)
-      await expect(star.locator('path').first()).toHaveCSS('fill', expectedInk)
+      await expect(star).toHaveCSS('color', expectedAccent)
+      await expect(star).toHaveCSS('fill', expectedAccent)
+      await expect(star.locator('path').first()).toHaveCSS('fill', expectedAccent)
       const paper = (await panel.boundingBox())!
       const render = await readClockRender(page)
       expect(paper.x + paper.width).toBeCloseTo(render.frameRight, 0)
@@ -313,21 +315,26 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
       const seconds = clock.locator('[aria-hidden="true"] em')
       const period = clock.locator('[aria-hidden="true"] b')
       const glyphs = main.locator('svg[aria-hidden="true"]')
-      await expect(glyphs).toHaveCount(5)
-      const colon = main.locator('svg[aria-hidden="true"][viewBox="0 0 12 48"]')
-      await expect(colon).toHaveCount(1)
+      await expect(glyphs).toHaveCount(1)
+      await expect(glyphs).toHaveAttribute('viewBox', '-1 -1 152 48')
+      const paths = glyphs.locator('path')
+      await expect(paths).toHaveCount(5)
+      const colon = paths.nth(2)
+      await expect(colon).toHaveCSS('fill', expectedAccent)
       await expect(seconds).toHaveText('05')
       await expect(period).toHaveText('PM')
+      expect((await main.boundingBox())!.height).toBe(59)
+      expect((await glyphs.boundingBox())!.height).toBe(47)
       expect((await period.boundingBox())!.y).toBeLessThan((await seconds.boundingBox())!.y)
       expect((await period.boundingBox())!.x).toBeGreaterThan((await main.boundingBox())!.x)
       expect((await star.boundingBox())!.width).toBeGreaterThan(0)
-      expect((await colon.first().boundingBox())!.width).toBeGreaterThan(0)
+      expect((await colon.boundingBox())!.width).toBeGreaterThan(0)
 
       expect(render.calendar).toBe(false)
       expect(render.star).toBe(true)
       expect(render.panelWidth).toBe(render.frameWidth)
       expect(render.panelWidth).toBeGreaterThan(208)
-      expect(render.panelWidth).toBeLessThanOrEqual(236)
+      expect(render.panelWidth).toBeLessThanOrEqual(224)
       expect(render.paperLeft).toBeGreaterThanOrEqual(render.paperRight - render.panelWidth - 0.01)
       expect(render.paperRight).toBeCloseTo(render.frameRight)
 
@@ -373,9 +380,9 @@ test('@editorial-t01 二十四小时制、秒与时区关闭时无残留控件',
   const readout = clock.getByRole('time')
   const glyphs = readout.locator('svg[aria-hidden="true"]')
   await expect(readout).toMatchAriaSnapshot(`- time: 07:48`)
-  await expect(glyphs).toHaveCount(5)
-  const glyphPaths = await glyphs.evaluateAll((nodes) =>
-    nodes.map((node) => node.querySelector('path')?.getAttribute('d') ?? '')
+  await expect(glyphs).toHaveCount(1)
+  const glyphPaths = await glyphs.locator('path').evaluateAll((nodes) =>
+    nodes.map((node) => node.getAttribute('d') ?? '')
   )
   expect(glyphPaths).toHaveLength(5)
   expect(glyphPaths.every(Boolean)).toBe(true)
@@ -475,12 +482,9 @@ test('@editorial-t01 十个艺术数字都有完整字形，装饰不进朗读',
   const clock = activeTab(page).getByRole('group', { name: '阅读小组件', exact: true })
     .getByRole('group', { name: '本地时钟' })
   const readout = clock.getByRole('time')
-  const glyphs = readout.locator('svg[aria-hidden="true"][viewBox="0 0 48 48"]')
-  const signatures = await glyphs.evaluateAll((nodes) => new Set(nodes.map((node) =>
-    node.querySelector('path')?.getAttribute('d') ?? ''
-  )).size)
-  expect(signatures).toBeGreaterThan(1)
-  await expect(readout.locator('svg')).toHaveCount(5)
+  const numeralSvg = readout.locator('svg[aria-hidden="true"]')
+  await expect(numeralSvg).toHaveCount(1)
+  await expect(numeralSvg.locator('path')).toHaveCount(5)
   expect(await readout.locator('svg').evaluateAll((nodes) => nodes.every((node) => node.getAttribute('aria-hidden') === 'true'))).toBe(true)
   await expect(clock.getByText('LOCAL TIME', { exact: true }).locator('svg')).toHaveAttribute('aria-hidden', 'true')
   await expect(clock.locator('[aria-hidden="true"]').filter({ hasText: 'PM' })).not.toHaveCount(0)
@@ -491,7 +495,7 @@ test('@editorial-t01 十个艺术数字都有完整字形，装饰不进朗读',
   expect(new Set(allDigits.map((digit) => digit.path))).toEqual(
     new Set(allDigits.map((digit) => digit.path).filter(Boolean))
   )
-  expect(new Set(allDigits.map((digit) => digit.path)).size).toBe(10)
+  expect(new Set(allDigits.map((digit) => `${digit.path}@${digit.transform}`)).size).toBe(10)
   expect(allDigits.every((digit) => digit.ink > 0 && digit.rendered)).toBe(true)
   await page.clock.setSystemTime(new Date(2026, 7, 28, 13, 4, 5))
   await page.evaluate(() => window.dispatchEvent(new Event('focus')))
@@ -553,11 +557,11 @@ test('@editorial-t01 时钟单开纸面只占内容宽度，键盘焦点落在�
   expect(await collapse.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
   await expect(collapse).toHaveCSS('outline-style', 'solid')
   await expect(collapse).toHaveCSS('outline-color', 'rgb(138, 47, 43)')
-  expect(await panel.evaluate((node) => [
-    getComputedStyle(node, '::before').borderTopWidth,
-    getComputedStyle(node, '::before').borderTopColor,
-    getComputedStyle(node, '::before').top
-  ])).toEqual(['1px', 'rgb(210, 200, 184)', '6px'])
+  expect(await collapse.evaluate((node) => {
+    const sheet = node.parentElement!.getBoundingClientRect()
+    const root = node.parentElement!.parentElement!.getBoundingClientRect()
+    return { rightInset: root.right - sheet.right, width: sheet.width }
+  })).toEqual({ rightInset: 2, width: 222 })
   await page.evaluate(() => new Promise<void>((resolve) =>
     requestAnimationFrame(() => requestAnimationFrame(() => resolve()))
   ))
@@ -626,7 +630,7 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       const scroller = reader.locator('.view-scroll')
 
       await expect(calendar.getByText('ISSUE INDEX', { exact: true })).toHaveCSS(
-        'color', themeMode === 'dark' ? 'rgb(175, 166, 151)' : 'rgb(110, 103, 92)'
+        'color', themeMode === 'dark' ? 'rgb(139, 133, 119)' : 'rgb(110, 106, 94)'
       )
       await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(0)
       const weekdays = calendar.locator('span').filter({ hasText: /^[一二三四五六日]$/ })
@@ -845,7 +849,12 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
     await expect(current).not.toHaveAttribute('aria-current', 'date')
     await calendar.getByRole('button', { name: '下个月' }).click()
     const september = panel.getByRole('group', { name: '期号日历 2027年1月' })
-    await expect(september.getByText('本月无期号', { exact: true })).toBeVisible()
+    const emptyNote = september.getByText('本月无期号', { exact: true })
+    await expect(emptyNote).toBeVisible()
+    const emptyStar = emptyNote.locator('svg')
+    await expect(emptyStar.locator('path')).toHaveCount(4)
+    await expect(emptyStar).toHaveCSS('color', 'rgb(200, 107, 95)')
+    expect((await emptyStar.boundingBox())!.width).toBe(9)
     await expect(september.locator('[aria-current="date"]')).toHaveCount(1)
     const today = september.getByTitle('2027年1月2日 · 无期号')
     await expect(today).toHaveAttribute('aria-current', 'date')
@@ -893,6 +902,8 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
     const paper = await capsule.evaluate((button) => {
       const box = button.getBoundingClientRect()
       const style = getComputedStyle(button)
+      const [line, corner] = [...button.querySelectorAll<HTMLElement>(':scope > i')]
+      const mini = button.querySelector<HTMLElement>('time > span[aria-hidden="true"]')
       return {
         width: box.width,
         height: box.height,
@@ -902,8 +913,10 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
         radius: style.borderTopLeftRadius,
         shadow: style.boxShadow,
         scrollbarOutline: getComputedStyle(button.closest('.reading-stage')!.querySelector('.view-scroll')!, '::-webkit-scrollbar').outlineStyle,
-        ruleHeight: getComputedStyle(button, '::before').height,
-        foldWidth: getComputedStyle(button, '::after').width,
+        lineHeight: line ? getComputedStyle(line).height : null,
+        cornerWidth: corner ? getComputedStyle(corner).width : null,
+        miniFontSize: mini ? getComputedStyle(mini).fontSize : null,
+        miniColor: mini ? getComputedStyle(mini).color : null,
         iconWidths: [...button.querySelectorAll<SVGElement>('svg')]
           .map((node) => Math.round(node.getBoundingClientRect().width))
       }
@@ -916,13 +929,15 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
       : combination.clock ? '展开本地时钟' : '展开期号日历')
     expect(paper.radius).toBe('1px')
     expect(paper.shadow).toMatch(/^rgb\([^)]*\) 2px 0px 0px 0px inset/)
-    expect(paper.shadow).toContain('0px 3px 5px')
+    expect(paper.shadow).toContain('0px 2px 5px')
     expect(paper.scrollbarOutline).toBe('none')
-    expect(paper.ruleHeight).toBe('1px')
-    expect(paper.foldWidth).toBe('5px')
+    expect(paper.lineHeight).toBe('1px')
+    expect(paper.cornerWidth).toBe('5px')
+    expect(paper.miniFontSize).toBe(combination.clock ? '13px' : null)
+    expect(paper.miniColor).toBe(combination.clock ? 'rgb(20, 18, 14)' : null)
     expect(paper.iconWidths).toEqual(combination.clock && combination.calendar
       ? [4, 12]
-      : combination.clock ? [7] : [17])
+      : combination.clock ? [6] : [12])
   }
 })
 
@@ -948,21 +963,26 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
   const panel = reader.getByRole('group', { name: '阅读小组件', exact: true, includeHidden: true })
   await expect(capsule).toBeVisible()
-  const ruleWidth = () => capsule.evaluate((node) => getComputedStyle(node, '::before').width)
-  const initial = await ruleWidth()
+  const secondLineWidth = () => capsule.evaluate((node) => {
+    const line = node.querySelector<HTMLElement>(':scope > i')!
+    return Number.parseFloat(getComputedStyle(line, '::after').width)
+  })
+  const initial = await secondLineWidth()
+  expect(initial).toBe(5)
   const box = (await capsule.boundingBox())!
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-  await expect.poll(ruleWidth).toBe('58px')
+  await expect.poll(secondLineWidth).toBeCloseTo(3.4, 1)
   await page.mouse.move(10, 400)
-  await expect.poll(ruleWidth).toBe('8px')
+  await expect.poll(secondLineWidth).toBe(5)
   await expect(capsule).toHaveAttribute('title', '展开本地时钟和期号日历')
 
+  const shadow = await capsule.evaluate((node) => getComputedStyle(node).boxShadow)
   await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
   await page.mouse.down()
   await page.waitForTimeout(150)
-  expect(Number.parseFloat(await ruleWidth())).toBeCloseTo(9, 1)
-  expect(await capsule.evaluate((node) => getComputedStyle(node).transform))
-    .toMatch(/^matrix\(0\.994, 0, 0, 0\.994, 0, 1\)$/)
+  expect(await secondLineWidth()).toBeCloseTo(3.4, 1)
+  expect(await capsule.evaluate((node) => getComputedStyle(node).transform)).toBe('none')
+  expect(await capsule.evaluate((node) => getComputedStyle(node).boxShadow)).toBe(shadow)
   await page.mouse.up()
   await expect(panel).toHaveCount(1)
   await expectEditorialOpen(reader)
@@ -979,8 +999,8 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle))
     .toBe('solid')
   expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
-    .toBe('rgb(215, 135, 121)')
-  expect(await capsule.evaluate((node) => getComputedStyle(node).outlineWidth)).toBe('1px')
+    .toBe('rgb(208, 138, 125)')
+  expect(await capsule.evaluate((node) => getComputedStyle(node).outlineWidth)).toBe('2px')
   expect(await capsule.evaluate((node) => getComputedStyle(node).animationName)).toBe('none')
   await capsule.press('Space')
   await expectEditorialOpen(reader)
@@ -995,8 +1015,10 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   await page.mouse.down()
   await page.waitForTimeout(150)
   expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).transform)).toBe('none')
-  expect(await reducedCapsule.evaluate((node) => getComputedStyle(node).borderColor))
-    .not.toBe('rgb(202, 193, 179)')
+  expect(await reducedCapsule.evaluate((node) => {
+    const corner = [...node.querySelectorAll<HTMLElement>(':scope > i')][1]!
+    return getComputedStyle(corner).transform
+  })).toBe('none')
   await page.mouse.up()
   await expectEditorialOpen(activeTab(page))
 })
@@ -1108,7 +1130,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       const both = await geometry()
       expect(both.divider, JSON.stringify(both)).not.toBeNull()
       expect(both.residualLines, JSON.stringify(both)).toEqual([])
-      expect(both.divider!.lines.length).toBeGreaterThanOrEqual(2)
+      expect(both.divider!.lines.length).toBeGreaterThanOrEqual(1)
       for (const line of both.divider!.lines) {
         expect(line.width).toBeGreaterThan(100)
         expect(line.height).toBeGreaterThan(0.5)
@@ -1117,7 +1139,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
         expect(line.bottom).toBeLessThanOrEqual(both.calendar!.top)
       }
       expect(both.calendar!.top).toBeGreaterThan(both.digits!.bottom)
-      expect(both.calendar!.top).toBeLessThanOrEqual(both.digits!.bottom + 20)
+      expect(both.calendar!.top).toBeCloseTo(both.clock!.bottom + 12, 0)
       expect(both.month!.left).toBeCloseTo(both.digits!.left, 5)
       expect(both.week!.left).toBeCloseTo(both.grid!.left, 0)
       expect(both.week!.right).toBeCloseTo(both.grid!.right, 0)
@@ -1161,7 +1183,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       const bothAgain = await geometry()
       expect(bothAgain.divider, JSON.stringify(bothAgain)).not.toBeNull()
       expect(bothAgain.residualLines, JSON.stringify(bothAgain)).toEqual([])
-      expect(bothAgain.divider!.lines.length).toBeGreaterThanOrEqual(2)
+      expect(bothAgain.divider!.lines.length).toBeGreaterThanOrEqual(1)
       for (const line of bothAgain.divider!.lines) {
         expect(line.width).toBeGreaterThan(100)
         expect(line.height).toBeGreaterThan(0.5)
@@ -1170,6 +1192,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
         expect(line.bottom).toBeLessThanOrEqual(bothAgain.calendar!.top)
       }
       expect(bothAgain.calendar!.top).toBeGreaterThan(bothAgain.digits!.bottom)
+      expect(bothAgain.calendar!.top).toBeCloseTo(bothAgain.clock!.bottom + 12, 0)
       await expect(panel.getByRole('group', { name: '阅读小组件', exact: true })).toHaveCount(0)
       await expect(panel.getByRole('group', { name: '本地时钟' })).toHaveCount(1)
       await expect(calendar.getByTitle(/2026年8月31日/)).toBeVisible()
@@ -1216,7 +1239,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await capsule.click()
     await expectEditorialOpen(reader)
     await page.waitForTimeout(240)
-    expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(224, 0)
     await reader.evaluate((reader) => reader.querySelector<HTMLElement>('.view-scroll')!.style.setProperty('width', `${reader.querySelector<HTMLElement>('.reading-stage')!.getBoundingClientRect().width}px`))
     await page.waitForTimeout(30)
     await reader.evaluate((reader) => {
@@ -1234,7 +1257,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await capsule.click()
     await expectEditorialOpen(reader)
     await page.waitForTimeout(240)
-    expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(224, 0)
     expect(stageWidth).toBeGreaterThan(1000)
     expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
     await expect.poll(() => reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(220)
@@ -1283,7 +1306,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
         await expect(capsule).toBeVisible()
       } else {
         await expect(panel).toBeVisible()
-        await expect.poll(async () => (await measurement()).rootWidth).toBeCloseTo(236, 0)
+        await expect.poll(async () => (await measurement()).rootWidth).toBeCloseTo(224, 0)
         expect(layout.paperRight - layout.rootRight, JSON.stringify(layout)).toBeCloseTo(0, 0)
         expect(layout.paperRight - layout.viewRight, JSON.stringify(layout)).toBeLessThanOrEqual(0)
         expect(layout.paperRight).toBeGreaterThan(layout.columnRight)
@@ -1327,10 +1350,10 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await page.waitForTimeout(32)
     const firstFrame = await geometry()
     expect(firstFrame.focusVisible).toBe(false)
-    expect(firstFrame.rootWidth).toBeCloseTo(236, 0)
+    expect(firstFrame.rootWidth).toBeCloseTo(224, 0)
     expect(firstFrame.paperWidth).toBeGreaterThan(100)
     await page.waitForTimeout(240)
-    expect((await geometry()).paperWidth).toBeCloseTo(236, 0)
+    expect((await geometry()).paperWidth).toBeCloseTo(224, 0)
   })
 
   test('固定入口连续反向，最终服从最后一次输入', async ({ page }) => {
@@ -1366,7 +1389,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await expectEditorialExpanded(reader, true)
     await expect(collapse).toBeFocused()
     await page.waitForTimeout(240)
-    expect(await panel.evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(236, 0)
+    expect(await panel.evaluate((node) => node.getBoundingClientRect().width)).toBeCloseTo(224, 0)
     await expect(capsule).toBeHidden()
   })
 
@@ -1460,21 +1483,24 @@ test.describe('@editorial-t05 刊纸开合', () => {
     const box = (await capsule.boundingBox())!
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
     await expectEditorialExpanded(reader, true)
-    await page.waitForTimeout(24)
-    const reopening = await paper()
-    expect(reopening.visibility).toBe('visible')
-    expect(reopening.transform, '展开也不得缩放整张纸面或文字').toBe('none')
-    expect(reopening.opacity).toBeGreaterThan(closing.opacity)
-    expect(reopening.clipBottom).toBeLessThan(closing.clipBottom)
-    expect(reopening.clipLeft).toBeLessThan(closing.clipLeft)
+    await expect.poll(async () => {
+      const reopening = await paper()
+      return reopening.visibility === 'visible' &&
+        reopening.transform === 'none' &&
+        reopening.opacity > closing.opacity &&
+        reopening.clipBottom < closing.clipBottom &&
+        reopening.clipBottom > 0 &&
+        reopening.clipLeft < closing.clipLeft &&
+        reopening.clipLeft > 0
+    }, { intervals: [5, 10, 15, 20, 25], timeout: 1_000 }).toBe(true)
     await expect.poll(async () => (await paper()).opacity).toBeCloseTo(1, 2)
     await expect.poll(async () => (await paper()).clipLeft).toBeCloseTo(0, 0)
     await expect.poll(async () => (await paper()).clipBottom).toBeCloseTo(0, 0)
-    expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(224, 0)
     await expect(capsule).toBeHidden()
   })
 
-  test('胶囊移出后红线从悬停位置回退', async ({ page }) => {
+  test('胶囊移出后第二线从悬停值恢复', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
     await loadApp(page, 'default', {
@@ -1488,14 +1514,16 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await openFirstArticle(page)
     const capsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
     await expect(capsule).toBeVisible()
-    const ruleWidth = () => capsule.evaluate((node) => getComputedStyle(node, '::before').width)
-    await expect.poll(ruleWidth).toBe('8px')
+    const ruleWidth = () => capsule.evaluate((node) => {
+      const line = node.querySelector<HTMLElement>(':scope > i')!
+      return Number.parseFloat(getComputedStyle(line, '::after').width)
+    })
+    await expect.poll(ruleWidth).toBe(5)
     const box = (await capsule.boundingBox())!
     await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-    await expect.poll(ruleWidth).toBe('58px')
+    await expect.poll(ruleWidth).toBeCloseTo(3.4, 1)
     await page.mouse.move(10, 400)
-    await expect.poll(async () => Number.parseFloat(await ruleWidth())).toBeGreaterThan(8)
-    await expect.poll(ruleWidth, { timeout: 2_000 }).toBe('8px')
+    await expect.poll(ruleWidth, { timeout: 2_000 }).toBe(5)
   })
 
   for (const themeMode of ['light', 'dark'] as const) {
@@ -1528,14 +1556,14 @@ test.describe('@editorial-t05 刊纸开合', () => {
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
       await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid')
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
-        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(208, 138, 125)')
       await expect(panel).toBeHidden()
       await expect.poll(async () => (await readEditorialRootBox(reader)).height).toBeLessThan(40)
       await expect.poll(async () => (await capsule.boundingBox())?.height ?? 0).toBeLessThan(40)
       await expect(capsule).toBeFocused()
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
-        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(208, 138, 125)')
       await expectCollapsedEditorialHitProbe(page, hitProbe)
     })
 
@@ -1571,7 +1599,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
       await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid')
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
-        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+        .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(208, 138, 125)')
       await expectCollapsedEditorialHitProbe(page, hitProbe)
     })
 
@@ -1675,7 +1703,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     await expect(panel).toBeVisible()
     const wide = await readEditorialEnvironment(reader)
     expect(wide.room).toBeGreaterThanOrEqual(264)
-    expect(wide.panelWidth).toBe(236)
+    expect(wide.panelWidth).toBe(224)
     expect(wide.panelRight).toBeLessThanOrEqual(wide.viewportWidth + 0.5)
     expect(wide.capsuleVisible).toBe(false)
 
@@ -1895,7 +1923,9 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
 
       const geometry = await capsule.evaluate((button) => {
         const box = button.getBoundingClientRect()
-        const rule = getComputedStyle(button, '::before')
+        const line = button.querySelector<HTMLElement>(':scope > i')
+        if (!line) throw new Error('Missing capsule rule')
+        const lineBox = line.getBoundingClientRect()
         const parts = [...button.querySelectorAll<HTMLElement>(
           '[aria-hidden="true"], [aria-hidden="true"] *'
         )].filter((part) => part.getBoundingClientRect().width > 1)
@@ -1916,8 +1946,9 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
           clientHeight: button.clientHeight,
           scrollHeight: button.scrollHeight,
           inside,
-          initialRule: Number.parseFloat(rule.width),
-          ruleLeft: Number.parseFloat(rule.left)
+          initialRule: Number.parseFloat(getComputedStyle(line, '::after').width),
+          ruleInside: lineBox.left >= box.left && lineBox.right <= box.right,
+          shadow: getComputedStyle(button).boxShadow
         }
       })
       expect(geometry.width).toBeCloseTo(combination.width, 0)
@@ -1927,32 +1958,32 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
       expect(geometry.scrollWidth).toBeLessThanOrEqual(geometry.clientWidth)
       expect(geometry.scrollHeight).toBeLessThanOrEqual(geometry.clientHeight)
       expect(geometry.inside, '胶囊内时分与装饰均不得裁切').toBe(true)
+      expect(geometry.initialRule).toBe(5)
+      expect(geometry.ruleInside, '胶囊红线应留在按键框内').toBe(true)
       expect(geometry.left).toBeGreaterThanOrEqual(-0.5)
       expect(geometry.right).toBeLessThanOrEqual(720.5)
       if (combination.clock) {
         await expect(capsule).toHaveAccessibleDescription('01:04 PM')
       }
 
-      // 悬停红线按三档宽度在胶囊内收束，不越过内缘裁切。
+      // A 的悬停第二线由 5px 缩至约 3.4px；按键面积与静置阴影不变。
       const box = (await capsule.boundingBox())!
       await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2)
-      await expect.poll(() => capsule.evaluate((button) =>
-        Number.parseFloat(getComputedStyle(button, '::before').width)
-      )).toBeGreaterThan(geometry.initialRule)
-      const hoverRule = await capsule.evaluate((button) => {
-        const rule = getComputedStyle(button, '::before')
+      const hoverRule = () => capsule.evaluate((button) => {
+        const line = button.querySelector<HTMLElement>(':scope > i')!
+        const lineBox = line.getBoundingClientRect()
+        const box = button.getBoundingClientRect()
         return {
-          width: Number.parseFloat(rule.width),
-          left: Number.parseFloat(rule.left)
+          width: Number.parseFloat(getComputedStyle(line, '::after').width),
+          inside: lineBox.left >= box.left && lineBox.right <= box.right,
+          shadow: getComputedStyle(button).boxShadow
         }
       })
-      expect(hoverRule.width).toBeGreaterThanOrEqual(combination.width * 0.55)
-      expect(hoverRule.width).toBeLessThanOrEqual(combination.width - 8)
-      expect(hoverRule.left + hoverRule.width).toBeLessThanOrEqual(combination.width - 3 + 0.2)
+      await expect.poll(async () => (await hoverRule()).width).toBeCloseTo(3.4, 1)
+      expect((await hoverRule()).inside).toBe(true)
+      expect((await hoverRule()).shadow).toBe(geometry.shadow)
       await page.mouse.move(10, 400)
-      await expect.poll(() => capsule.evaluate((button) =>
-        Number.parseFloat(getComputedStyle(button, '::before').width)
-      )).toBeCloseTo(geometry.initialRule, 0)
+      await expect.poll(async () => (await hoverRule()).width).toBeCloseTo(geometry.initialRule, 0)
     }
   })
 
@@ -2108,7 +2139,8 @@ test('@editorial-t07 书眉只用具名收起按钮承接整条点击热区，�
   const panel = reader.getByRole('group', { name: '阅读小组件', exact: true })
   const header = reader.getByRole('button', { name: '收起阅读小组件' })
   const box = (await header.boundingBox())!
-  expect(box.width).toBeGreaterThanOrEqual(100)
+  expect(box.width).toBe(27)
+  expect(box.height).toBe(26)
 
   const nextMonth = reader.getByRole('button', { name: '下个月' })
   await header.focus()
@@ -2136,7 +2168,7 @@ test('@editorial-t07 书眉只用具名收起按钮承接整条点击热区，�
 test.describe('@editorial-t07 收起判定继承通用测量', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
-  test('正文缩放 120% 不重复乘阈值，保留 236 纸宽与宽窗判定', async ({ page }) => {
+  test('正文缩放 120% 不重复乘阈值，保留 224 纸宽与宽窗判定', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date('2026-08-28T01:04:05Z'))
@@ -2162,7 +2194,7 @@ test.describe('@editorial-t07 收起判定继承通用测量', () => {
     })
     expect(room).toBeGreaterThanOrEqual(264)
     expect(room).toBeLessThan(264 * 1.2)
-    expect((await panel.boundingBox())!.width).toBeCloseTo(236, 0)
+    expect((await panel.boundingBox())!.width).toBeCloseTo(224, 0)
     expect(await panel.evaluate((node) => node.scrollWidth - node.clientWidth)).toBe(0)
   })
 
@@ -2235,13 +2267,15 @@ test.describe('@editorial-t07 时钟辅助列单项居中', () => {
 
       const timeBox = (await readout.boundingBox())!
       const itemBox = (await item.boundingBox())!
+      const numeralsBox = (await readout.locator('svg[aria-hidden="true"]').boundingBox())!
       const timeCenter = timeBox.y + timeBox.height / 2
       const itemCenter = itemBox.y + itemBox.height / 2
       expect(
         Math.abs(itemCenter - timeCenter),
         `${current.name} 应与主读数垂直居中`
-      ).toBeLessThanOrEqual(1)
-      expect(itemBox.x).toBeGreaterThanOrEqual(timeBox.x + timeBox.width - 0.5)
+      ).toBeLessThanOrEqual(2)
+      expect(itemBox.x).toBeGreaterThanOrEqual(numeralsBox.x + numeralsBox.width - 0.5)
+      expect(itemBox.x + itemBox.width).toBeLessThanOrEqual(timeBox.x + timeBox.width + 0.5)
     }
   })
 })
@@ -2514,7 +2548,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await expect.poll(() => newCurrent.evaluate((node) => getComputedStyle(node).transitionDuration))
       .toBe('0.12s, 0.12s')
     await expect.poll(() => newCurrent.evaluate((node) => getComputedStyle(node).backgroundColor))
-      .toBe('rgb(242, 235, 224)')
+      .toBe('rgb(244, 240, 230)')
     await page.mouse.move(10, 500)
     await expect.poll(() => newCurrent.evaluate((node) => getComputedStyle(node).backgroundColor))
       .toBe('rgba(0, 0, 0, 0)')
@@ -2688,7 +2722,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     expect(settled, JSON.stringify(samples)).toBeGreaterThan(firstChange)
     expect(samples.some((sample) =>
       alphaOf(String(sample.oldBg)) > 0.05 && alphaOf(String(sample.oldBg)) < 0.95 &&
-      sample.newBg !== 'rgb(138, 47, 43)' && sample.newColor !== 'rgb(251, 248, 240)'
+      sample.newBg !== 'rgb(138, 47, 43)' && sample.newColor !== 'rgb(250, 246, 238)'
     ), '旧块与新块应在同一过渡中同步消长').toBe(true)
     for (const sample of samples) {
       expect(sample.todayMark).toBe('visible')
@@ -2696,8 +2730,8 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       expect(sample.panelExpanded).toBe(true)
     }
     expect(samples.at(-1)!.activeLabel).toBe('2026年8月27日')
-    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
-    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
+    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(20, 18, 14)' })
+    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(122, 40, 37)', color: 'rgb(250, 246, 238)' })
     await expectEditorialExpanded(reader, true)
     await expect(today.locator('[aria-hidden="true"]')).toBeVisible()
 
@@ -2716,7 +2750,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       expect(sample.todayMark, '今天下划线不得随旧当前块淡出').toBe('visible')
       expect(sample.todayCurrent).toBe('date')
     }
-    expect(await styleOf(today)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
+    expect(await styleOf(today)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(20, 18, 14)' })
     await expect(today.locator('[aria-hidden="true"]')).toBeVisible()
 
     // 换期中途反向：从当前色块进度接续，最终状态服从最后一次输入。
@@ -2747,8 +2781,8 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       return value > 0.02 && value < 0.995
     })
     expect(visibleReverse.length, JSON.stringify(afterReverse)).toBeGreaterThan(0)
-    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
-    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
+    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(20, 18, 14)' })
+    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(122, 40, 37)', color: 'rgb(250, 246, 238)' })
     await expectSwitchSettled()
 
     // 键盘换期即时完成，不留下过渡中间值。
@@ -2757,8 +2791,8 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await oldCurrent.focus()
     await page.keyboard.press('Enter')
     await expect(oldCurrent).toHaveAttribute('aria-pressed', 'true')
-    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
-    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
+    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(250, 246, 238)' })
+    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(20, 18, 14)' })
     await expectSwitchSettled()
     expect(await oldCurrent.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
 
@@ -2766,8 +2800,8 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.mouse.click(targetPoint.x, targetPoint.y)
     await expect(newCurrent).toHaveAttribute('aria-pressed', 'true')
-    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(138, 47, 43)', color: 'rgb(251, 248, 240)' })
-    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(30, 27, 23)' })
+    expect(await styleOf(newCurrent)).toEqual({ bg: 'rgb(122, 40, 37)', color: 'rgb(250, 246, 238)' })
+    expect(await styleOf(oldCurrent)).toEqual({ bg: 'rgba(0, 0, 0, 0)', color: 'rgb(20, 18, 14)' })
     await expectSwitchSettled()
   })
 
@@ -2784,7 +2818,10 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     const baseline = await readEditorialRootBox(reader)
     const capsulePoint = await centerOf(capsule)
     await page.mouse.move(capsulePoint.x, capsulePoint.y)
-    await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node, '::before').width)).toBe('58px')
+    await expect.poll(() => capsule.evaluate((node) => {
+      const line = node.querySelector<HTMLElement>(':scope > i')!
+      return Number.parseFloat(getComputedStyle(line, '::after').width)
+    })).toBeCloseTo(3.4, 1)
     await startEditorialMotionSampler(page)
     await page.mouse.down()
     await page.mouse.up()
@@ -2802,7 +2839,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     const finalRules = opening.at(-1)!.rules
     expect(finalRules.sx).toBeCloseTo(1, 2)
     expect(opening.every((sample) => Math.abs(sample.rules.right - finalRules.right) < 1),
-      '双线伸展时右缘固定').toBe(true)
+      `双线伸展时右缘固定：${JSON.stringify(opening.map((sample) => sample.rules))}`).toBe(true)
     expect(opening.some((sample) => sample.rules.width > 0 && sample.rules.width < finalRules.width - 10)).toBe(true)
     expect(opening.some((sample) => sample.capsule.opacity > 0.05 && sample.capsule.opacity < 0.95),
       '微型读数应在开合初段淡出').toBe(true)
@@ -3064,7 +3101,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       expect(await fold.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
 
       const ring = await fold.evaluate((node) => {
-        const clip = node.closest<HTMLElement>('.issue-widget-editorial-content')!
+        const clip = node.closest<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
         const clipBox = clip.getBoundingClientRect()
         const box = node.getBoundingClientRect()
         const style = getComputedStyle(node)
@@ -3082,7 +3119,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
         }
       })
       expect(ring.style).toBe('solid')
-      expect(ring.color).toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(215, 135, 121)')
+      expect(ring.color).toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(208, 138, 125)')
       expect(ring.inside).toEqual({ left: true, right: true, top: true, bottom: true })
     }
   })
@@ -3396,7 +3433,7 @@ async function installEditorialMotionProbe(page: Page): Promise<void> {
       const fold = panel.querySelector<HTMLElement>('button[aria-label="收起阅读小组件"]')!
       const rules = [...panel.querySelectorAll<HTMLElement>('[aria-hidden="true"]')]
         .map((node) => ({ node, box: node.getBoundingClientRect() }))
-        .filter(({ box }) => box.width > 0 && box.height >= 20 && box.height <= 50)
+        .filter(({ node, box }) => node.offsetWidth > 100 && box.height > 0 && box.height <= 10)
         .sort((left, right) => left.box.top - right.box.top)[0]?.node ?? null
       const clock = panel.querySelector<HTMLElement>('[role="group"][aria-label="本地时钟"]')
       const calendar = panel.querySelector<HTMLElement>('[role="group"][aria-label^="期号日历"]')
@@ -3670,7 +3707,7 @@ async function focusCapsuleWithKeyboard(page: Page, capsule: Locator): Promise<v
   throw new Error('Keyboard traversal did not reach the editorial capsule')
 }
 
-type RenderedDigit = { digit: string; path: string; ink: number; rendered: boolean }
+type RenderedDigit = { digit: string; path: string; transform: string; ink: number; rendered: boolean }
 
 async function renderEveryDigit(page: Page): Promise<RenderedDigit[]> {
   const seen = new Map<string, RenderedDigit>()
@@ -3683,17 +3720,19 @@ async function renderEveryDigit(page: Page): Promise<RenderedDigit[]> {
     await page.evaluate(() => window.dispatchEvent(new Event('focus')))
     await expect.poll(() => time.getAttribute('datetime')).not.toBe(previous)
     const displayHour = hour % 12 || 12
-    const hhmm = `${String(displayHour).padStart(2, '0')}${String(minute).padStart(2, '0')}`
+    const hhmm = `${String(displayHour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
     const digits = await time.evaluate((node, expected) => {
-      const glyphs = [...node.querySelectorAll<SVGElement>('svg[aria-hidden="true"][viewBox="0 0 48 48"]')]
-      return glyphs.map((glyph, index) => {
-        const pathElement = glyph.querySelector<SVGPathElement>('path')
-        const box = pathElement?.getBBox()
-        const rect = glyph.getBoundingClientRect()
+      const glyph = node.querySelector<SVGSVGElement>('svg[aria-hidden="true"]')
+      if (!glyph) return []
+      return [...glyph.querySelectorAll<SVGPathElement>('path')].map((pathElement, index) => {
+        const digit = expected[index] ?? ''
+        const box = pathElement.getBBox()
+        const rect = pathElement.getBoundingClientRect()
         return {
-          digit: expected[index] ?? '',
-          path: pathElement?.getAttribute('d') ?? '',
-          ink: box ? box.width * box.height : 0,
+          digit: /^\d$/.test(digit) ? digit : '',
+          path: pathElement.getAttribute('d') ?? '',
+          transform: pathElement.getAttribute('transform') ?? '',
+          ink: box.width * box.height,
           rendered: rect.width > 0 && rect.height > 0
         }
       })

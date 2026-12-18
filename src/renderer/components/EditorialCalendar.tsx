@@ -3,6 +3,7 @@ import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import { JUYA_SOURCE_ID } from '../../shared/types'
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
+import { EditorialArrow, EditorialSlash, EditorialStarburst } from './EditorialEngraving'
 
 const MONTHS = [
   'JANUARY',
@@ -21,16 +22,6 @@ const MONTHS = [
 
 function Diamond({ className = '' }: { className?: string }): JSX.Element {
   return <i className={`issue-calendar-editorial-diamond${className ? ` ${className}` : ''}`} aria-hidden="true" />
-}
-
-function Arrow({ back }: { back: boolean }): JSX.Element {
-  return (
-    <svg className="issue-calendar-editorial-arrow" viewBox="0 0 20 14" fill="currentColor"
-      aria-hidden="true" focusable="false">
-      <path transform={back ? 'rotate(180 10 7)' : undefined}
-        d="M1 6.4H15Q12 4 11 1L12 1Q15 5.2 19.5 7Q15 8.8 12 13H11Q12 10 15 7.6H1Z" />
-    </svg>
-  )
 }
 
 export function EditorialCalendar({ article, settings, active, onOpen }: {
@@ -158,7 +149,7 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
           <span className="issue-calendar-editorial-number" aria-hidden="true">
             {String(month.monthNumber).padStart(2, '0')}
           </span>
-          <i className="issue-calendar-editorial-slash" aria-hidden="true" />
+          <EditorialSlash className="issue-calendar-editorial-slash" />
           <span className="issue-calendar-editorial-name" aria-hidden="true">
             <b>{monthName}</b>
             <span>{month.year}</span>
@@ -166,9 +157,13 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
         </div>
         <div className="issue-calendar-editorial-nav">
           <button type="button" aria-label="上个月" disabled={!month.canPrev}
-            onClick={(event) => stepMonth(-1, event.detail > 0)}><Arrow back /></button>
+            onClick={(event) => stepMonth(-1, event.detail > 0)}>
+            <EditorialArrow back className="issue-calendar-editorial-arrow" />
+          </button>
           <button type="button" aria-label="下个月" disabled={!month.canNext}
-            onClick={(event) => stepMonth(1, event.detail > 0)}><Arrow back={false} /></button>
+            onClick={(event) => stepMonth(1, event.detail > 0)}>
+            <EditorialArrow className="issue-calendar-editorial-arrow" />
+          </button>
         </div>
       </div>
       <div className="issue-calendar-editorial-week">
@@ -211,7 +206,7 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
       </div>
       {emptyMonth && (
         <p className="issue-calendar-editorial-empty">
-          <Diamond />
+          <EditorialStarburst className="issue-clock-star issue-calendar-editorial-empty-star" />
           本月无期号
         </p>
       )}

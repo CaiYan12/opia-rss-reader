@@ -8,6 +8,7 @@ import { IssueCalendar } from './IssueCalendar'
 import { IssueClock } from './IssueClock'
 import { EditorialCalendar } from './EditorialCalendar'
 import { EditorialClock } from './EditorialClock'
+import { EditorialCalendarMark } from './EditorialEngraving'
 import {
   REFRACTION_BAND,
   REFRACTION_PLATEAU,
@@ -17,7 +18,7 @@ import {
 } from './issueWidgetRefraction'
 
 const WIDTH = 224
-const EDITORIAL_WIDTH = 236
+const EDITORIAL_WIDTH = 224
 /** 与 juya.css 中 Editorial 面板的 190ms 收起时长保持同步。 */
 const EDITORIAL_FOLD_MS = 190
 /** 展开最长层（日历 100ms 延迟 + 140ms）结束后清掉临时动效标记。 */
@@ -139,6 +140,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const synthwave = styles.includes('synthwave')
   const nocturne = styles.includes('nocturne')
   const editorial = variantId !== undefined && editorialIds.includes(variantId)
+  const editorialOpening = editorial && expanded && editorialMotion === 'opening'
+  const capsuleAvailable = !expanded || editorialOpening
   const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
   const customShadow = folio || y2k || newsprint || synthwave || nocturne || editorial
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
@@ -547,12 +550,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           }
         }}
         className={
-          'issue-widget-panel rounded-card border border-border p-2.5 text-text' +
-          (nocturne ? '' : ' bg-card') +
-          // 蒸汽梦核式不挂这组工具类：面板的 box-shadow 由 juya.css 定义（暗缝 + 四边内高光 + 底缘内影），
-          // 而 hover:shadow-md 在产物里排在 juya.css 之后、特异性又相同 —— 悬停时会把整套内阴影
-          // 整体换成 Tailwind 的外阴影（2026-12-09 用户验收：面板悬停「内阴影变外阴影、突变」）。
-          (customShadow ? '' : ' shadow-sm hover:shadow-md')
+          editorial
+            ? 'issue-widget-panel text-text'
+            : 'issue-widget-panel rounded-card border border-border p-2.5 text-text' +
+              (nocturne ? '' : ' bg-card') +
+              // 蒸汽梦核式不挂这组工具类：面板的 box-shadow 由 juya.css 定义（暗缝 + 四边内高光 + 底缘内影），
+              // 而 hover:shadow-md 在产物里排在 juya.css 之后、特异性又相同 —— 悬停时会把整套内阴影
+              // 整体换成 Tailwind 的外阴影（2026-12-09 用户验收：面板悬停「内阴影变外阴影、突变」）。
+              (customShadow ? '' : ' shadow-sm hover:shadow-md')
         }
       >
         {nocturne && (
@@ -562,14 +567,15 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </span>
         )}
         {synthwave && <span aria-hidden="true" className="issue-widget-glass-surface" />}
-        {editorial && <span aria-hidden="true" className="issue-widget-editorial-surface" />}
         {editorial
-          ? <div className="issue-widget-editorial-content">
+          ? <div className="issue-widget-editorial-sheet">
               <span aria-hidden="true" className="issue-widget-editorial-rules" />
               <button ref={fold} className="issue-widget-editorial-fold" type="button"
                 aria-label="收起阅读小组件" aria-controls={panelId} aria-expanded={true}
                 tabIndex={0}
-                onClick={event => setExpanded(false, event.detail > 0)} />
+                onClick={event => setExpanded(false, event.detail > 0)}>
+                <span aria-hidden="true" />
+              </button>
               <div className="issue-widget-editorial-content-body"
                 onClickCapture={(event) => { issueSwitchPointer.current = event.detail > 0 }}>
                 {widgets.clock.enabled && <EditorialClock settings={widgets.clock} active={active && expanded} />}
@@ -582,17 +588,16 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
                   return opened
                 }} />}
               </div>
+              <span className="issue-widget-editorial-end" aria-hidden="true" />
             </div>
           : <>
-        <div className={`issue-widget-controls ${editorial ? '' : 'mb-1'} flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
-          {!folio && !nocturne && !editorial && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
+        <div className={`issue-widget-controls mb-1 flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
+          {!folio && !nocturne && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
           {/* 票 05：蒸汽梦核式收起键是外壳上缘的横向键，键位与键态都由 juya.css 定义；
               共享的 rounded-full hover:bg-chip 是 Tailwind 工具类，产物里排在 juya.css 之后，
               会把键面刷成中性灰，故该变体不挂它（与翻月键同一口径）。 */}
           <button ref={collapse} type="button" aria-label="收起阅读小组件" title="收起阅读小组件"
             aria-controls={panelId} aria-expanded={true}
-            tabIndex={editorial ? -1 : undefined}
-            aria-hidden={editorial || undefined}
             className={
               'grid place-items-center' + (synthwave ? ' issue-widget-collapse-synth' : nocturne ? ' issue-widget-collapse-nocturne' : ' size-7 rounded-full hover:bg-chip')
             }
@@ -600,17 +605,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             {folio ? <FoldVertical size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
           </button>
         </div>
-        {widgets.clock.enabled && (editorial
-          ? <EditorialClock settings={widgets.clock} active={active && expanded} />
-          : <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} />
+        {widgets.clock.enabled && (
+          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} />
         )}
-        {widgets.clock.enabled && widgets.calendar.enabled && (editorial
-          ? <div className="issue-widget-editorial-divider" aria-hidden="true" />
-          : <hr className="issue-widget-rule my-2 border-border" />
+        {widgets.clock.enabled && widgets.calendar.enabled && (
+          <hr className="issue-widget-rule my-2 border-border" />
         )}
-        {widgets.calendar.enabled && (editorial
-          ? <EditorialCalendar article={article} settings={widgets.calendar} active={active} onOpen={onOpen} />
-          : <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
+        {widgets.calendar.enabled && (
+          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
             onOpen={(next) => {
               if (onOpen(next) && !wide) setExpanded(false)
             }} />
@@ -620,8 +622,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       {(!expanded || nocturne || editorial) && (
         <span className={nocturne ? 'issue-widget-capsule-wrap' : editorial ? 'issue-widget-editorial-capsule-wrap' : undefined}
           style={editorial ? { position: 'absolute', top: 0, right: 0 } : undefined}
-          inert={expanded}
-          aria-hidden={expanded || undefined}>
+          inert={!capsuleAvailable}
+          aria-hidden={!capsuleAvailable || undefined}>
           {nocturne && <span aria-hidden="true" className="issue-widget-capsule-sky" />}
           <button
             ref={capsule}
@@ -634,9 +636,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             aria-expanded={false}
             title={capsuleTitle}
             className={
-              'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 border border-border bg-card text-xs tabular-nums text-text' +
-              (editorial ? '' : ' rounded-full px-2.5') +
-              (customShadow || editorial ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
+              editorial
+                ? 'issue-widget-capsule issue-widget-editorial-capsule'
+                : 'issue-widget-capsule pointer-events-auto ml-auto flex h-8 items-center gap-2 border border-border bg-card text-xs tabular-nums text-text rounded-full px-2.5' +
+                  (customShadow ? '' : ' shadow-sm transition-shadow hover:shadow-md motion-reduce:transition-none')
             }
             onPointerMove={nocturne && active && !expanded ? (event) => {
               if (event.pointerType === 'touch' || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
@@ -647,32 +650,32 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             } : undefined}
             onClick={(event) => setExpanded(!expanded, event.detail > 0)}
           >
-            {nocturne && <span className="issue-widget-capsule-rim" aria-hidden="true" />}
-            {widgets.clock.enabled && (editorial ? (
-          <span id={clockId}>
-            <EditorialClock settings={widgets.clock} active={active} compact
-              showCapsuleSlash={widgets.calendar.enabled}
-              showCapsuleStar={!widgets.calendar.enabled} />
-          </span>
+            {editorial ? (
+              <>
+                <i className="issue-widget-editorial-capsule-line" aria-hidden="true" />
+                {widgets.clock.enabled && (
+                  <span id={clockId} className="issue-widget-editorial-capsule-clock">
+                    <EditorialClock settings={widgets.clock} active={active} compact
+                      showCapsuleSlash={widgets.calendar.enabled}
+                      showCapsuleStar={!widgets.calendar.enabled} />
+                  </span>
+                )}
+                {widgets.calendar.enabled && (
+                  <EditorialCalendarMark className="issue-widget-editorial-calendar-mark" />
+                )}
+                <i className="issue-widget-editorial-capsule-corner" aria-hidden="true" />
+              </>
             ) : (
-              <span id={clockId}><IssueClock settings={widgets.clock} active={active && !expanded} compact y2k={y2k} /></span>
-            ))}
-          {folio ? (
+              <>
+                {nocturne && <span className="issue-widget-capsule-rim" aria-hidden="true" />}
+                {widgets.clock.enabled && (
+                  <span id={clockId}><IssueClock settings={widgets.clock} active={active && !expanded} compact y2k={y2k} /></span>
+                )}
+                {folio ? (
             <>
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
               <ChevronDown size={16} aria-hidden="true" />
             </>
-            ) : editorial ? (
-              widgets.calendar.enabled && (
-                <svg className="issue-widget-editorial-calendar-mark" viewBox="0 0 18 18" aria-hidden="true">
-                  <path d="M1.5 3.5h15v13h-15zM1.5 6.5h15M5 1v4m8-4v4" />
-                  {Array.from({ length: 9 }, (_, index) => (
-                    <rect key={index} x={4.3 + index % 3 * 4} y={8 + Math.floor(index / 3) * 2.8}
-                      width={index === 4 ? 2.4 : 1.4} height={index === 4 ? 2.4 : 1.4}
-                      className={index === 4 ? 'issue-widget-editorial-calendar-current' : undefined} />
-                  ))}
-                </svg>
-              )
             ) : newsprint ? (
               // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
               // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。
@@ -686,6 +689,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               // 「收起与单开」）；千禧网页式本就是这个行为，两者共用同一条分支。
               !widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />
             ) : <Ellipsis size={16} aria-hidden="true" />}
+              </>
+            )}
           </button>
         </span>
       )}

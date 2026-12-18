@@ -9295,36 +9295,49 @@ describe('editorial 评审修复守卫（T07）', () => {
     )
   })
 
-  it('翻月键盘焦点环使用局部 --ed-red，不读取小组件外部的 --jy-focus', () => {
+  it('翻月、日期、收起与胶囊的键盘焦点环使用局部 --ed-focus，不读取小组件外部的 --jy-focus', () => {
     const focus = editorialRules().find(
       (rule) => rule.head === '.issue-widget-editorial .issue-calendar-editorial-nav button:focus-visible'
     )
     expect(focus, '翻月按钮焦点规则应存在').toBeTruthy()
-    expect(focus!.body, '焦点环应使用局部 --ed-red').not.toContain('var(--jy-focus)')
-    expect(focus!.body, '焦点环应使用局部 --ed-red').toContain('var(--ed-red)')
+    expect(focus!.body, '焦点环应使用局部 --ed-focus').not.toContain('var(--jy-focus)')
+    expect(focus!.body, '焦点环应使用局部 --ed-focus').toContain('2px solid var(--ed-focus)')
+
+    for (const selector of [
+      '.issue-widget-editorial .issue-widget-editorial-fold:focus-visible',
+      '.issue-widget-editorial .issue-calendar-editorial-day:focus-visible',
+      '.issue-widget-editorial .issue-widget-capsule:focus-visible'
+    ]) {
+      const rule = editorialRules().find((candidate) => candidate.head === selector)
+      expect(rule, `${selector} 焦点规则应存在`).toBeTruthy()
+      expect(rule!.body, `${selector} 使用原型 A 的 2px 焦点线`).toContain('2px solid var(--ed-focus)')
+      expect(rule!.body, `${selector} 不读取全局焦点 token`).not.toContain('var(--jy-focus)')
+    }
   })
 
-  it('减少动态效果取消胶囊形变与复位位移，保留按压墨色反馈', () => {
+  it('减少动态效果取消胶囊、红线、角标与翻月过渡，悬停不形变且保留强调色', () => {
     const start = css.lastIndexOf('@media (prefers-reduced-motion: reduce) {')
     const end = css.indexOf('\n}\n', start)
     expect(start, '减少动效规则应存在').toBeGreaterThanOrEqual(0)
     const reduced = css.slice(start, end)
     expect(reduced, '胶囊不得缩放').not.toContain('transform: scale(.994)')
     expect(reduced, '胶囊不得位移').not.toContain('translateY(1px)')
-    expect(reduced, '减少动效下按压取消位移与形变').toMatch(
-      /\.issue-widget-editorial \.issue-widget-capsule:active\s*\{[^}]*transform:\s*none/
+    expect(reduced, '胶囊、第二线与角标取消过渡').toMatch(
+      /\.issue-widget-editorial \.issue-widget-capsule,\s*\.issue-widget-editorial \.issue-widget-editorial-capsule-line,\s*\.issue-widget-editorial \.issue-widget-editorial-capsule-corner\s*\{[^}]*transition:\s*none\s*!important/
     )
     expect(reduced, '减少动效下悬停角标不形变').toMatch(
-      /\.issue-widget-editorial \.issue-widget-capsule:hover::after\s*\{[^}]*transform:\s*none/
+      /\.issue-widget-editorial \.issue-widget-capsule:hover \.issue-widget-editorial-capsule-corner\s*\{[^}]*transform:\s*none/
+    )
+    expect(reduced, '日期格与翻月键取消过渡').toMatch(
+      /\.issue-widget-editorial \.issue-calendar-editorial-nav button,\s*\.issue-widget-editorial \.issue-calendar-editorial-day\s*\{[^}]*transition:\s*none\s*!important/
     )
     expect(reduced, '减少动效下翻月按压不形变并保留强调色').toMatch(
       /\.issue-widget-editorial \.issue-calendar-editorial-nav button:enabled:active\s*\{[^}]*transform:\s*none[^}]*color:\s*var\(--ed-red\)/
     )
-    const active = editorialRules().find(
-      (rule) => rule.head === '.issue-widget-editorial .issue-widget-capsule:active'
+    const editorial = css.slice(css.indexOf('/* ---- 阅读小组件（杂志编辑式'))
+    expect(editorial, '原型 A 胶囊不做按压缩放').not.toMatch(
+      /\.issue-widget-editorial \.issue-widget-capsule:active\b[^}]*transform/
     )
-    expect(active?.body, '按压保留边框与阴影的静态反馈').toMatch(/border-color:/)
-    expect(active?.body, '按压保留边框与阴影的静态反馈').toMatch(/box-shadow:/)
   })
 })
 
@@ -9449,5 +9462,164 @@ describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
     expect(fallback, '须提供 @supports 回落').toBeTruthy()
     // 回落里把遮罩去掉，环带读作实色厚玻璃边，而不是「一块没渲染完的洞」
     expect(fallback!.body, '回落须取消环带遮罩').toContain('mask-image: none')
+  })
+})
+
+describe('Editorial 原型 A 视觉契约（T07 收口）', () => {
+  const editorialStart = css.indexOf('/* ---- 阅读小组件（杂志编辑式')
+  const editorialSource = css.slice(editorialStart)
+  const editorialCode = editorialSource.replace(/\/\*[\s\S]*?\*\//g, ' ')
+  const editorialRules = (): Array<{ head: string; body: string }> =>
+    [...editorialCode.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((match) => ({
+      head: match[1]!.trim().replace(/\s+/g, ' '),
+      body: match[2]!
+    }))
+  const rule = (head: string): string =>
+    editorialRules().find((candidate) => candidate.head === head)?.body ?? ''
+  const token = (selector: string, name: string): string => decl(rule(selector), name)
+
+  it('亮暗纸色、墨色、朱红与焦点均取原型 A，暗侧焦点独立于强调色', () => {
+    expect(editorialStart, 'Editorial 小组件段应存在').toBeGreaterThan(0)
+    const light = '.issue-widget-editorial'
+    expect(token(light, '--ed-paper')).toBe('#fbf9f4')
+    expect(token(light, '--ed-card')).toBe('#fff')
+    expect(token(light, '--ed-rule')).toBe('#d8d2c4')
+    expect(token(light, '--ed-ink')).toBe('#14120e')
+    expect(token(light, '--ed-quiet')).toBe('#6e6a5e')
+    expect(token(light, '--ed-red')).toBe('#8a2f2b')
+    expect(token(light, '--ed-on-accent')).toBe('#faf6ee')
+    expect(token(light, '--ed-focus')).toBe('#8a2f2b')
+
+    const dark = ".issue-widget-editorial[data-issue-widget-variant='editorial-dark']"
+    expect(token(dark, '--ed-paper')).toBe('#131210')
+    expect(token(dark, '--ed-card')).toBe('#1c1a17')
+    expect(token(dark, '--ed-rule')).toBe('#35312a')
+    expect(token(dark, '--ed-ink')).toBe('#ede8dd')
+    expect(token(dark, '--ed-quiet')).toBe('#8b8577')
+    expect(token(dark, '--ed-red')).toBe('#c86b5f')
+    expect(token(dark, '--ed-on-accent')).toBe('#161310')
+    expect(token(dark, '--ed-focus')).toBe('#d08a7d')
+    expect(token(dark, '--ed-focus'), '暗侧焦点不得被强调色吞并')
+      .not.toBe(token(dark, '--ed-red'))
+  })
+
+  it('224px 外框包住 222px 纸面，书眉、双线与收起键按 A 收敛', () => {
+    const panel = rule('.issue-widget-editorial .issue-widget-panel')
+    expect(decl(panel, 'width')).toBe('224px')
+    expect(decl(panel, 'padding')).toBe('0')
+    expect(decl(panel, 'border')).toBe('0')
+    expect(decl(panel, 'background')).toBe('none')
+
+    const sheet = rule('.issue-widget-editorial .issue-widget-editorial-sheet')
+    expect(decl(sheet, 'margin')).toBe('6px 2px 8px 0')
+    expect(decl(sheet, 'border')).toBe('1px solid var(--ed-rule)')
+    expect(decl(sheet, 'background')).toBe('var(--ed-card)')
+    expect(decl(sheet, 'background-image')).toContain('data:image/svg+xml')
+    expect(decl(sheet, 'box-shadow')).toContain('0 5px 10px')
+    expect(decl(rule('.issue-widget-editorial .issue-widget-editorial-content-body'), 'padding'))
+      .toBe('20px 11px 12px')
+
+    const rules = rule('.issue-widget-editorial .issue-widget-editorial-rules')
+    expect(decl(rules, 'top')).toBe('7px')
+    expect(decl(rules, 'left')).toBe('11px')
+    expect(decl(rules, 'right')).toBe('11px')
+    expect(decl(rules, 'height')).toBe('6px')
+    expect(decl(rules, 'border-top')).toBe('2px solid var(--ed-rule)')
+    expect(decl(rules, 'border-bottom')).toBe('1px solid var(--ed-rule)')
+
+    const fold = rule('.issue-widget-editorial .issue-widget-editorial-fold')
+    expect(decl(fold, 'width')).toBe('27px')
+    expect(decl(fold, 'height')).toBe('26px')
+    expect(decl(fold, 'top')).toBe('13px')
+    expect(decl(fold, 'right')).toBe('8px')
+    const foldLine = rule('.issue-widget-editorial .issue-widget-editorial-fold span')
+    expect(decl(foldLine, 'width')).toBe('13px')
+    expect(decl(foldLine, 'border-top')).toBe('1.5px solid currentColor')
+
+    const end = rule('.issue-widget-editorial .issue-widget-editorial-end')
+    expect(decl(end, 'width')).toBe('14px')
+    expect(decl(end, 'height')).toBe('14px')
+    expect(decl(end, 'right')).toBe('6px')
+    expect(decl(end, 'bottom')).toBe('5px')
+  })
+
+  it('时钟 59/47、日历 29/25×26 与空月 9px 星号沿用 A 的尺寸链', () => {
+    const time = rule('.issue-widget-editorial .issue-clock-editorial-time')
+    expect(decl(time, 'height')).toBe('59px')
+    expect(decl(time, 'gap')).toBe('2px')
+    expect(decl(rule('.issue-widget-editorial .issue-clock-editorial-numerals'), 'height')).toBe('47px')
+    expect(decl(rule('.issue-widget-editorial .issue-clock-editorial-meta'), 'font')).toContain('10px/1.2')
+
+    expect(decl(rule('.issue-widget-editorial .issue-calendar-editorial'), 'margin-top')).toBe('12px')
+    expect(decl(rule('.issue-widget-editorial .issue-calendar-editorial-header'), 'height')).toBe('51px')
+    expect(decl(rule('.issue-widget-editorial .issue-calendar-editorial-week'), 'height')).toBe('21px')
+    const grid = rule('.issue-widget-editorial .issue-calendar-editorial-grid')
+    expect(decl(grid, 'grid-auto-rows')).toBe('29px')
+    expect(decl(grid, 'row-gap')).toBe('1px')
+    const day = rule('.issue-widget-editorial .issue-calendar-editorial-day')
+    expect(decl(day, 'width')).toBe('25px')
+    expect(decl(day, 'height')).toBe('26px')
+    expect(decl(day, 'font')).toContain('14px')
+    expect(decl(
+      rule('.issue-widget-editorial .issue-calendar-editorial-empty .issue-clock-star'),
+      'width'
+    )).toBe('9px')
+  })
+
+  it('三档胶囊 72/52/28×28，悬停第二线缩到 68% 且不改阴影', () => {
+    const capsule = rule('.issue-widget-editorial .issue-widget-capsule')
+    expect(decl(capsule, 'width')).toBe('72px')
+    expect(decl(capsule, 'height')).toBe('28px')
+    expect(decl(capsule, 'padding')).toBe('2px 4px')
+    expect(decl(capsule, 'border')).toBe('1px solid var(--ed-rule)')
+    expect(decl(capsule, 'border-radius')).toBe('1px')
+    expect(decl(capsule, 'background')).toBe('var(--ed-card)')
+    expect(decl(capsule, 'background-image')).toBe('none')
+    expect(decl(capsule, 'box-shadow')).toContain('inset 2px 0 0 var(--ed-red)')
+    expect(decl(capsule, 'box-shadow')).toContain('0 2px 5px')
+
+    const clockOnly = rule(".issue-widget-editorial[data-clock-only='true'] .issue-widget-capsule")
+    expect(decl(clockOnly, 'width')).toBe('52px')
+    expect(decl(clockOnly, 'gap')).toBe('1px')
+    expect(decl(clockOnly, 'padding-inline')).toBe('3px')
+    expect(decl(
+      rule(".issue-widget-editorial[data-clock-only='true'] .issue-clock-editorial-compact-time .issue-clock-star"),
+      'width'
+    )).toBe('6px')
+    const calendarOnly = rule(".issue-widget-editorial[data-calendar-only='true'] .issue-widget-capsule")
+    expect(decl(calendarOnly, 'width')).toBe('28px')
+    expect(decl(calendarOnly, 'gap')).toBe('0')
+    expect(decl(calendarOnly, 'padding')).toBe('3px')
+
+    const mini = rule('.issue-widget-editorial .issue-editorial-mini-digits')
+    expect(decl(mini, 'font-size')).toBe('13px')
+    expect(decl(mini, 'line-height')).toBe('.95')
+    expect(decl(mini, 'letter-spacing')).toBe('-.04em')
+
+    const line = rule('.issue-widget-editorial .issue-widget-editorial-capsule-line')
+    expect(decl(line, 'top')).toBe('3px')
+    expect(decl(line, 'left')).toBe('8px')
+    expect(decl(line, 'width')).toBe('5px')
+    expect(decl(line, 'transition')).toContain('width 180ms')
+    const after = rule('.issue-widget-editorial .issue-widget-editorial-capsule-line::after')
+    expect(decl(after, 'width')).toBe('100%')
+    expect(decl(after, 'border-top')).toBe('1px solid var(--ed-red)')
+
+    expect(decl(
+      rule('.issue-widget-editorial .issue-widget-capsule:hover .issue-widget-editorial-capsule-line::after'),
+      'width'
+    )).toBe('68%')
+    const hoverRules = editorialRules().filter((candidate) => candidate.head.includes('.issue-widget-capsule:hover'))
+    expect(hoverRules, '悬停不得覆盖胶囊阴影').not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ body: expect.stringMatching(/box-shadow\s*:/) })])
+    )
+
+    const corner = rule('.issue-widget-editorial .issue-widget-editorial-capsule-corner')
+    expect(decl(corner, 'width')).toBe('5px')
+    expect(decl(corner, 'height')).toBe('5px')
+    expect(decl(
+      rule('.issue-widget-editorial .issue-widget-capsule:hover .issue-widget-editorial-capsule-corner'),
+      'transform'
+    )).toContain('rotate(-45deg) scale(.76)')
   })
 })

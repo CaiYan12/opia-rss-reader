@@ -694,6 +694,18 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
           isCustomFont: false
         })
       )
+      const monthFonts = await getPlatformFontsForSelector(
+        page,
+        '.issue-widget-editorial .issue-calendar-editorial-number'
+      )
+      expect(monthFonts.reduce((count, font) => count + font.glyphCount, 0)).toBeGreaterThan(0)
+      expect(monthFonts, '月份实际平台字形应与原型 A 一致').toContainEqual(
+        expect.objectContaining({
+          familyName: 'Noto Serif SC',
+          postScriptName: 'Noto-Serif-SC',
+          isCustomFont: false
+        })
+      )
       const monthTypography = await calendar.evaluate((root) => {
         const number = root.querySelector<HTMLElement>('.issue-calendar-editorial-number')!
         const slash = root.querySelector<SVGElement>('.issue-calendar-editorial-slash')!
@@ -702,6 +714,7 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
         const slashBox = slash.getBoundingClientRect()
         return {
           fontStyle: numberStyle.fontStyle,
+          fontSynthesis: numberStyle.fontSynthesis,
           fontSize: numberStyle.fontSize,
           lineHeight: numberStyle.lineHeight,
           letterSpacing: numberStyle.letterSpacing,
@@ -714,6 +727,7 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       })
       expect(monthTypography).toMatchObject({
         fontStyle: 'italic',
+        fontSynthesis: 'none',
         fontSize: '38px',
         lineHeight: '34.2px',
         slashWidth: 8,

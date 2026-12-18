@@ -9575,6 +9575,10 @@ describe('Editorial 原型 A 视觉契约（T07 收口）', () => {
     )
     const monthNumber = rule('.issue-widget-editorial .issue-calendar-editorial-number')
     expect(decl(monthNumber, 'font')).toBe('italic 38px/.9 var(--ed-serif)')
+    expect(
+      decl(monthNumber, 'font-synthesis'),
+      '原型 A 在 :root 禁用字体合成，月份斜体声明不得在 Windows 上合成斜切'
+    ).toBe('none')
     expect(decl(monthNumber, 'letter-spacing')).toBe('-.07em')
     const monthSlash = rule('.issue-widget-editorial .issue-calendar-editorial-slash')
     expect(decl(monthSlash, 'width')).toBe('8px')

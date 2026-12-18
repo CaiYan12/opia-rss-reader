@@ -11419,6 +11419,9 @@
 .issue-widget-editorial .issue-calendar-editorial-number {
   display: inline-block;
   font: italic 38px/.9 var(--ed-serif);
+  /* 原型 A 在 :root 禁用字体合成：Noto Serif SC 无斜体面，italic 仍渲染为直立字形。
+     这里只收回月份数字的合成斜切，不修改共享字族或宿主。 */
+  font-synthesis: none;
   font-variant-numeric: lining-nums;
   letter-spacing: -.07em;
   white-space: nowrap;

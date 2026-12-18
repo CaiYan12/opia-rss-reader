@@ -1689,6 +1689,14 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await capsule.evaluate((node) => (node as HTMLButtonElement).blur())
       await focusCapsuleWithKeyboard(page, capsule)
       expect(await capsule.evaluate((node) => node.matches(':focus-visible'))).toBe(true)
+      const effectiveOpacity = await capsule.evaluate((node) => {
+        let opacity = 1
+        for (let current: Element | null = node; current; current = current.parentElement) {
+          opacity *= Number.parseFloat(getComputedStyle(current).opacity)
+        }
+        return opacity
+      })
+      expect(effectiveOpacity, '键盘焦点进入胶囊后须立即完全可见').toBe(1)
       await expect.poll(() => capsule.evaluate((node) => getComputedStyle(node).outlineStyle)).toBe('solid')
       expect(await capsule.evaluate((node) => getComputedStyle(node).outlineColor))
         .toBe(themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(208, 138, 125)')

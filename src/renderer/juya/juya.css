@@ -11069,6 +11069,11 @@
     visibility 0s;
 }
 
+.issue-widget.issue-widget-editorial[data-editorial-motion='closing']
+  .issue-widget-editorial-capsule-wrap:has(.issue-widget-capsule:focus-visible) {
+  transition: none;
+}
+
 .issue-widget-editorial[data-expanded='true'] .issue-widget-capsule {
   display: none;
 }

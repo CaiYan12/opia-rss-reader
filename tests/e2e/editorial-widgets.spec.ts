@@ -257,10 +257,23 @@ const readEditorialLayout = (page: Page) =>
       const rect = node.getBoundingClientRect()
       return { left: rect.left, right: rect.right, top: rect.top, bottom: rect.bottom, width: rect.width, height: rect.height }
     }
+    const contentBody = paper.querySelector<HTMLElement>('.issue-widget-editorial-content-body')
+    const content = contentBody
+      ? (() => {
+          const style = getComputedStyle(contentBody)
+          return {
+            width: contentBody.clientWidth -
+              Number.parseFloat(style.paddingLeft) -
+              Number.parseFloat(style.paddingRight),
+            gutter: contentBody.offsetWidth - contentBody.clientWidth,
+            scrollbarGutter: style.scrollbarGutter
+          }
+        })()
+      : null
     return {
       paper: box(paper), clock: box(clock), label: box(label), digits: box(digits),
       calendar: box(calendar), month: box(month), week: box(week), grid: box(grid), firstDay: box(firstDay),
-      divider, residualLines,
+      divider, residualLines, content,
       scrollHeight: paper.scrollHeight,
       clientHeight: paper.clientHeight,
       scrollWidth: paper.scrollWidth,
@@ -302,6 +315,7 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
 
       const expectedQuiet = themeMode === 'light' ? 'rgb(110, 106, 94)' : 'rgb(139, 133, 119)'
       const expectedAccent = themeMode === 'light' ? 'rgb(138, 47, 43)' : 'rgb(200, 107, 95)'
+      const expectedInk = themeMode === 'light' ? 'rgb(20, 18, 14)' : 'rgb(237, 232, 221)'
       await expect(clock.getByText('LOCAL TIME', { exact: true })).toHaveCSS('color', expectedQuiet)
       const star = clock.getByText('LOCAL TIME', { exact: true }).locator('svg')
       await expect(star).toHaveCSS('color', expectedAccent)
@@ -320,12 +334,18 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
       const paths = glyphs.locator('path')
       await expect(paths).toHaveCount(5)
       const colon = paths.nth(2)
-      await expect(colon).toHaveCSS('fill', expectedAccent)
+      await expect(colon).toHaveCSS('fill', expectedInk)
       await expect(seconds).toHaveText('05')
       await expect(period).toHaveText('PM')
       expect((await main.boundingBox())!.height).toBe(59)
       expect((await glyphs.boundingBox())!.height).toBe(47)
-      expect((await period.boundingBox())!.y).toBeLessThan((await seconds.boundingBox())!.y)
+      const periodBox = (await period.boundingBox())!
+      const secondsBox = (await seconds.boundingBox())!
+      expect(periodBox.y).toBeLessThan(secondsBox.y)
+      expect(periodBox.height, 'AM/PM 应使用自然行高 12px').toBeCloseTo(12, 1)
+      expect(secondsBox.height, '秒数应使用自然行高 19.5px').toBeCloseTo(19.5, 1)
+      expect((await clock.locator('.issue-clock-editorial-codes').boundingBox())!.height)
+        .toBeCloseTo(38.5, 1)
       expect((await period.boundingBox())!.x).toBeGreaterThan((await main.boundingBox())!.x)
       expect((await star.boundingBox())!.width).toBeGreaterThan(0)
       expect((await colon.boundingBox())!.width).toBeGreaterThan(0)
@@ -637,6 +657,56 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       await expect(weekdays).toHaveText(['一', '二', '三', '四', '五', '六', '日'])
       await expect(calendar.getByText('ISSUE INDEX', { exact: true })).toBeVisible()
       await expect(calendar.getByText('ISSUE INDEX', { exact: true }).locator('i')).toHaveCount(1)
+      const legendStyle = await calendar.locator('.issue-calendar-editorial-legend').evaluate((node) => {
+        const style = getComputedStyle(node)
+        return { borderBottomWidth: style.borderBottomWidth, textDecorationLine: style.textDecorationLine }
+      })
+      expect(legendStyle, 'A 的 ISSUE INDEX 本身没有下划线').toEqual({
+        borderBottomWidth: '0px',
+        textDecorationLine: 'none'
+      })
+      const weekdayStyle = await weekdays.first().evaluate((node) => {
+        const style = getComputedStyle(node)
+        return {
+          fontFamily: style.fontFamily,
+          fontSize: style.fontSize,
+          fontWeight: style.fontWeight,
+          lineHeight: style.lineHeight
+        }
+      })
+      expect(weekdayStyle).toMatchObject({ fontSize: '9px', fontWeight: '600', lineHeight: '9px' })
+      expect(weekdayStyle.fontFamily, '星期沿用 A 的字族而非通用标签字族').toContain('Helvetica Neue')
+      expect(weekdayStyle.fontFamily).toContain('Arial')
+      expect(weekdayStyle.fontFamily).not.toContain('Noto Sans SC')
+      const monthTypography = await calendar.evaluate((root) => {
+        const number = root.querySelector<HTMLElement>('.issue-calendar-editorial-number')!
+        const slash = root.querySelector<SVGElement>('.issue-calendar-editorial-slash')!
+        const numberStyle = getComputedStyle(number)
+        const numberBox = number.getBoundingClientRect()
+        const slashBox = slash.getBoundingClientRect()
+        return {
+          fontStyle: numberStyle.fontStyle,
+          fontSize: numberStyle.fontSize,
+          lineHeight: numberStyle.lineHeight,
+          letterSpacing: numberStyle.letterSpacing,
+          numberWidth: numberBox.width,
+          numberHeight: numberBox.height,
+          slashWidth: slashBox.width,
+          slashHeight: slashBox.height,
+          slashPath: slash.querySelector('path')?.getAttribute('d') ?? null
+        }
+      })
+      expect(monthTypography).toMatchObject({
+        fontStyle: 'italic',
+        fontSize: '38px',
+        lineHeight: '34.2px',
+        slashWidth: 8,
+        slashHeight: 26,
+        slashPath: 'M9 0h1L1 26H0Z'
+      })
+      expect(monthTypography.numberWidth).toBeCloseTo(37.06, 1)
+      expect(monthTypography.numberHeight).toBeCloseTo(34.19, 1)
+      expect(Number.parseFloat(monthTypography.letterSpacing)).toBeCloseTo(-2.66, 1)
       await expect(calendar.getByText('AUGUST', { exact: true })).toBeVisible()
       await expect(calendar.getByText('2026', { exact: true })).toBeVisible()
       await expect(calendar.locator('[aria-live="polite"]').getByText('2026年8月', { exact: true })).toBeAttached()
@@ -931,7 +1001,7 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
     expect(paper.shadow).toMatch(/^rgb\([^)]*\) 2px 0px 0px 0px inset/)
     expect(paper.shadow).toContain('0px 2px 5px')
     expect(paper.scrollbarOutline).toBe('none')
-    expect(paper.lineHeight).toBe('1px')
+    expect(paper.lineHeight, '胶囊双线应由两条相邻 1px 红线组成').toBe('2px')
     expect(paper.cornerWidth).toBe('5px')
     expect(paper.miniFontSize).toBe(combination.clock ? '13px' : null)
     expect(paper.miniColor).toBe(combination.clock ? 'rgb(20, 18, 14)' : null)
@@ -1149,6 +1219,11 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       expect(both.scrollWidth).toBeLessThanOrEqual(both.clientWidth)
       expect(both.calendar!.right).toBeLessThanOrEqual(both.paper!.right)
       expect(both.paper!.height).toBeLessThanOrEqual(720)
+      expect(both.content, '198px 内宽与 3px 稳定滚动槽须同时成立').toMatchObject({
+        width: 198,
+        gutter: 3,
+        scrollbarGutter: 'stable'
+      })
       await reader.screenshot({ path: evidencePath('T04', `e2e-both-${themeMode}.png`) })
 
       await openSettings(page)
@@ -1161,6 +1236,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       expect(clockOnly.divider).toBeNull()
       expect(clockOnly.residualLines, JSON.stringify(clockOnly)).toEqual([])
       expect(clockOnly.paper!.height).toBeLessThan(both.paper!.height)
+      expect(clockOnly.content).toEqual(both.content)
       await reader.screenshot({ path: evidencePath('T04', `e2e-clock-${themeMode}.png`) })
 
       await openSettings(page)
@@ -1175,6 +1251,7 @@ test.describe('@editorial-t04 双开共享刊纸', () => {
       expect(calendarOnly.divider).toBeNull()
       expect(calendarOnly.residualLines, JSON.stringify(calendarOnly)).toEqual([])
       expect(calendarOnly.paper!.height).toBeLessThan(both.paper!.height)
+      expect(calendarOnly.content).toEqual(both.content)
       await reader.screenshot({ path: evidencePath('T04', `e2e-calendar-${themeMode}.png`) })
 
       await openSettings(page)

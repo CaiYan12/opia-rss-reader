@@ -40,7 +40,7 @@ export function EditorialNumerals({ value, compact = false }: {
         const left = position
         position += digit === ':' ? 14 : spacing
         return digit === ':'
-          ? <path key={index} transform={`translate(${left} 0)`} fill="var(--ed-red)"
+          ? <path key={index} transform={`translate(${left} 0)`} fill="currentColor"
               d="M7 11l5 6-5 6-5-6zm0 18 5 6-5 6-5-6z" />
           : <path key={index} transform={`translate(${left + 1} 0) ${digit === '9' ? 'rotate(180 16 23)' : ''}`}
               fillRule="evenodd" stroke="currentColor" strokeWidth=".22" strokeLinejoin="round"

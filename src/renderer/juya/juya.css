@@ -11110,7 +11110,7 @@
   flex: 1 1 auto;
   min-height: 0;
   box-sizing: border-box;
-  padding: 20px 11px 12px;
+  padding: 20px 8px 12px 11px;
 }
 
 .issue-widget-editorial[data-expanded='true'] .issue-widget-editorial-content-body {
@@ -11284,21 +11284,24 @@
   color: var(--ed-quiet);
   font-family: var(--ed-label);
   font-variant-numeric: tabular-nums;
+  line-height: 1.5;
 }
 
 .issue-widget-editorial .issue-clock-editorial-codes b {
   display: block;
   color: inherit;
-  font: 600 8px/1 var(--ed-label);
+  font-size: 8px;
   font-style: normal;
+  font-weight: 600;
   letter-spacing: .1em;
 }
 
 .issue-widget-editorial .issue-clock-editorial-codes em {
   display: block;
   color: inherit;
-  font: 13px/1 var(--ed-label);
+  font-size: 13px;
   font-style: normal;
+  font-variant-numeric: tabular-nums;
 }
 
 .issue-widget-editorial .issue-clock-editorial-meta {
@@ -11512,7 +11515,7 @@
   align-items: center;
   color: var(--ed-quiet);
   border-bottom: 1px solid var(--ed-rule);
-  font: 600 9px/1 var(--ed-label);
+  font: 600 9px/1 'Helvetica Neue', Arial, sans-serif;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-grid {
@@ -11680,16 +11683,12 @@
   left: 8px;
   display: block;
   width: 5px;
-  height: 1px;
   pointer-events: none;
   border-top: 1px solid var(--ed-red);
   transition: width 180ms var(--ease-out);
 }
 
 .issue-widget-editorial .issue-widget-editorial-capsule-line::after {
-  position: absolute;
-  top: 1px;
-  left: 0;
   display: block;
   width: 100%;
   border-top: 1px solid var(--ed-red);

@@ -66,10 +66,12 @@ export function EditorialCalendarMark({ className = '' }: { className?: string }
     <svg className={className} viewBox="0 0 18 18" aria-hidden="true" focusable="false">
       <path d="M1.5 3.5h15v13h-15zM1.5 6.5h15M5 1v4m8-4v4"
         fill="none" stroke="currentColor" strokeWidth="1.3" />
+      {/* 原型 A 的 fill="var(--red)" 因变量未定义而失效，中心格继承根 <svg> 默认黑色；
+          不要改成 --ed-red 或 currentColor，否则亮暗两侧都会偏离原型。 */}
       {Array.from({ length: 9 }, (_, index) => (
         <rect key={index} x={4.3 + index % 3 * 4} y={8 + Math.floor(index / 3) * 2.8}
           width={index === 4 ? 2.4 : 1.4} height={index === 4 ? 2.4 : 1.4}
-          fill={index === 4 ? 'var(--ed-red)' : 'currentColor'} />
+          fill={index === 4 ? 'black' : 'currentColor'} />
       ))}
     </svg>
   )

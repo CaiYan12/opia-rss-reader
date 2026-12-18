@@ -1018,7 +1018,9 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
         miniFontSize: mini ? getComputedStyle(mini).fontSize : null,
         miniColor: mini ? getComputedStyle(mini).color : null,
         iconWidths: [...button.querySelectorAll<SVGElement>('svg')]
-          .map((node) => Math.round(node.getBoundingClientRect().width))
+          .map((node) => Math.round(node.getBoundingClientRect().width)),
+        markFills: [...button.querySelectorAll<SVGRectElement>('.issue-widget-editorial-calendar-mark rect')]
+          .map((rect) => getComputedStyle(rect).fill)
       }
     })
     expect(paper.width).toBe(combination.width)
@@ -1038,7 +1040,33 @@ test('@editorial-t03 三档胶囊按启用组合显示微型书眉与月历', as
     expect(paper.iconWidths).toEqual(combination.clock && combination.calendar
       ? [4, 12]
       : combination.clock ? [6] : [12])
+    expect(paper.markFills, '日历图标九格与原型 A 一致').toHaveLength(combination.calendar ? 9 : 0)
+    if (combination.calendar) {
+      expect(paper.markFills[4], '原型 A 的 var(--red) 未定义，中心格随根 svg 默认渲染为黑色').toBe('rgb(0, 0, 0)')
+      expect(paper.markFills.filter((_, index) => index !== 4)).toEqual(Array(8).fill('rgb(20, 18, 14)'))
+    }
   }
+
+  await loadApp(page, 'default', {
+    settings: {
+      themeMode: 'dark',
+      juyaLightStyleId: 'editorial',
+      juyaDarkStyleId: 'editorial',
+      issueWidgetExpanded: true,
+      readingWidgets: widgets
+    }
+  })
+  await openFirstArticle(page)
+  await panelCollapse(page)
+  const darkCapsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
+  await expect(darkCapsule).toBeVisible()
+  const darkMarkFills = await darkCapsule.evaluate((button) => (
+    [...button.querySelectorAll<SVGRectElement>('.issue-widget-editorial-calendar-mark rect')]
+      .map((rect) => getComputedStyle(rect).fill)
+  ))
+  expect(darkMarkFills).toHaveLength(9)
+  expect(darkMarkFills[4], '暗侧中心格同样保持原型 A 的黑色').toBe('rgb(0, 0, 0)')
+  expect(darkMarkFills.filter((_, index) => index !== 4)).toEqual(Array(8).fill('rgb(237, 232, 221)'))
 })
 
 test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动态效果仍可开合', async ({ page }) => {

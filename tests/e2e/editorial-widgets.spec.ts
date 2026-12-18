@@ -1987,7 +1987,7 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     }
   })
 
-  test('矮窗先压缩再内部滚动，末周焦点完整且翻月与收起可达', async ({ page }) => {
+  test('矮窗先压缩再内部滚动，滚动内容在固定书眉下遮住且末周焦点、翻月与收起可达', async ({ page }) => {
     const openAugust = async (height: number) => {
       await page.setViewportSize({ width: 1600, height })
       await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -2027,6 +2027,9 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     const mediumVertical = await readEditorialVerticalFacts(medium.panel)
     expect(mediumVertical.span, '矮窗应明显压缩纵向留白').toBeLessThanOrEqual(tallVertical.span - 25)
     expect(await readEditorialOverflowingScrollers(medium.panel), '520 高压缩后不应仍需滚动').toHaveLength(0)
+    const mediumCover = await readEditorialScrollCover(medium.panel)
+    expect(mediumCover.overflowing).toBe(false)
+    expect(mediumCover.visible, '520 高无内部滚动时不启用滚动遮罩').toBe(false)
     const mediumGrid = await readEditorialCalendarGrid(medium.calendar)
     expect(mediumGrid.rows).toBe(6)
     expect(mediumGrid.gridWidth).toBeCloseTo(baselineWidth, 1)
@@ -2036,6 +2039,10 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     const short = await openAugust(480)
     const overflowBefore = await readEditorialOverflowingScrollers(short.panel)
     expect(overflowBefore.length, '480 高应有可滚动的内容区').toBeGreaterThan(0)
+    const topCover = await readEditorialScrollCover(short.panel)
+    expect(topCover.overflowing).toBe(true)
+    expect(topCover.scrollTop).toBe(0)
+    expect(topCover.visible, '480 高初始顶部保持原型 A 完整书眉').toBe(false)
     const innerScrollbar = await short.panel.evaluate((panel) => {
       const node = [...panel.querySelectorAll<HTMLElement>('*')].find((candidate) => {
         const overflow = getComputedStyle(candidate).overflowY
@@ -2069,6 +2076,18 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     const ringFit = await readEditorialFocusRingFit(lastKey)
     expect(ringFit.inside).toEqual({ left: true, right: true, top: true, bottom: true })
     expect(ringFit.gapBottom).toBeGreaterThanOrEqual(0)
+    await expect.poll(async () => (await readEditorialScrollCover(short.panel)).visible).toBe(true)
+    const scrolledCover = await readEditorialScrollCover(short.panel)
+    expect(scrolledCover.scrollTop).toBeGreaterThan(0)
+    expect(scrolledCover.visible, '内部滚动后应在固定双线下遮住滚动内容').toBe(true)
+    expect(scrolledCover.guard.position).toBe('sticky')
+    expect(scrolledCover.guard.top, '粘性遮罩须贴齐滚动视口顶部，不能落在内边距内').toBeCloseTo(-scrolledCover.paddingTop, 1)
+    expect(scrolledCover.guard.height).toBeGreaterThanOrEqual(scrolledCover.ruleBottomOffset - 0.5)
+    expect(scrolledCover.guard.backgroundColor).toBe(scrolledCover.surfaceBackground)
+    expect(scrolledCover.guard.zIndex).toBeGreaterThan(0)
+    expect(scrolledCover.guard.zIndex).toBeLessThan(scrolledCover.ruleZIndex)
+    expect(scrolledCover.guard.zIndex).toBeLessThan(scrolledCover.foldZIndex)
+    expect(scrolledCover.guard.pointerEvents).toBe('none')
     const headerAfter = await readEditorialPinnedTop(short.panel)
     expect(headerAfter.headerTop).toBeCloseTo(headerBefore.headerTop, 1)
     expect(headerAfter.headerTop).toBeGreaterThanOrEqual(headerBefore.panelTop - 0.5)
@@ -2089,6 +2108,10 @@ test.describe('@editorial-t06 窄窗、矮窗与阅读环境适配', () => {
     await expect.poll(bodyScroll).toBe(0)
     expect(await paperScroll()).toBe(0)
     expect(await short.reader.locator('.view-scroll').evaluate((node) => node.scrollTop)).toBe(180)
+    await expect.poll(async () => (await readEditorialScrollCover(short.panel)).visible).toBe(false)
+    const reopenedCover = await readEditorialScrollCover(short.panel)
+    expect(reopenedCover.scrollTop).toBe(0)
+    expect(reopenedCover.visible, '收起再展开复位顶部后不保留滚动遮罩').toBe(false)
     const reopenedGrid = await readEditorialCalendarGrid(short.calendar)
     expect(reopenedGrid.rows).toBe(6)
     expect(reopenedGrid.gridWidth).toBeCloseTo(baselineWidth, 1)
@@ -3656,6 +3679,62 @@ async function readEditorialPinnedTop(panel: Locator): Promise<{
       headerTop: foldBox.top,
       foldTop: foldBox.top,
       foldBottom: foldBox.bottom
+    }
+  })
+}
+
+async function readEditorialScrollCover(panel: Locator): Promise<{
+  overflowing: boolean
+  scrollTop: number
+  visible: boolean
+  guard: {
+    position: string
+    top: number
+    height: number
+    backgroundColor: string
+    zIndex: number
+    pointerEvents: string
+  }
+  paddingTop: number
+  ruleBottomOffset: number
+  ruleZIndex: number
+  foldZIndex: number
+  surfaceBackground: string
+}> {
+  return panel.evaluate((el) => {
+    const scroller = [...el.querySelectorAll<HTMLElement>('*')]
+      .find((candidate) => ['auto', 'scroll'].includes(getComputedStyle(candidate).overflowY))!
+    const guard = getComputedStyle(scroller, '::before')
+    const rule = [...el.querySelectorAll<HTMLElement>('[aria-hidden="true"]')]
+      .find((candidate) => {
+        const style = getComputedStyle(candidate)
+        return Number.parseFloat(style.borderTopWidth) === 2 &&
+          style.borderBottomStyle === 'solid' &&
+          Number.parseFloat(style.borderBottomWidth) === 1
+      })!
+    const fold = el.querySelector<HTMLElement>('button[aria-label="收起阅读小组件"]')!
+    const surface = scroller.parentElement!
+    const scrollerBox = scroller.getBoundingClientRect()
+    const ruleBox = rule.getBoundingClientRect()
+    const content = guard.content
+    return {
+      overflowing: scroller.scrollHeight > scroller.clientHeight + 0.5,
+      scrollTop: scroller.scrollTop,
+      visible: content !== 'none' && content !== 'normal' &&
+        guard.display !== 'none' && Number.parseFloat(guard.opacity) > 0,
+      guard: {
+        position: guard.position,
+        top: Number.parseFloat(guard.top) || 0,
+        height: Number.parseFloat(guard.height) || 0,
+        backgroundColor: guard.backgroundColor,
+        zIndex: Number.parseInt(guard.zIndex, 10) || 0,
+        pointerEvents: guard.pointerEvents
+      },
+      paddingTop: Number.parseFloat(getComputedStyle(scroller).paddingTop) || 0,
+      ruleBottomOffset: ruleBox.bottom - scrollerBox.top,
+      ruleZIndex: Number.parseInt(getComputedStyle(rule).zIndex, 10) || 0,
+      foldZIndex: Number.parseInt(getComputedStyle(fold).zIndex, 10) || 0,
+      surfaceBackground: getComputedStyle(surface).backgroundColor
     }
   })
 }

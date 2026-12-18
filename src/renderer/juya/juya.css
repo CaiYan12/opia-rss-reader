@@ -11124,6 +11124,29 @@
   scrollbar-gutter: stable;
 }
 
+/* 仅在内容离开顶部后，用同纸色遮罩把滚动内容裁在固定双线下方；未滚动时不生成。
+   遮罩与上下外边距合计为零，初始高度、末周焦点与 3px 滚动槽保持原位置。 */
+.issue-widget-editorial .issue-widget-editorial-content-body::before {
+  display: none;
+  position: sticky;
+  top: -20px;
+  z-index: 1;
+  width: auto;
+  height: 13px;
+  margin-top: -20px;
+  margin-bottom: 7px;
+  background: var(--ed-card);
+  content: none;
+  pointer-events: none;
+}
+
+@container editorial-scroll scroll-state(scrollable: top) {
+  .issue-widget-editorial .issue-widget-editorial-content-body::before {
+    display: block;
+    content: '';
+  }
+}
+
 .issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar {
   width: 3px;
   height: 0;
@@ -11804,6 +11827,14 @@
   .issue-widget-editorial .issue-widget-editorial-content-body {
     padding-top: 10px;
     padding-bottom: 4px;
+    container-type: scroll-state;
+    container-name: editorial-scroll;
+  }
+
+  .issue-widget-editorial .issue-widget-editorial-content-body::before {
+    top: -10px;
+    margin-top: -10px;
+    margin-bottom: -3px;
   }
 
   .issue-widget-editorial[data-clock-only='true'] .issue-widget-editorial-content-body {

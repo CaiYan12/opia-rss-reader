@@ -9566,7 +9566,10 @@ describe('Editorial 原型 A 视觉契约（T07 收口）', () => {
     expect(decl(rule('.issue-widget-editorial .issue-calendar-editorial-header'), 'height')).toBe('51px')
     const week = rule('.issue-widget-editorial .issue-calendar-editorial-week')
     expect(decl(week, 'height')).toBe('21px')
-    expect(decl(week, 'font')).toBe("600 9px/1 'Helvetica Neue', Arial, sans-serif")
+    expect(decl(week, 'font')).toBe("600 9px/1 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif")
+    expect(decl(week, 'font'), '星期须显式命中 A 的 Windows 中文平台字族').toContain(
+      "'Microsoft YaHei'"
+    )
     expect(decl(week, 'font'), '星期不得借用含 Noto Sans SC 的通用标签字族').not.toContain(
       'Noto Sans SC'
     )

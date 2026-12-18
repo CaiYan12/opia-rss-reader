@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { DEFAULT_SETTINGS, type Article, type ReadingWidgetSettings } from '../../src/shared/types'
+import { getPlatformFontsForSelector } from './platform-fonts'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 
 const evidencePath = (...parts: string[]): string =>
@@ -677,7 +678,22 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       expect(weekdayStyle).toMatchObject({ fontSize: '9px', fontWeight: '600', lineHeight: '9px' })
       expect(weekdayStyle.fontFamily, '星期沿用 A 的字族而非通用标签字族').toContain('Helvetica Neue')
       expect(weekdayStyle.fontFamily).toContain('Arial')
+      expect(weekdayStyle.fontFamily, '星期须显式命中 A 的 Windows 中文平台字族').toContain(
+        'Microsoft YaHei'
+      )
       expect(weekdayStyle.fontFamily).not.toContain('Noto Sans SC')
+      const weekdayFonts = await getPlatformFontsForSelector(
+        page,
+        '.issue-widget-editorial .issue-calendar-editorial-week span'
+      )
+      expect(weekdayFonts.reduce((count, font) => count + font.glyphCount, 0)).toBeGreaterThan(0)
+      expect(weekdayFonts, '星期实际平台字形应与原型 A 一致').toContainEqual(
+        expect.objectContaining({
+          familyName: 'Microsoft YaHei',
+          postScriptName: 'MicrosoftYaHei-Bold',
+          isCustomFont: false
+        })
+      )
       const monthTypography = await calendar.evaluate((root) => {
         const number = root.querySelector<HTMLElement>('.issue-calendar-editorial-number')!
         const slash = root.querySelector<SVGElement>('.issue-calendar-editorial-slash')!

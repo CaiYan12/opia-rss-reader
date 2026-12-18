@@ -11515,7 +11515,7 @@
   align-items: center;
   color: var(--ed-quiet);
   border-bottom: 1px solid var(--ed-rule);
-  font: 600 9px/1 'Helvetica Neue', Arial, sans-serif;
+  font: 600 9px/1 'Helvetica Neue', Arial, 'Microsoft YaHei', sans-serif;
 }
 
 .issue-widget-editorial .issue-calendar-editorial-grid {

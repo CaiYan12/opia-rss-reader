@@ -141,9 +141,10 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const nocturne = styles.includes('nocturne')
   const editorial = variantId !== undefined && editorialIds.includes(variantId)
   const editorialOpening = editorial && expanded && editorialMotion === 'opening'
-  const capsuleAvailable = !expanded || editorialOpening
+  const capsulePointerAvailable = !expanded || editorialOpening
+  const capsuleSemanticAvailable = !expanded
   const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
-  const customShadow = folio || y2k || newsprint || synthwave || nocturne || editorial
+  const customShadow = folio || y2k || newsprint || synthwave || nocturne
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
@@ -622,8 +623,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       {(!expanded || nocturne || editorial) && (
         <span className={nocturne ? 'issue-widget-capsule-wrap' : editorial ? 'issue-widget-editorial-capsule-wrap' : undefined}
           style={editorial ? { position: 'absolute', top: 0, right: 0 } : undefined}
-          inert={!capsuleAvailable}
-          aria-hidden={!capsuleAvailable || undefined}>
+          inert={!capsulePointerAvailable}
+          aria-hidden={!capsuleSemanticAvailable || undefined}>
           {nocturne && <span aria-hidden="true" className="issue-widget-capsule-sky" />}
           <button
             ref={capsule}
@@ -633,7 +634,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             aria-label="展开阅读小组件"
             aria-controls={panelId}
             aria-describedby={widgets.clock.enabled ? clockId : undefined}
-            aria-expanded={false}
+            aria-expanded={editorial ? expanded : false}
+            tabIndex={editorial && !capsuleSemanticAvailable ? -1 : undefined}
             title={capsuleTitle}
             className={
               editorial

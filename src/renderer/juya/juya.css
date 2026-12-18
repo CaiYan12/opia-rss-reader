@@ -487,37 +487,11 @@
   }
 }
 
-/* IssueWidget 挂在阅读页滚动口之外，不能依赖 .juya-root 的按钮焦点规则。
-   焦点只画在收起键自己的命中区；鼠标按下后不显示键盘焦点框。 */
-.issue-widget-editorial .issue-widget-controls > button:focus {
-  outline: 2px solid transparent;
-  outline-offset: -3px;
-}
-
 /* Tailwind 的全局按钮基态在后面生成；本条给 Editor 自有控件留稳定透明描边。
    胶囊不用这组共享退光规则，否则键盘外框被放大成 72px 圆角胶囊。 */
 .issue-widget-editorial button:not(:where(.issue-widget-editorial-fold)) {
   outline: 2px solid transparent;
   outline-offset: 2px;
-}
-
-.issue-widget-editorial .issue-widget-controls > button:focus-visible {
-  outline: 2px solid #8a2f2b;
-  outline-offset: -3px;
-}
-
-.issue-widget.issue-widget-editorial .issue-widget-controls > button:focus-visible {
-  outline: 2px solid #8a2f2b;
-  outline-offset: -3px;
-}
-
-.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-controls > button:focus-visible {
-  outline: 2px solid #d08a7d;
-}
-
-.issue-widget.issue-widget-editorial[data-issue-widget-variant='editorial-dark'] .issue-widget-controls > button:focus-visible {
-  outline: 2px solid #d08a7d;
-  outline-offset: -3px;
 }
 
 /* ==========================================================================

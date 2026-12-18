@@ -9339,6 +9339,14 @@ describe('editorial 评审修复守卫（T07）', () => {
       /\.issue-widget-editorial \.issue-widget-capsule:active\b[^}]*transform/
     )
   })
+
+  it('Editorial 不保留指向共享控件壳的死焦点选择器', () => {
+    const dead = editorialRules().filter((candidate) =>
+      candidate.head.includes('.issue-widget-editorial') &&
+      candidate.head.includes('.issue-widget-controls')
+    )
+    expect(dead, JSON.stringify(dead, null, 2)).toEqual([])
+  })
 })
 
 describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {

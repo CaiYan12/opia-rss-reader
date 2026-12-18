@@ -3282,6 +3282,105 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     }
   })
 
+  test('@editorial-t07 展开动画中胶囊只保留原位反向指针，语义与焦点唯一', async ({ page }) => {
+    await loadEditorialMotionPage(page)
+    const reader = activeTab(page)
+    const panel = widgetPanel(reader, true)
+    const capsule = capsuleButton(reader)
+    const capsuleBox = (await capsule.boundingBox())!
+    const point = {
+      x: capsuleBox.x + capsuleBox.width / 2,
+      y: capsuleBox.y + capsuleBox.height / 2
+    }
+
+    await page.mouse.click(point.x, point.y)
+    await page.waitForTimeout(50)
+
+    const opening = await reader.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('.issue-widget-editorial')!
+      const widgetPanel = root.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
+      const capsule = root.querySelector<HTMLButtonElement>('button[aria-label="展开阅读小组件"]')!
+      const wrapper = capsule.parentElement!
+      const panelStyle = getComputedStyle(widgetPanel)
+      const focused = document.activeElement
+      return {
+        motion: root.dataset.editorialMotion,
+        panelHidden: widgetPanel.getAttribute('aria-hidden'),
+        panelInert: widgetPanel.inert,
+        panelVisibility: panelStyle.visibility,
+        panelPointerEvents: panelStyle.pointerEvents,
+        wrapperAriaHidden: wrapper.getAttribute('aria-hidden'),
+        wrapperInert: wrapper.inert,
+        tabIndex: capsule.tabIndex,
+        expanded: capsule.getAttribute('aria-expanded'),
+        focused: focused === capsule || (focused instanceof Node && wrapper.contains(focused))
+      }
+    })
+
+    expect(opening).toMatchObject({
+      motion: 'opening',
+      panelHidden: 'false',
+      panelInert: false,
+      panelVisibility: 'visible',
+      panelPointerEvents: 'auto',
+      wrapperAriaHidden: 'true',
+      wrapperInert: false,
+      tabIndex: -1,
+      expanded: 'true',
+      focused: false
+    })
+    expect(await capsuleButton(reader).count(), '面板可用时胶囊不得进入可访问树').toBe(0)
+    expect(await foldButton(reader).count(), '面板可用时只保留一个开合入口').toBe(1)
+
+    const panelTail = await reader.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('.issue-widget-editorial')!
+      const widgetPanel = root.querySelector<HTMLElement>('[role="group"][aria-label="阅读小组件"]')!
+      const last = [...widgetPanel.querySelectorAll<HTMLElement>('button, [href], input, select, textarea, [tabindex]')]
+        .filter((element) => {
+          const style = getComputedStyle(element)
+          return element.tabIndex >= 0 &&
+            !element.hasAttribute('disabled') &&
+            style.display !== 'none' &&
+            style.visibility !== 'hidden' &&
+            element.getClientRects().length > 0 &&
+            element.closest('[inert], [aria-hidden="true"]') === null
+        })
+        .at(-1)
+      last?.focus()
+      return {
+        motion: root.dataset.editorialMotion,
+        focused: document.activeElement === last,
+        label: last?.getAttribute('aria-label') ?? last?.textContent?.trim().slice(0, 30) ?? null
+      }
+    })
+    expect(panelTail).toMatchObject({ motion: 'opening', focused: true })
+    expect(panelTail.label).toBeTruthy()
+
+    await page.keyboard.press('Tab')
+    const afterTab = await reader.evaluate(() => {
+      const root = document.querySelector<HTMLElement>('.issue-widget-editorial')!
+      const capsule = root.querySelector<HTMLButtonElement>('button[aria-label="展开阅读小组件"]')!
+      const active = document.activeElement
+      return {
+        motion: root.dataset.editorialMotion,
+        capsuleFocused: active === capsule,
+        insideWidget: active instanceof Node && root.contains(active)
+      }
+    })
+    expect(afterTab, 'Tab 必须跳过仍可原位反向的胶囊').toMatchObject({
+      motion: 'opening',
+      capsuleFocused: false,
+      insideWidget: false
+    })
+
+    await page.mouse.click(point.x, point.y)
+    await expectEditorialExpanded(reader, false)
+    await expect(capsule).toBeVisible()
+    await expect(capsule).toHaveAttribute('aria-expanded', 'false')
+    expect(await capsule.evaluate((node) => (node as HTMLButtonElement).tabIndex)).toBe(0)
+    expect(await foldButton(reader).count(), '面板收起后不再暴露收起入口').toBe(0)
+  })
+
   test('@editorial-t07 窄窗外部点击与鼠标换期沿用指针收合并可反向，键盘和减少动态即时', async ({ page }) => {
     await page.setViewportSize({ width: 1100, height: 900 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })

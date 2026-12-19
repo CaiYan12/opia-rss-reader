@@ -447,12 +447,6 @@ const expectCalendarMarkVisual = (
   return mark
 }
 
-type VisualFrame = {
-  at: number
-  view: RasterView
-  geometry: EditorialVisualGeometry
-}
-
 type Box = { x: number; y: number; width: number; height: number }
 
 type EditorialVisualGeometry = {
@@ -492,21 +486,6 @@ const readEditorialVisualGeometry = (page: Page): Promise<EditorialVisualGeometr
       fold: box(fold)
     }
   })
-
-const sampleEditorialFrames = async (
-  page: Page,
-  clip: { x: number; y: number; width: number; height: number },
-  startedAt: number,
-  durationMs: number
-): Promise<VisualFrame[]> => {
-  const frames: VisualFrame[] = []
-  do {
-    const at = Date.now() - startedAt
-    const view = await captureCssBox(page, clip)
-    frames.push({ at, view, geometry: await readEditorialVisualGeometry(page) })
-  } while (Date.now() - startedAt < durationMs)
-  return frames
-}
 
 const waitForEditorialClipStable = async (
   page: Page,

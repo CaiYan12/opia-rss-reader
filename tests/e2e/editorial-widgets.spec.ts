@@ -4069,6 +4069,8 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     const calendar = calendarGroup(panel)
     await settleEditorialLayout(page)
     await expectEditorialExpanded(reader, false)
+    const motion = await createEditorialMotionSampler(reader)
+    const capsuleBox = (await capsule.boundingBox())!
 
     const paper = () => panel.evaluate((node) => {
       const style = getComputedStyle(node)
@@ -4087,12 +4089,6 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
       await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
       await expectEditorialExpanded(reader, true)
     }
-    const reverseClose = async (): Promise<void> => {
-      const box = (await capsule.boundingBox())!
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2)
-      await expectEditorialExpanded(reader, true)
-    }
-
     await page.evaluate(() => {
       const probe = document.createElement('button')
       probe.id = 'editorial-outside-focus-probe'
@@ -4106,23 +4102,43 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     // 点外部：纸面保留 190ms 收起过程，外部目标保持焦点；中途点胶囊从当前画面反向。
     await openTemporary()
     await waitForEditorialPanelOpen(page)
+    const outsideTimeline = await page.context().newCDPSession(page)
+    await outsideTimeline.send('Animation.enable')
+    await outsideTimeline.send('Animation.setPlaybackRate', { playbackRate: 0.25 })
+    await motion.evaluate((sampler) => sampler.start())
+    try {
     await outside.click()
-    await page.waitForTimeout(40)
-    const closingOutside = await paper()
+    await expect(outside).toBeFocused()
+    const closingOutside = (await waitForEditorialProgress(motion, {
+      expanded: 'false', maxOpacity: 0.97, minClipLeft: 12, maxClipLeft: 45
+    })).panel
     expect(closingOutside.visibility).toBe('visible')
     expect(closingOutside.opacity).toBeGreaterThan(0)
     expect(closingOutside.opacity).toBeLessThan(0.99)
     expect(closingOutside.clipBottom).toBeGreaterThan(0)
     expect(closingOutside.clipLeft).toBeGreaterThan(0)
-    await expect(outside).toBeFocused()
-    await reverseClose()
-    await page.waitForTimeout(24)
-    const reopeningOutside = await paper()
-    expect(reopeningOutside.visibility).toBe('visible')
-    expect(reopeningOutside.opacity).toBeGreaterThan(closingOutside.opacity)
-    expect(reopeningOutside.clipBottom).toBeLessThan(closingOutside.clipBottom)
-    expect(reopeningOutside.clipLeft).toBeLessThan(closingOutside.clipLeft)
+    await page.mouse.click(capsuleBox.x + capsuleBox.width / 2, capsuleBox.y + capsuleBox.height / 2)
+    await expectEditorialExpanded(reader, true)
+    // aria-hidden 一翻转 expect 就返回，此时 rAF 采样还停在收起帧上；先等在页面内追到展开侧的
+    // 可见进度再停止，否则 stop 早于下一帧，取不到任何 expanded 帧。
+    await waitForEditorialProgress(motion, {
+      expanded: 'true', minOpacity: closingOutside.opacity, maxClipLeft: closingOutside.clipLeft
+    })
+    const reopeningOutside = (await motion.evaluate((sampler) => sampler.stop()))
+      .filter((frame) => frame.expanded === 'true')
+    expect(reopeningOutside.length, '反向展开应有连续采样').toBeGreaterThan(0)
+    expect(reopeningOutside.at(-1)!.panel.visibility).toBe('visible')
+    expect(reopeningOutside.some((frame) => frame.panel.opacity > closingOutside.opacity),
+      '反向展开后透明度应回升').toBe(true)
+    expect(reopeningOutside.some((frame) => frame.panel.clipBottom < closingOutside.clipBottom),
+      '反向展开后下缘裁切应从收拢位回退').toBe(true)
+    expect(reopeningOutside.some((frame) => frame.panel.clipLeft < closingOutside.clipLeft),
+      '反向展开后裁切应从收拢位回退').toBe(true)
     await waitForEditorialPanelOpen(page)
+    } finally {
+      await outsideTimeline.send('Animation.setPlaybackRate', { playbackRate: 1 })
+      await outsideTimeline.detach()
+    }
 
     // 外部点击走完整个收起后也不把焦点抢回胶囊。
     await outside.click()
@@ -4134,23 +4150,41 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     // 鼠标成功换期：旧期号已切换，同时沿用指针收起与反向。
     await openTemporary()
     await waitForEditorialPanelOpen(page)
+    const switchTimeline = await page.context().newCDPSession(page)
+    await switchTimeline.send('Animation.enable')
+    await switchTimeline.send('Animation.setPlaybackRate', { playbackRate: 0.25 })
+    await motion.evaluate((sampler) => sampler.start())
     const nextIssue = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
+    try {
     await nextIssue.click()
-    await page.waitForTimeout(40)
-    const closingSwitch = await paper()
+    const closingSwitch = (await waitForEditorialProgress(motion, {
+      expanded: 'false', maxOpacity: 0.97, minClipLeft: 12, maxClipLeft: 45
+    })).panel
     expect(closingSwitch.visibility).toBe('visible')
     expect(closingSwitch.opacity).toBeGreaterThan(0)
     expect(closingSwitch.opacity).toBeLessThan(0.99)
     expect(closingSwitch.clipBottom).toBeGreaterThan(0)
     expect(closingSwitch.clipLeft).toBeGreaterThan(0)
-    await reverseClose()
-    await page.waitForTimeout(24)
-    const reopeningSwitch = await paper()
-    expect(reopeningSwitch.visibility).toBe('visible')
-    expect(reopeningSwitch.opacity).toBeGreaterThan(closingSwitch.opacity)
-    expect(reopeningSwitch.clipBottom).toBeLessThan(closingSwitch.clipBottom)
-    expect(reopeningSwitch.clipLeft).toBeLessThan(closingSwitch.clipLeft)
+    await page.mouse.click(capsuleBox.x + capsuleBox.width / 2, capsuleBox.y + capsuleBox.height / 2)
+    await expectEditorialExpanded(reader, true)
+    await waitForEditorialProgress(motion, {
+      expanded: 'true', minOpacity: closingSwitch.opacity, maxClipLeft: closingSwitch.clipLeft
+    })
+    const reopeningSwitch = (await motion.evaluate((sampler) => sampler.stop()))
+      .filter((frame) => frame.expanded === 'true')
+    expect(reopeningSwitch.length, '反向展开应有连续采样').toBeGreaterThan(0)
+    expect(reopeningSwitch.at(-1)!.panel.visibility).toBe('visible')
+    expect(reopeningSwitch.some((frame) => frame.panel.opacity > closingSwitch.opacity),
+      '反向展开后透明度应回升').toBe(true)
+    expect(reopeningSwitch.some((frame) => frame.panel.clipBottom < closingSwitch.clipBottom),
+      '反向展开后下缘裁切应从收拢位回退').toBe(true)
+    expect(reopeningSwitch.some((frame) => frame.panel.clipLeft < closingSwitch.clipLeft),
+      '反向展开后裁切应从收拢位回退').toBe(true)
     await waitForEditorialPanelOpen(page)
+    } finally {
+      await switchTimeline.send('Animation.setPlaybackRate', { playbackRate: 1 })
+      await switchTimeline.detach()
+    }
     await expect(calendar.getByRole('button', { name: '2026年8月27日', exact: true }))
       .toHaveAttribute('aria-pressed', 'true')
 
@@ -4170,6 +4204,7 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     await expectEditorialExpanded(reader, false)
     expect((await paper()).visibility).toBe('hidden')
     await expect(outside).toBeFocused()
+    await motion.dispose()
   })
 })
 

@@ -1709,9 +1709,16 @@ test('@editorial-t03 鼠标移入回退、按压不移动、键盘与减少动�
   await expectEditorialOpen(reader)
   await waitForEditorialPanelOpen(page)
   const panelBox = (await panel.boundingBox())!
+  // 纸面 opacity 到 1 时时钟（60ms 延迟）与日历（100ms 延迟）仍在淡入，基准图必须取在展开终态。
+  await waitForEditorialClipStable(page, panelBox)
+  const restGeometry = await readEditorialVisualGeometry(page)
   const panelBefore = await captureCssBox(page, panelBox)
   await page.mouse.move(panelBox.x + 8, panelBox.y + 100)
-  await page.waitForTimeout(220)
+  await waitForEditorialClipStable(page, panelBox)
+  const hoverGeometry = await readEditorialVisualGeometry(page)
+  expect(hoverGeometry.panel, '悬停不得挪动纸面').toEqual(restGeometry.panel)
+  expect(hoverGeometry.clock, '悬停不得挪动时钟').toEqual(restGeometry.clock)
+  expect(hoverGeometry.calendar, '悬停不得挪动日历').toEqual(restGeometry.calendar)
   const panelAfter = await captureCssBox(page, panelBox)
   expect(rasterMetrics(panelBefore, panelAfter).changedPixels, '纸面悬停不得新增阴影或挪动内容').toBe(0)
 

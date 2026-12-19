@@ -3531,13 +3531,15 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     ).toBeGreaterThanOrEqual(2.5)
     expect((await readCapsuleVisual(page, capsule, 'light')).lineRows.at(-1)!.width)
       .toBeLessThanOrEqual(4.5)
-    await motion.evaluate((sampler) => sampler.start())
-    await page.mouse.down()
-    await page.mouse.up()
-    await expectEditorialExpanded(reader, true)
-    await page.waitForTimeout(380)
-    const samples = await motion.evaluate((sampler) => sampler.stop())
-    await motion.dispose()
+    // 开合按浏览器动画时钟推进：慢放只用于读真实中间帧，正常速度另测一次终态。
+    const samples = await withSlowedMotionTimeline(page, async () => {
+      await motion.evaluate((sampler) => sampler.start())
+      await page.mouse.down()
+      await page.mouse.up()
+      await expectEditorialExpanded(reader, true)
+      await page.waitForTimeout(380)
+      return motion.evaluate((sampler) => sampler.stop())
+    })
     const opening = samples.filter((sample) => sample.expanded === 'true')
     expectEditorialScaleLocked(opening, baseline, '展开')
     expect(opening.some((sample) => sample.panel.clipLeft > 5 && sample.panel.clipLeft < 95 &&
@@ -3565,7 +3567,25 @@ test.describe('@editorial-t07 Editorial 动效与输入', () => {
     expect(settled.calendar?.ty).toBeCloseTo(0, 1)
     expect(settled.capsule.visibility).toBe('hidden')
     expect(settled.capsule.display).toBe('none')
+
+    // 还原正常速度后复测：同一交互在真实速度下同样收拢到同一终态。
+    const foldPoint = await centerOf(reader.getByRole('button', { name: '收起阅读小组件' }))
+    await page.mouse.click(foldPoint.x, foldPoint.y)
+    await expectEditorialExpanded(reader, false)
+    await page.waitForTimeout(260)
+    const reopenedPoint = await centerOf(capsule)
+    await page.mouse.click(reopenedPoint.x, reopenedPoint.y)
+    await expectEditorialExpanded(reader, true)
+    await page.waitForTimeout(320)
+    const atNormalSpeed = await motion.evaluate((sampler) => sampler.read())
+    expectEditorialScaleLocked([atNormalSpeed], baseline, '展开')
+    expect(atNormalSpeed.panel).toMatchObject({ visibility: 'visible', opacity: 1, clipTop: 0, clipBottom: 0, clipLeft: 0 })
+    expect(atNormalSpeed.rules.sx).toBeCloseTo(1, 2)
+    expect(atNormalSpeed.clock?.opacity).toBeCloseTo(1, 2)
+    expect(atNormalSpeed.calendar?.opacity).toBeCloseTo(1, 2)
+    expect(atNormalSpeed.capsule.display).toBe('none')
     await expectVisualsStable(widgetPanel(reader, true), 100)
+    await motion.dispose()
   })
 
   test('鼠标收起分层：文字先退、纸面向右上收拢、胶囊末段衔接，无文字缩放', async ({ page }) => {
@@ -4335,6 +4355,26 @@ const createEditorialMotionSampler = (reader: Locator) =>
       }
     }
   })
+
+/**
+ * 开合过渡按浏览器动画时钟推进：隐藏窗口或并发跑测试时，单帧可能整段跨过 60ms 的
+ * 胶囊淡出，逐帧采样就漏掉中间值。这里只把文档时间线的播放速率调慢，让同一段过渡
+ * 以更长的可感知时间展开——读到的是产品自己的插值结果，不枚举动画、也不绑定内部
+ * 类名或动画名。无论正常返回还是断言失败都还原速率，避免慢放泄漏到后续用例。
+ */
+const SLOWED_MOTION_RATE = 0.5
+
+async function withSlowedMotionTimeline<T>(page: Page, run: () => Promise<T>): Promise<T> {
+  const session = await page.context().newCDPSession(page)
+  try {
+    await session.send('Animation.enable')
+    await session.send('Animation.setPlaybackRate', { playbackRate: SLOWED_MOTION_RATE })
+    return await run()
+  } finally {
+    await session.send('Animation.setPlaybackRate', { playbackRate: 1 })
+    await session.detach()
+  }
+}
 
 type EditorialEnvironment = {
   room: number

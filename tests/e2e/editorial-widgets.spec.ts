@@ -2213,6 +2213,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
   test('收起后立即反向，纸面与胶囊从当前画面接续', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.clock.setFixedTime(new Date(2026, 11, 19, 16, 30, 5))
     await loadApp(page, 'default', {
       settings: {
         themeMode: 'light',
@@ -2382,6 +2383,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
     test(`${themeMode} 鼠标收起连续收拢纸面，中途反向从当前画面接续`, async ({ page }) => {
       await page.setViewportSize({ width: 1600, height: 900 })
       await page.emulateMedia({ reducedMotion: 'no-preference' })
+      await page.clock.setFixedTime(new Date(2026, 11, 19, 16, 30, 5))
       await loadApp(page, 'default', {
         settings: {
           themeMode,
@@ -2431,13 +2433,18 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await page.mouse.click(reverseBox.x + reverseBox.width / 2, reverseBox.y + reverseBox.height / 2)
       await expectEditorialExpanded(reader, true)
       const afterReverse = await motion.evaluate((sampler) => sampler.read())
-      await motion.dispose()
       expect(afterReverse.panel.visibility, '反向展开应从当前收拢画面接续向展开态').toBe('visible')
       expect(afterReverse.panel.opacity).toBeGreaterThan(0.02)
       expect(afterReverse.panel.opacity).toBeLessThan(0.995)
       expect(afterReverse.panel.clipLeft).toBeGreaterThan(0)
       expect(afterReverse.panel.clipLeft).toBeLessThan(77)
       await waitForEditorialClipStable(page, clip)
+      // 对照前再确认纸面与两层内容都已到稳态，避免把半途淡出当成差异。
+      const settled = await motion.evaluate((sampler) => sampler.read())
+      await motion.dispose()
+      expect(settled.panel).toMatchObject({ visibility: 'visible', opacity: 1, clipTop: 0, clipBottom: 0, clipLeft: 0 })
+      expect(settled.clock?.opacity).toBeCloseTo(1, 2)
+      expect(settled.calendar?.opacity).toBeCloseTo(1, 2)
       expect(rasterMetrics(await captureCssBox(page, clip), openBaseline).meanDelta).toBeLessThan(0.25)
     })
   }

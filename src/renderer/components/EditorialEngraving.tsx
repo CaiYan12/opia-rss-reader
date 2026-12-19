@@ -69,9 +69,11 @@ export function EditorialCalendarMark({ className = '' }: { className?: string }
       {/* 原型 A 的 fill="var(--red)" 因变量未定义而失效，中心格继承根 <svg> 默认黑色；
           不要改成 --ed-red 或 currentColor，否则亮暗两侧都会偏离原型。 */}
       {Array.from({ length: 9 }, (_, index) => (
-        <rect key={index} x={4.3 + index % 3 * 4} y={8 + Math.floor(index / 3) * 2.8}
+        <rect key={index}
+          className={index === 4 ? 'issue-widget-editorial-calendar-mark-center' : undefined}
+          x={4.3 + index % 3 * 4} y={8 + Math.floor(index / 3) * 2.8}
           width={index === 4 ? 2.4 : 1.4} height={index === 4 ? 2.4 : 1.4}
-          fill={index === 4 ? 'black' : 'currentColor'} />
+          fill="currentColor" />
       ))}
     </svg>
   )

@@ -479,7 +479,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       <div
       ref={root}
       className={`issue-widget absolute top-2 z-30${styles.map((style) => ` ${variantClass[style]}`).join('')}${editorial ? ' issue-widget-editorial' : ''}${variantId === 'nocturne-light' ? ` ${variantClass.nocturneLight}` : ''}`}
-      style={{ right: pop ? POP_INSET : INSET, width: editorial ? EDITORIAL_WIDTH : WIDTH, height: editorial ? 'fit-content' : undefined }}
+      style={{ right: pop ? POP_INSET : INSET, width: editorial ? EDITORIAL_WIDTH : WIDTH }}
       data-expanded={expanded}
       data-layout={editorial ? (temporary ? 'temporary' : expanded ? 'wide' : 'capsule') : undefined}
       data-pointer-fold={(folio || nocturne || editorial) && pointerFold ? true : undefined}
@@ -622,7 +622,6 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       </div>
       {(!expanded || nocturne || editorial) && (
         <span className={nocturne ? 'issue-widget-capsule-wrap' : editorial ? 'issue-widget-editorial-capsule-wrap' : undefined}
-          style={editorial ? { position: 'absolute', top: 0, right: 0 } : undefined}
           inert={!capsulePointerAvailable}
           aria-hidden={!capsuleSemanticAvailable || undefined}>
           {nocturne && <span aria-hidden="true" className="issue-widget-capsule-sky" />}

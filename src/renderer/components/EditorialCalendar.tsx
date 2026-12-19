@@ -30,7 +30,6 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   active: boolean
   onOpen: (article: Article) => boolean
 }): JSX.Element {
-  const section = useRef<HTMLElement>(null)
   const monthImprint = useRef<HTMLDivElement>(null)
   const grid = useRef<HTMLDivElement>(null)
   const pendingFlip = useRef<{
@@ -137,7 +136,7 @@ export function EditorialCalendar({ article, settings, active, onOpen }: {
   }
 
   return (
-    <section ref={section} role="group" aria-label={`期号日历 ${month.label}`}
+    <section role="group" aria-label={`期号日历 ${month.label}`}
       className={`issue-calendar-editorial issue-widget-editorial-index${calendarSwitch ? ` issue-calendar-editorial-${calendarSwitch}` : ''}`}>
       <div className="issue-calendar-editorial-legend" aria-hidden="true">
         <Diamond />

@@ -9347,6 +9347,41 @@ describe('editorial 评审修复守卫（T07）', () => {
     )
     expect(dead, JSON.stringify(dead, null, 2)).toEqual([])
   })
+
+  it('中心格黑色只落局部 CSS，共享组件不保留 Editorial 内联静态样式', () => {
+    const center = editorialRules().find(
+      (rule) => rule.head === '.issue-widget-editorial .issue-widget-editorial-calendar-mark-center'
+    )
+    expect(center, '日历图记中心格应由 Editorial 局部规则着色').toBeTruthy()
+    expect(decl(center!.body, 'fill')).toBe('var(--ed-calendar-center)')
+
+    const tokens = editorialRules().find((rule) => rule.head === '.issue-widget.issue-widget-editorial')
+    expect(tokens, 'Editorial 根规则须以复合选择器压过共享 .issue-widget 高度').toBeTruthy()
+    expect(decl(tokens!.body, '--ed-calendar-center')).toBe('#000')
+    expect(decl(tokens!.body, 'height'), 'Editorial 根高度由局部规则承担').toBe('fit-content')
+
+    const engraving = readFileSync(
+      join(process.cwd(), 'src/renderer/components/EditorialEngraving.tsx'),
+      'utf-8'
+    )
+    expect(engraving, '组件不得内联硬编码颜色').not.toMatch(
+      /fill=\{[^}]*['"]black['"]/
+    )
+    expect(engraving, '中心格以局部类名交 CSS 着色').toContain(
+      "index === 4 ? 'issue-widget-editorial-calendar-mark-center'"
+    )
+
+    const widget = readFileSync(
+      join(process.cwd(), 'src/renderer/components/IssueWidget.tsx'),
+      'utf-8'
+    )
+    expect(widget, '共享根不得保留 Editorial 内联高度').not.toMatch(
+      /height:\s*editorial\s*\?/
+    )
+    expect(widget, '共享胶囊外框不得保留 Editorial 内联定位').not.toMatch(
+      /style=\{editorial\s*\?\s*\{\s*position:\s*['"]absolute['"]/
+    )
+  })
 })
 
 describe('synthwave 四层玻璃与真实折射守卫（票 02）', () => {
@@ -9488,7 +9523,7 @@ describe('Editorial 原型 A 视觉契约（T07 收口）', () => {
 
   it('亮暗纸色、墨色、朱红与焦点均取原型 A，暗侧焦点独立于强调色', () => {
     expect(editorialStart, 'Editorial 小组件段应存在').toBeGreaterThan(0)
-    const light = '.issue-widget-editorial'
+    const light = '.issue-widget.issue-widget-editorial'
     expect(token(light, '--ed-paper')).toBe('#fbf9f4')
     expect(token(light, '--ed-card')).toBe('#fff')
     expect(token(light, '--ed-rule')).toBe('#d8d2c4')

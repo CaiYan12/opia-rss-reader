@@ -10808,7 +10808,7 @@
    视觉基准：.scratch/editorial/evidence/T07/2026-12-18-a-parity/ 与
    原型 A 的 local-time / issue-index / capsule 画面。根宽与共享判定仍为 224px，
    纸面在根内右缩 2px；这里只限定 Editorial 自己的纸张、时钟、日历、收起键与胶囊。 */
-.issue-widget-editorial {
+.issue-widget.issue-widget-editorial {
   --ed-paper: #fbf9f4;
   --ed-card: #fff;
   --ed-rule: #d8d2c4;
@@ -10820,6 +10820,7 @@
   --ed-link: #7a2825;
   --ed-lead: #f4f0e6;
   --ed-focus: #8a2f2b;
+  --ed-calendar-center: #000;
   --ed-serif: 'Noto Serif SC', 'Source Han Serif SC', Georgia, 'Times New Roman', serif;
   --ed-label: 'Helvetica Neue', Helvetica, 'Segoe UI', 'Noto Sans SC', sans-serif;
   --ease-out: cubic-bezier(.22, .8, .28, 1);
@@ -11780,6 +11781,10 @@
   flex: none;
   overflow: visible;
   color: var(--ed-ink);
+}
+
+.issue-widget-editorial .issue-widget-editorial-calendar-mark-center {
+  fill: var(--ed-calendar-center);
 }
 
 .issue-widget-editorial .issue-widget-capsule:focus {

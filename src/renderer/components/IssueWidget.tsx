@@ -278,12 +278,17 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     }
   }, [nocturne, active, calmMotion, expanded, article.guid])
 
-  useEffect(() => {
+  // 尺寸必须在**提交阶段同步重建**，并随 `active` 重跑：隐藏标签是 `display: none`，在隐藏
+  // 期间改形态只能保留旧尺寸；回到阅读标签的那一次提交里若还等 ResizeObserver 回调再改，
+  // 首帧就按旧宽绘制（实测面板 160、三层 224，左缘多出 64px）。rebuild 直接读 offset*，
+  // 放在 layout 阶段即可在绘制前拿到真实布局宽；隐藏态宽度读 0，由下方 `width < 12` 提前返回。
+  useLayoutEffect(() => {
     if (!synthwave) {
       setRefractionMap('')
       setRefractionSize(null)
       return
     }
+    if (!active) return
     const surface = panel.current
     if (!surface) return
     // 尺寸一律取**布局框**（offsetWidth/offsetHeight），不能用 getBoundingClientRect：
@@ -310,7 +315,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     const observer = new ResizeObserver(rebuild)
     observer.observe(surface, { box: 'border-box' })
     return () => observer.disconnect()
-  }, [synthwave, variantId, expanded, widgets.clock.enabled, widgets.calendar.enabled])
+  }, [synthwave, active, variantId, expanded, widgets.clock.enabled, widgets.calendar.enabled])
 
   // Editorial 的胶囊现在始终挂载以便指针淡出；展开后把焦点从已隐藏的胶囊移走，
   // 避免焦点停在被 aria-hidden / inert 的入口上。

@@ -1,4 +1,4 @@
-import { expect, test, type Locator, type Page } from '@playwright/test'
+import { expect, test, type JSHandle, type Locator, type Page } from '@playwright/test'
 import { readFileSync } from 'node:fs'
 import { resolve } from 'node:path'
 import { inflateSync } from 'node:zlib'
@@ -2142,6 +2142,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
   test('展开中途反向点击固定入口，纸面从当前画面接续收起', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'no-preference' })
+    await page.clock.setFixedTime(new Date(2026, 11, 19, 16, 30, 5))
     await loadApp(page, 'default', {
       settings: {
         themeMode: 'light',
@@ -2154,9 +2155,11 @@ test.describe('@editorial-t05 刊纸开合', () => {
     const reader = activeTab(page)
     const panel = widgetPanel(reader, true)
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
+    const motion = await createEditorialMotionSampler(reader)
     const capsuleBox = (await capsule.boundingBox())!
     const clickPoint = { x: capsuleBox.x + capsuleBox.width / 2, y: capsuleBox.y + capsuleBox.height / 2 }
     const clip = await editorialMotionClip(page, reader)
+    await page.mouse.move(10, 500)
     const closedBaseline = await captureCssBox(page, clip)
     await page.mouse.click(clickPoint.x, clickPoint.y)
     await expectEditorialExpanded(reader, true)
@@ -2169,15 +2172,56 @@ test.describe('@editorial-t05 刊纸开合', () => {
     await expectEditorialExpanded(reader, false)
     await waitForEditorialClipStable(page, clip)
 
-    await page.mouse.click(clickPoint.x, clickPoint.y)
-    await expectEditorialExpanded(reader, true)
-    await page.waitForTimeout(45)
-    await page.mouse.click(clickPoint.x, clickPoint.y)
+    // 反向必须从产品展开的半途接续：先在页面内按 rAF 等可见展开到半途（0.55–0.8）再点。
+    // 反向过渡会按已完成进度缩短时长，一次截图往返就能跨过整段，故点击后把动画时钟停在
+    // 反向的可见帧上取图，取完立即恢复；点击、过渡与终态仍是产品自己的时序。
+    const timeline = await page.context().newCDPSession(page)
+    await timeline.send('Animation.enable')
+    await motion.evaluate((sampler) => sampler.start())
+    let reverseFrame: RasterView | null = null
+    try {
+      // 取样期间把动画时钟放慢到 1/4，且必须在展开点击之前生效；0.5 倍时满载的 rAF
+      // 仍可能一帧跨过 0.55–0.8 的可见半途。
+      await timeline.send('Animation.setPlaybackRate', { playbackRate: SLOWED_MOTION_RATE / 2 })
+      await page.mouse.click(clickPoint.x, clickPoint.y)
+      await waitForEditorialProgress(motion, { expanded: 'true', minOpacity: 0.55, maxOpacity: 0.8 })
+      await page.mouse.click(clickPoint.x, clickPoint.y)
+      await waitForAnimationFrames(page)
+      await timeline.send('Animation.setPlaybackRate', { playbackRate: 0 })
+      reverseFrame = await captureCssBox(page, clip)
+    } finally {
+      await timeline.send('Animation.setPlaybackRate', { playbackRate: 1 })
+      await timeline.detach()
+    }
+    const reverseSamples = (await motion.evaluate((sampler) => sampler.stop()))
+      .filter((sample) => sample.expanded === 'false' && sample.panel.visibility === 'visible')
+    await motion.dispose()
+
     await expectEditorialExpanded(reader, false)
-    const reverseFrames = await sampleEditorialFrames(page, clip, Date.now(), 120)
-    expect(reverseFrames.some((frame) =>
-      isIntermediateVisual(frame.view, closedBaseline, openBaseline)
-    ), '反向点击后画面应从展开半途继续收拢').toBe(true)
+    expect(reverseFrame && isIntermediateVisual(reverseFrame, closedBaseline, openBaseline),
+      '反向点击后画面应从展开半途继续收拢').toBe(true)
+    // 逐帧采样记录的是产品自己画出来的中间值：起点接续展开半途，之后单向收拢，四层都不缩放。
+    expect(reverseSamples.length, '反向收起应采到可见过程').toBeGreaterThan(0)
+    expect(reverseSamples[0]!.panel.opacity, '反向应从展开半途接续，而不是从终态重放').toBeGreaterThan(0.05)
+    expect(reverseSamples[0]!.panel.opacity).toBeLessThan(0.98)
+    for (const sample of reverseSamples) {
+      expect(sample.panel.transform, '反向收起不得整体缩放纸面').toBe('none')
+      expect(sample.panel.sx).toBeCloseTo(1, 2)
+      expect(sample.panel.sy).toBeCloseTo(1, 2)
+      expect(sample.clock, '反向收起时时钟几何丢失').not.toBeNull()
+      expect(sample.clock!.sx).toBeCloseTo(1, 2)
+      expect(sample.clock!.sy).toBeCloseTo(1, 2)
+      expect(sample.day, '反向收起时日期格几何丢失').not.toBeNull()
+      expect(sample.day!.sx).toBeCloseTo(1, 2)
+      expect(sample.day!.sy).toBeCloseTo(1, 2)
+    }
+    for (let index = 1; index < reverseSamples.length; index += 1) {
+      expect(reverseSamples[index]!.panel.opacity, '收拢不得回头，也不得跳到终态再回来')
+        .toBeLessThanOrEqual(reverseSamples[index - 1]!.panel.opacity + 0.02)
+      expect(reverseSamples[index]!.panel.clipLeft, '收拢不得回头，也不得跳到终态再回来')
+        .toBeGreaterThanOrEqual(reverseSamples[index - 1]!.panel.clipLeft - 0.5)
+    }
+    await page.mouse.move(10, 500)
     await waitForEditorialClipStable(page, clip)
     const closedAgain = await captureCssBox(page, clip)
     expect(rasterMetrics(closedAgain, closedBaseline).meanDelta).toBeLessThan(0.15)
@@ -2398,6 +2442,13 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await waitForEditorialPanelOpen(page)
       const motion = await createEditorialMotionSampler(reader)
       const clip = await editorialMotionClip(page, reader)
+      await page.mouse.move(10, 500)
+      // 基准图必须取在展开终态：时钟 60ms 延迟、日历 100ms 延迟，opacity 到 1 时两层仍在淡入。
+      await waitForEditorialClipStable(page, clip)
+      const openSettled = await motion.evaluate((sampler) => sampler.read())
+      expect(openSettled.panel).toMatchObject({ visibility: 'visible', opacity: 1, clipTop: 0, clipBottom: 0, clipLeft: 0 })
+      expect(openSettled.clock?.opacity).toBeCloseTo(1, 2)
+      expect(openSettled.calendar?.opacity).toBeCloseTo(1, 2)
       const openBaseline = await captureCssBox(page, clip)
       const openGeometry = await readEditorialVisualGeometry(page)
       const fold = reader.getByRole('button', { name: '收起阅读小组件' })
@@ -2413,9 +2464,14 @@ test.describe('@editorial-t05 刊纸开合', () => {
       await waitForEditorialClipStable(page, clip)
 
       await page.mouse.click(foldBox.x + foldBox.width / 2, foldBox.y + foldBox.height / 2)
-      await expectEditorialExpanded(reader, false)
-      await page.waitForTimeout(60)
-      const closing = await motion.evaluate((sampler) => sampler.read())
+      // 按可见进度取半途：满载时固定 60ms 可能已经收完，反向就不再从中间接续。
+      // 在页面内按 rAF 等命中，命中后只做一次几何读取就点，避免往返把收拢跑完。
+      const closing = await waitForEditorialProgress(motion, {
+        expanded: 'false',
+        maxOpacity: 0.97,
+        minClipLeft: 12,
+        maxClipLeft: 45
+      })
       expect(closing.panel.visibility, '收起应处于半途画面').toBe('visible')
       expect(closing.panel.opacity).toBeGreaterThan(0.05)
       expect(closing.panel.opacity).toBeLessThan(0.995)
@@ -2429,10 +2485,11 @@ test.describe('@editorial-t05 刊纸开合', () => {
       expect(closing.clock?.sy).toBeCloseTo(1, 2)
       expect(closing.day?.sx).toBeCloseTo(1, 2)
       expect(closing.day?.sy).toBeCloseTo(1, 2)
-      const reverseBox = (await capsule.boundingBox())!
+      const reverseBox = midGeometry.capsule
+      expect(reverseBox, '收起半途应有可点的胶囊').not.toBeNull()
       await page.mouse.click(reverseBox.x + reverseBox.width / 2, reverseBox.y + reverseBox.height / 2)
-      await expectEditorialExpanded(reader, true)
       const afterReverse = await motion.evaluate((sampler) => sampler.read())
+      await expectEditorialExpanded(reader, true)
       expect(afterReverse.panel.visibility, '反向展开应从当前收拢画面接续向展开态').toBe('visible')
       expect(afterReverse.panel.opacity).toBeGreaterThan(0.02)
       expect(afterReverse.panel.opacity).toBeLessThan(0.995)
@@ -2445,6 +2502,7 @@ test.describe('@editorial-t05 刊纸开合', () => {
       expect(settled.panel).toMatchObject({ visibility: 'visible', opacity: 1, clipTop: 0, clipBottom: 0, clipLeft: 0 })
       expect(settled.clock?.opacity).toBeCloseTo(1, 2)
       expect(settled.calendar?.opacity).toBeCloseTo(1, 2)
+      await page.mouse.move(10, 500)
       expect(rasterMetrics(await captureCssBox(page, clip), openBaseline).meanDelta).toBeLessThan(0.25)
     })
   }
@@ -4257,8 +4315,14 @@ type EditorialMotionFacts = {
   active: { label: string | null; focusVisible: boolean } | null
 }
 
-const createEditorialMotionSampler = (reader: Locator) =>
-  reader.evaluateHandle((tab) => {
+type EditorialMotionSampler = {
+  read: () => EditorialMotionFacts
+  start: () => void
+  stop: () => EditorialMotionFacts[]
+}
+
+const createEditorialMotionSampler = async (reader: Locator): Promise<JSHandle<EditorialMotionSampler>> =>
+  await reader.evaluateHandle((tab) => {
     const clipValues = (value: string): number[] => value === 'none'
       ? [0, 0, 0, 0]
       : [...value.matchAll(/-?[\d.]+/g)].map((match) => Number(match[0]))
@@ -4381,6 +4445,37 @@ async function withSlowedMotionTimeline<T>(page: Page, run: () => Promise<T>): P
     await session.send('Animation.setPlaybackRate', { playbackRate: 1 })
     await session.detach()
   }
+}
+
+/**
+ * 按可见进度等待，而不是按固定毫秒数赌一帧：判据在页面内按 rAF 求值，命中当帧即返回采样，
+ * 全程只有一次页面往返。满载时一次往返就可能跨过整段过渡，页面内等待才不会错过半途。
+ */
+async function waitForEditorialProgress(
+  motion: JSHandle<EditorialMotionSampler>,
+  band: {
+    expanded: 'true' | 'false'
+    minOpacity?: number
+    maxOpacity?: number
+    minClipLeft?: number
+    maxClipLeft?: number
+  },
+  timeout = 2_000
+): Promise<EditorialMotionFacts> {
+  return await motion.evaluate(async (sampler, options) => {
+    const deadline = performance.now() + options.timeout
+    while (performance.now() < deadline) {
+      const facts = sampler.read()
+      const { band: target } = options
+      if (facts.expanded === target.expanded && facts.panel.visibility === 'visible' &&
+        (target.minOpacity === undefined || facts.panel.opacity > target.minOpacity) &&
+        (target.maxOpacity === undefined || facts.panel.opacity < target.maxOpacity) &&
+        (target.minClipLeft === undefined || facts.panel.clipLeft > target.minClipLeft) &&
+        (target.maxClipLeft === undefined || facts.panel.clipLeft < target.maxClipLeft)) return facts
+      await new Promise((resolve) => requestAnimationFrame(resolve))
+    }
+    throw new Error(`未在 ${options.timeout}ms 内看到预期进度：${JSON.stringify(sampler.read())}`)
+  }, { band, timeout })
 }
 
 type EditorialEnvironment = {

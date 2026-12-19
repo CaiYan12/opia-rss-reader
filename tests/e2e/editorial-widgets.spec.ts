@@ -852,6 +852,26 @@ test.describe('@editorial-t01 杂志编辑式时钟单开', () => {
       expect(await main.boundingBox()).toEqual(before)
       expect(await panel.boundingBox()).toEqual(panelBefore)
 
+      await page.clock.setSystemTime(new Date('2026-08-28T18:29:58Z'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(readout).toMatchAriaSnapshot(`- time: 11:59:58 PM`)
+      expect(await readout.evaluate((node) => new Date(node.getAttribute('datetime')!).toLocaleDateString('sv-SE')),
+        '午夜前应记录印度时区 2026-08-28').toBe('2026-08-28')
+      const secondsBeforeMidnight = (await seconds.boundingBox())!
+      const periodBeforeMidnight = (await period.boundingBox())!
+
+      await page.clock.setSystemTime(new Date('2026-08-28T18:30:02Z'))
+      await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+      await expect(readout).toMatchAriaSnapshot(`- time: 12:00:02 AM`)
+      await expect(seconds).toHaveText('02')
+      await expect(period).toHaveText('AM')
+      expect(await readout.evaluate((node) => new Date(node.getAttribute('datetime')!).toLocaleDateString('sv-SE')),
+        '午夜后应更新为印度时区 2026-08-29').toBe('2026-08-29')
+      expect(await seconds.boundingBox()).toEqual(secondsBeforeMidnight)
+      expect(await period.boundingBox()).toEqual(periodBeforeMidnight)
+      expect(await main.boundingBox()).toEqual(before)
+      expect(await panel.boundingBox()).toEqual(panelBefore)
+
       await page.clock.setSystemTime(new Date('2026-08-28T18:30:08Z'))
       await page.evaluate(() => window.dispatchEvent(new Event('focus')))
       await page.clock.setSystemTime(new Date('2026-08-28T18:31:08Z'))
@@ -1312,6 +1332,23 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
       await expect(collapseForPosition).toBeFocused()
       await expect.poll(() => scroller.evaluate((element) => element.scrollTop)).toBe(220)
       expect(await panel.evaluate((node) => node.scrollLeft)).toBe(0)
+
+      await next.click()
+      const september = panel.getByRole('group', { name: '期号日历 2026年9月' })
+      const longMonth = september.getByText('SEPTEMBER', { exact: true })
+      await expect(longMonth).toBeVisible()
+      const septemberLayout = await readEditorialLayout(page)
+      const longMonthRect = await longMonth.evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, width: rect.width }
+      })
+      const septemberPreviousRect = await september.getByRole('button', { name: '上个月' }).evaluate((node) => {
+        const rect = node.getBoundingClientRect()
+        return { left: rect.left, right: rect.right, width: rect.width }
+      })
+      expect(septemberLayout.content, '最长月份应在 198px 内宽内完整排布').toMatchObject({ width: 198 })
+      expect(longMonthRect.width).toBeGreaterThan(0)
+      expect(longMonthRect.right, 'SEPTEMBER 不应越过左侧翻月键').toBeLessThanOrEqual(septemberPreviousRect.left)
 
     })
   }

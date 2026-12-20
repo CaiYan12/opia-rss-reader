@@ -19,6 +19,11 @@ import {
 
 const WIDTH = 224
 const EDITORIAL_WIDTH = 224
+/** 共享版心基准：`juya.css` 基础 `.juya-issue { max-width: 760px }` 是八风格共用的正文列宽。
+ *
+ *  **与 juya.css 耦合，改一处必须同步改另一处。** 浮窗判宽只看这条共享正文列；
+ *  风格在正文列之外自己加宽的装饰纸边不参与留白计算，否则宽窗下各风格会得到不同的边界。 */
+const SHARED_COLUMN_WIDTH = 760
 /** 与 juya.css 中 Editorial 面板的 190ms 收起时长保持同步。 */
 const EDITORIAL_FOLD_MS = 190
 /** 展开最长层（日历 100ms 延迟 + 140ms）结束后清掉临时动效标记。 */
@@ -169,7 +174,13 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     if (editorial && !stage) return
     const measure = (): void => {
       if (!column.isConnected) return
-      const room = view.getBoundingClientRect().right - column.getBoundingClientRect().right
+      const paper = column.getBoundingClientRect()
+      // Editorial 的纸面（`.jyedit .juya-issue { max-width: 860px }`）比共享版心每侧多出 50px，
+      // 那圈纸边是装饰外扩：判宽时归一化回共享正文列，Editorial 才与其余风格共用同一条展开/收起边界。
+      const decorativeOverhang = editorial
+        ? Math.max(0, paper.width - SHARED_COLUMN_WIDTH * zoom) / 2
+        : 0
+      const room = view.getBoundingClientRect().right - paper.right + decorativeOverhang
       if (editorial) {
         root.current?.style.setProperty('--reading-stage-height', `${stage!.getBoundingClientRect().height}px`)
       }

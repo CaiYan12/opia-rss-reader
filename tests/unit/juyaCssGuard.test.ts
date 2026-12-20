@@ -9546,6 +9546,17 @@ describe('Editorial 原型 A 视觉契约（T07 收口）', () => {
       .not.toBe(token(dark, '--ed-red'))
   })
 
+  it('阅读纸面的装饰外扩不改变共享判宽基准：基层 760，Editorial 纸面 860', () => {
+    // IssueWidget.tsx 的 SHARED_COLUMN_WIDTH 镜像基层 .juya-issue；Editorial 的 860 纸面只比共享版心
+    // 每侧多 50px 装饰纸边，浮窗判宽时按差值归一化回共享基准。两处任一改动都要同步。
+    expect(extractBlock(css, /(?:^|\n)\.juya-issue \{/), '基层 .juya-issue 是共享判宽基准').toContain(
+      'max-width: 760px'
+    )
+    const readingPaper = extractBlocks(css.replace(/\/\*[\s\S]*?\*\//g, ' '), /\.jyedit \.juya-issue \{/)
+      .find((block) => decl(block, 'max-width') !== '')
+    expect(decl(readingPaper ?? '', 'max-width'), 'Editorial 纸面外扩宽度须为 860px').toBe('860px')
+  })
+
   it('224px 外框包住 222px 纸面，书眉、双线与收起键按 A 收敛', () => {
     const panel = rule('.issue-widget-editorial .issue-widget-panel')
     expect(decl(panel, 'width')).toBe('224px')

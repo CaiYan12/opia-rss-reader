@@ -3054,6 +3054,34 @@ test('@editorial-t07 书眉只用具名收起按钮承接整条点击热区，�
 test.describe('@editorial-t07 收起判定继承通用测量', () => {
   test.use({ timezoneId: 'Asia/Shanghai' })
 
+  test('同一窗宽下与既有橘鸦风格共用常驻边界', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2026-08-28T01:04:05Z'))
+    const widgets = DEFAULT_SETTINGS.readingWidgets
+    const expandedAt = async (style: 'editorial' | 'y2k', width: number): Promise<boolean> => {
+      await page.setViewportSize({ width, height: 900 })
+      await loadApp(page, 'default', {
+        settings: {
+          themeMode: 'light',
+          juyaLightStyleId: style,
+          issueWidgetExpanded: true,
+          readingWidgets: widgets
+        }
+      })
+      await openFirstArticle(page)
+      const reader = activeTab(page)
+      await settleEditorialLayout(page)
+      const panel = widgetPanel(reader, true)
+      await expect(panel).toHaveCount(1)
+      return (await panel.getAttribute('aria-hidden')) === 'false'
+    }
+
+    expect(await expandedAt('y2k', 1260), '既有风格 1260 落到收起侧').toBe(false)
+    expect(await expandedAt('editorial', 1260), 'Editorial 在 1260 同样收起').toBe(false)
+    expect(await expandedAt('y2k', 1280), '既有风格 1280 常驻展开').toBe(true)
+    expect(await expandedAt('editorial', 1280), 'Editorial 在 1280 应与既有风格一并常驻展开').toBe(true)
+  })
+
   test('正文缩放 120% 不重复乘阈值，保留 224 纸宽与宽窗判定', async ({ page }) => {
     await page.setViewportSize({ width: 1600, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })

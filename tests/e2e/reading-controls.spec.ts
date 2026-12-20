@@ -6371,22 +6371,51 @@ test.describe('蒸汽梦核式单开、收起与占用测量（票 06）', () =>
       const clockSwitch = page.getByRole('switch', { name: '本地时钟' })
       const calendarSwitch = page.getByRole('switch', { name: '期号日历' })
       const expectOpticsAligned = async (): Promise<void> => {
-        const offsets = await panel.evaluate((el) => {
-          const panelBox = el.getBoundingClientRect()
-          const layers = el.parentElement!.querySelectorAll<HTMLElement>(
-            '.issue-widget-optics, .issue-widget-glow, .issue-widget-glow-near'
-          )
-          return Array.from(layers, (layer) => {
-            const box = layer.getBoundingClientRect()
-            return {
-              name: layer.className,
-              left: box.left - panelBox.left,
-              right: box.right - panelBox.right,
-              top: box.top - panelBox.top,
-              bottom: box.bottom - panelBox.bottom
-            }
-          })
+        const geometry = await panel.evaluate(async (el) => {
+          const readOffsets = (): Array<{
+            name: string
+            left: number
+            right: number
+            top: number
+            bottom: number
+          }> => {
+            const panelBox = el.getBoundingClientRect()
+            const layers = el.parentElement!.querySelectorAll<HTMLElement>(
+              '.issue-widget-optics, .issue-widget-glow, .issue-widget-glow-near'
+            )
+            return Array.from(layers, (layer) => {
+              const box = layer.getBoundingClientRect()
+              return {
+                name: layer.className,
+                left: box.left - panelBox.left,
+                right: box.right - panelBox.right,
+                top: box.top - panelBox.top,
+                bottom: box.bottom - panelBox.bottom
+              }
+            })
+          }
+
+          let offsets = readOffsets()
+          let previousGeometry = ''
+          let stableAlignedFrames = 0
+          const deadline = performance.now() + 3000
+          while (performance.now() < deadline) {
+            await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()))
+            offsets = readOffsets()
+            const aligned = offsets.length === 3 && offsets.every((offset) =>
+              [offset.left, offset.right, offset.top, offset.bottom].every((value) => Math.abs(value) <= 0.5)
+            )
+            const geometryKey = JSON.stringify(offsets.map((offset) =>
+              [offset.left, offset.right, offset.top, offset.bottom].map((value) => value.toFixed(2))
+            ))
+            stableAlignedFrames = aligned && geometryKey === previousGeometry ? stableAlignedFrames + 1 : aligned ? 1 : 0
+            if (stableAlignedFrames >= 3) return { stable: true, offsets }
+            previousGeometry = geometryKey
+          }
+          return { stable: false, offsets }
         })
+        expect(geometry.stable, `光学层几何须连续三帧稳定并与面板对齐：${JSON.stringify(geometry.offsets)}`).toBe(true)
+        const offsets = geometry.offsets
         expect(offsets, '折射与两层光晕都应随玻璃面板收拢').toHaveLength(3)
         for (const offset of offsets) {
           expect(offset.left, `${offset.name} 左缘应贴合面板`).toBeCloseTo(0, 0)

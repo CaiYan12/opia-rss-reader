@@ -46,7 +46,7 @@ Windows 桌面 AI 新闻 RSS 阅读器。默认订阅 [橘鸦AI早报](https://d
 npm run dev
 ```
 
-`start.bat` 会切换到托管 Node 22.22.2、清除 `ELECTRON_RUN_AS_NODE`、优雅关闭上一轮遗留的 dev 实例（仅限本项目路径下的 electron，不影响 VSCode 等其它 Electron 应用），随后启动 `electron-vite dev`。`Ctrl+C` 停止。
+`start.bat` 会切换到项目目录、清除 `ELECTRON_RUN_AS_NODE`，并在关闭上一轮遗留进程前校验 Electron 运行时的可执行文件与版本。检查通过后，它只会优雅关闭本项目路径下的 Electron 实例，不影响 VSCode 等其它 Electron 应用，再启动 `electron-vite dev`。如果检查失败，按提示恢复依赖后重新运行。`Ctrl+C` 停止。
 
 ### Release —— `build.bat`
 

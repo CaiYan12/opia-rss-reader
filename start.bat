@@ -7,6 +7,16 @@ cd /d "%~dp0"
 rem Clear ELECTRON_RUN_AS_NODE, otherwise Electron runs in pure Node mode and cannot open a GUI window
 set "ELECTRON_RUN_AS_NODE="
 
+rem Check the installed Electron binary before stopping any previous app instance.
+call npm run check:electron-runtime
+if errorlevel 1 (
+    echo [start] Restore dependencies with npm ci, then run npm.cmd rebuild electron if needed.
+    echo.
+    echo [start] press any key to close ...
+    pause >nul
+    exit /b 1
+)
+
 rem Stop any leftover dev instance from a previous run (scoped to THIS project's electron,
 rem so other Electron apps like VSCode/DSH are never touched), otherwise instances stack up.
 powershell -NoProfile -Command "$p = Get-Process -Name electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*opia-rss-reader*' }; if ($p) { $p | ForEach-Object { $_.CloseMainWindow() | Out-Null }; Start-Sleep -Seconds 3; $p2 = Get-Process -Name electron -ErrorAction SilentlyContinue | Where-Object { $_.Path -like '*opia-rss-reader*' }; if ($p2) { $p2 | Stop-Process -Force -ErrorAction SilentlyContinue }; Write-Host ('[start] stopped ' + $p.Count + ' leftover dev instance(s)') }"

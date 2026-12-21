@@ -144,6 +144,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const newsprint = styles.includes('newsprint90s')
   const synthwave = styles.includes('synthwave')
   const nocturne = styles.includes('nocturne')
+  const wabi = variantId === 'wabi-light' || variantId === 'wabi-dark'
   const editorial = variantId !== undefined && editorialIds.includes(variantId)
   const editorialOpening = editorial && expanded && editorialMotion === 'opening'
   const capsulePointerAvailable = !expanded || editorialOpening
@@ -500,7 +501,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       data-layout={editorial ? (temporary ? 'temporary' : expanded ? 'wide' : 'capsule') : undefined}
       data-pointer-fold={(folio || nocturne || editorial) && pointerFold ? true : undefined}
       data-editorial-motion={editorial && editorialMotion ? editorialMotion : undefined}
-      data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne || editorial ? variantId : undefined}
+      data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne || editorial || wabi ? variantId : undefined}
       data-active={nocturne ? active : undefined}
       data-sky={nocturne ? (calmMotion ? 'still' : 'animated') : undefined}
       data-clock-only={collapsible && clockOnly ? true : undefined}
@@ -609,7 +610,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             </div>
           : <>
         <div className={`issue-widget-controls mb-1 flex items-center gap-2 ${nocturne ? 'justify-end' : 'justify-between'}`}>
-          {!folio && !nocturne && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
+          {!folio && !nocturne && !wabi && <span className="text-xs font-medium text-text-secondary">阅读小组件</span>}
           {/* 票 05：蒸汽梦核式收起键是外壳上缘的横向键，键位与键态都由 juya.css 定义；
               共享的 rounded-full hover:bg-chip 是 Tailwind 工具类，产物里排在 juya.css 之后，
               会把键面刷成中性灰，故该变体不挂它（与翻月键同一口径）。 */}
@@ -629,7 +630,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           <hr className="issue-widget-rule my-2 border-border" />
         )}
         {widgets.calendar.enabled && (
-          <IssueCalendar article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
+          <IssueCalendar wabi={wabi} article={article} settings={widgets.calendar} active={active} folio={folio} y2k={y2k} pop={pop} newsprint={newsprint} synthwave={synthwave} nocturne={nocturne}
             onOpen={(next) => {
               if (onOpen(next) && !wide) setExpanded(false)
             }} />

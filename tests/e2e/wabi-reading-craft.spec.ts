@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { activeTab, loadApp, openFirstArticle } from './setup'
+import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 import { getPlatformFontsForSelector } from './platform-fonts'
 
 type Side = 'light' | 'dark'
@@ -339,5 +339,68 @@ for (const side of ['light', 'dark'] as const) {
       outlineColor: expectedOutlineColor,
       hitTargetIsLink: true
     })
+  })
+}
+
+for (const side of ['light', 'dark'] as const) {
+  test('Wabi entry ' + side, async ({ page }) => {
+    await page.setViewportSize({ width: 1920, height: 960 })
+    await loadWabiReader(page, side, 1)
+    const tab = activeTab(page)
+    const widget = tab.locator('.issue-widget')
+    await expect(widget).toHaveCSS('width', '224px', { timeout: 2000 })
+    await expect(widget).toHaveCSS('top', '14px')
+    await expect(widget).toHaveCSS('right', '12px')
+    await expect(widget.locator('.issue-clock-hours')).toHaveText(/\d+:\d\d/)
+    await expect(widget.locator('.issue-calendar-weekday')).toHaveCount(7)
+    await page.screenshot({ path: '.scratch/wabi-reading-widgets/wabi01-' + side + '.png' })
+    await widget.getByRole('button', {name:'收起阅读小组件'}).click()
+    await widget.getByRole('button', {name:'展开阅读小组件'}).click()
+    await expect(widget.getByRole('button', {name:'上个月'})).toBeVisible()
+  })
+}
+
+test('Wabi entry follows system theme and individual switches', async ({ page }) => {
+  await page.setViewportSize({ width: 1800, height: 900 })
+  await loadApp(page, 'default', { settings: { themeMode: 'system', juyaLightStyleId: 'wabi', juyaDarkStyleId: 'off' } })
+  await openFirstArticle(page)
+  const tab = activeTab(page)
+  const paper = tab.getByRole('group', { name: '阅读小组件', exact: true })
+  const theme = (dark: boolean) => page.evaluate(value => {
+    window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: value }))
+  }, dark)
+  await expect(paper).toHaveCSS('grid-template-columns', / 56px$/)
+  await theme(true)
+  await expect(paper).toHaveCSS('display', 'block')
+  await theme(false)
+  await expect(paper).toHaveCSS('column-gap', '6px')
+  for (const [name, clock, calendar] of [
+    ['本地时钟', false, true], ['期号日历', false, false],
+    ['本地时钟', true, false], ['期号日历', true, true],
+    ['启用阅读小组件', false, false], ['启用阅读小组件', true, true]
+  ] as const) {
+    await openSettings(page)
+    await page.getByRole('switch', { name, exact: true }).click()
+    await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+    await expect(paper).toHaveCount(Number(clock || calendar))
+    await expect(paper.locator('time')).toHaveCount(Number(clock))
+    await expect(paper.getByRole('button', { name: '上个月' })).toHaveCount(Number(calendar))
+  }
+})
+
+for (const scenario of ['broken', 'other'] as const) {
+  test('Wabi entry fallback ' + scenario, async ({ page }) => {
+    await page.setViewportSize({ width: 1800, height: 900 })
+    await loadApp(page, scenario, { settings: { juyaLightStyleId: 'wabi' } })
+    if (scenario === 'other') {
+      await page.getByTitle('切换订阅源').click()
+      await page.locator('.menu-pop').getByText('其他源', { exact: true }).click()
+    }
+    await openFirstArticle(page)
+    const tab = activeTab(page)
+    await expect(tab.locator('.article-content')).toBeVisible()
+    const panel = tab.getByRole('group', { name: '阅读小组件', exact: true })
+    if (scenario === 'broken') await expect(panel).toHaveCSS('display', 'block')
+    else await expect(tab.locator('.issue-widget')).toHaveCount(0)
   })
 }

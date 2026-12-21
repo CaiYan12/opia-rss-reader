@@ -5,7 +5,7 @@ import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, synthwave = false, nocturne = false, onOpen }: {
+export function IssueCalendar({ article, settings, active, folio, y2k, pop = false, newsprint = false, synthwave = false, nocturne = false, wabi = false, onOpen }: {
   article: Article
   settings: ReadingWidgetSettings['calendar']
   active: boolean
@@ -15,6 +15,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   newsprint?: boolean
   synthwave?: boolean
   nocturne?: boolean
+  wabi?: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
@@ -84,7 +85,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
         <span className={`issue-calendar-month text-sm font-medium${nocturne ? ' issue-calendar-month-nocturne' : ''}`} aria-live="polite">
-          {synthwaveCal ? (
+          {synthwaveCal || wabi ? (
             <>
               <span className="sr-only">{month.label}</span>
               <span className="issue-calendar-month-imprint" aria-hidden="true">

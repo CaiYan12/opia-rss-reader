@@ -191,7 +191,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 纳入判断（报刊式三种形态：双开 224 / 单开日历 196 / 单开时钟随内容，票 08；
       // 蒸汽梦核式双开 224 / 单开日历 194 / 单开时钟随内容，票 06）；
       // 其余变体仍按共享常量判宽，保持原有行为。
-      const panelWidth = collapsible ? surface.offsetWidth : WIDTH
+      const panelWidth = collapsible || wabi ? surface.offsetWidth : WIDTH
       const fits = room >= panelWidth + (pop ? POP_INSET : INSET) + GUTTER
       if (nocturne) root.current?.style.setProperty('--nocturne-surface-height', `${surface.offsetHeight}px`)
       // 内缩量与下方根节点 style 的 `right` 必须是同一个值：这里判宽、那里定位，
@@ -210,13 +210,13 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     resize.observe(column)
     // 报刊式与蒸汽梦核式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并
     // 观察，否则收起态下不会重新判定（报刊式票 08；蒸汽梦核式票 06）。
-    if (collapsible) resize.observe(surface, { box: 'border-box' })
+    if (collapsible || wabi) resize.observe(surface, { box: 'border-box' })
     return () => {
       resize.disconnect()
       if (nocturne) root.current?.style.removeProperty('--nocturne-surface-height')
       if (editorial) root.current?.style.removeProperty('--reading-stage-height')
     }
-  }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial])
+  }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial, wabi, widgets.clock.enabled, widgets.calendar.enabled])
 
   // 票 02 四层架构的 optics 层：位移贴图必须随面板**实际尺寸**重建。
   //
@@ -513,7 +513,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         }
       }}
       onKeyDown={(event) => {
-        if (event.key !== 'Escape' || !wide || !expanded) return
+        if (event.key !== 'Escape' || (wabi && event.defaultPrevented) || !wide || !expanded) return
         event.stopPropagation()
         setExpanded(false)
       }}
@@ -695,6 +695,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               {!widgets.clock.enabled && <CalendarDays size={16} aria-hidden="true" />}
               <ChevronDown size={16} aria-hidden="true" />
             </>
+            ) : wabi ? (
+              widgets.calendar.enabled && (
+                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
+                  <path fillRule="evenodd" d="M1 2.5 15 2v13L1 14.7ZM2 6v7.7L14 14V6Z" />
+                  <path d="M4 1v3m7-3v3" stroke="var(--slip-clay)" strokeWidth="1.5" />
+                  <path d="M4 8h2m1 0h2m1 0h2m-8 3h2m1 0h2" stroke="currentColor" />
+                </svg>
+              )
             ) : newsprint ? (
               // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact
               // 时钟读数）加小月历符号，单开时钟只留读数，单开日历只留符号；符号纯装饰。

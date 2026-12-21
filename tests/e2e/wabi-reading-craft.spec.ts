@@ -425,3 +425,189 @@ for (const scenario of ['broken', 'other'] as const) {
     }
   })
 }
+
+test('Wabi fit boundary and focus', async ({ page }) => {
+  await loadWabiReader(page, 'light', 1)
+  const tab = activeTab(page)
+  const paper = tab.locator('.juya-issue')
+  const room = () => paper.evaluate(el =>
+    el.closest('.view-scroll')!.getBoundingClientRect().right - el.getBoundingClientRect().right)
+  const resize = async (width: number) => page.setViewportSize({ width, height: 800 })
+  const open = tab.getByRole('button', { name: '展开阅读小组件' })
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  await resize(1311)
+  await expect.poll(room).toBe(251.5)
+  await expect(open).toHaveCSS('width', '88px')
+  await expect(open).toHaveCSS('height', '32px')
+  await open.focus()
+  await page.keyboard.press('Enter')
+  await expect(fold).toBeFocused()
+  await page.keyboard.press('Escape')
+  await expect(open).toBeFocused()
+  await resize(1312)
+  await expect.poll(room).toBe(252)
+  await expect(fold).toBeFocused()
+})
+
+test('Wabi fit observes stable panel even when folded', async ({ page }) => {
+  await page.setViewportSize({ width: 1312, height: 800 })
+  await loadWabiReader(page, 'light', 1)
+  const fold = activeTab(page).getByRole('button', { name: '收起阅读小组件' })
+  await expect(fold).toBeVisible()
+  const style = await page.addStyleTag({ content: '.issue-widget-panel { width: 225px !important }' })
+  await expect(activeTab(page).getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+  await style.evaluate(el => el.remove())
+  await expect(fold).toBeVisible()
+})
+
+for (const deviceScaleFactor of [1, 1.75]) {
+  test.describe('DPR ' + deviceScaleFactor, () => {
+    test.use({ deviceScaleFactor })
+    test('Wabi fit zoom and scrollbar', async ({ page }) => {
+      test.setTimeout(60000)
+      for (const zoom of [0.7, 0.95, 1, 1.15, 1.5]) {
+        await loadWabiReader(page, 'light', zoom)
+        const tab = activeTab(page)
+        const paper = tab.locator('.juya-issue')
+        const panel = tab.locator('.issue-widget-panel')
+        for (const overflow of ['hidden', 'scroll']) {
+          const style = await page.addStyleTag({ content:
+            '.view-scroll { overflow-y: ' + overflow + ' !important; scrollbar-gutter: ' + (overflow === 'scroll' ? 'stable' : 'auto') + ' }' +
+            '.view-scroll::-webkit-scrollbar { width: 8px }' })
+          const facts = await paper.evaluate(el => {
+            const view = el.closest('.view-scroll')!
+            return {
+              room: view.getBoundingClientRect().right - el.getBoundingClientRect().right,
+              gutter: view.getBoundingClientRect().width - view.clientWidth,
+              dpr: devicePixelRatio
+            }
+          })
+          console.log({ zoom, overflow, ...facts })
+          expect(facts.gutter).toBe(overflow === 'scroll' ? 8 : 0)
+          expect(facts.dpr).toBe(deviceScaleFactor)
+          expect(facts.room >= 252).toBe(zoom < 1)
+          if (zoom < 1) {
+            await expect(panel).toHaveCSS('transform', 'none')
+            expect(await panel.evaluate(el => el.getBoundingClientRect().left) -
+              await paper.evaluate(el => el.getBoundingClientRect().right)).toBeGreaterThanOrEqual(16)
+          } else {
+            await expect(tab.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+          }
+          await style.evaluate(el => el.remove())
+        }
+      }
+    })
+  })
+}
+
+test('Wabi fit preference round trips and dismissal', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 850 })
+  await loadWabiReader(page, 'dark', 1)
+  const tab = activeTab(page)
+  const open = tab.getByRole('button', { name: '展开阅读小组件' })
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  const link = tab.locator('.juya-issue a').first()
+  const resize = (width: number) => page.setViewportSize({ width, height: 850 })
+  await expect(fold).toBeVisible()
+  await link.focus()
+  await page.keyboard.press('Escape')
+  await expect(fold).toBeVisible()
+  await resize(1280)
+  await expect(open).toBeVisible()
+  await expect(link).toBeFocused()
+  await open.click({ position: { x: 3, y: 15 } })
+  await tab.getByRole('button', { name: '上个月' }).click()
+  await expect(fold).toBeVisible()
+  await resize(1600)
+  await expect(fold).toBeVisible()
+  await page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))))
+  await fold.focus()
+  await page.keyboard.press('Escape')
+  await expect(open).toBeFocused()
+  await openSettings(page)
+  await resize(1280)
+  await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+  await expect(open).toBeVisible()
+  await open.click()
+  await fold.click()
+  await expect(open).toBeFocused()
+  await open.click()
+  await page.getByTitle('放大').click()
+  await expect(page.getByTitle('放大')).toBeFocused()
+  await expect(open).toBeVisible()
+  await open.click()
+  await resize(1600)
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect(fold).toBeFocused()
+  await page.getByTitle('缩小').click()
+  await expect(fold).toBeVisible()
+  expect(await page.evaluate(() =>
+    (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+      .filter(([kind]) => kind === 'settingsSet')
+      .map(([, patch]) => patch.issueWidgetExpanded)
+      .filter(value => typeof value === 'boolean')
+  )).toEqual([false, true])
+})
+
+test('Wabi fit rejected preference leaves focus with the reader', async ({ page }) => {
+  await page.setViewportSize({ width: 1600, height: 800 })
+  await loadWabiReader(page, 'light', 1)
+  const tab = activeTab(page)
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  await page.evaluate(() => {
+    const save = window.opia.settingsSet
+    window.opia.settingsSet = async patch => {
+      if (patch.issueWidgetExpanded !== undefined) throw new Error('fit rejected')
+      return save(patch)
+    }
+  })
+  const rejected = page.waitForEvent('console', msg => msg.text().includes('fit rejected'))
+  await fold.click()
+  await rejected
+  await expect(fold).toBeVisible()
+  const link = tab.locator('.juya-issue a').first()
+  await link.focus()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(tab.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+  await expect(link).toBeFocused()
+})
+
+test('Wabi fit active tab restores saved fold and remeasures', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 850 })
+  await loadWabiReader(page, 'light', 1)
+  const tab = activeTab(page)
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  const open = tab.getByRole('button', { name: '展开阅读小组件' })
+  const panel = tab.locator('.issue-widget-panel')
+  const capture = async (name: string) => {
+    await page.mouse.move(0, 0)
+    await page.screenshot({ path: '.scratch/wabi-reading-widgets/wabi02-' + name + '.png', animations: 'disabled' })
+  }
+  await expect(panel).toHaveCSS('transform', 'none')
+  await capture('wide')
+  await fold.click()
+  await expect(open).toBeFocused()
+  await openSettings(page)
+  const back = page.getByRole('button', { name: '2026-08-28', exact: true })
+  await back.click()
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect(fold).toBeFocused()
+  await openSettings(page)
+  await page.setViewportSize({ width: 1280, height: 850 })
+  await back.click()
+  await expect(open).toBeVisible()
+  await expect(open.locator('svg')).toHaveCSS('width', '16px')
+  await capture('mini')
+  await open.click()
+  await expect(panel).toHaveCSS('transform', 'none')
+  await capture('temporary')
+  await fold.evaluate(el => el.addEventListener('keydown', e => e.preventDefault(), { once: true }))
+  await fold.press('Escape')
+  await expect(fold).toBeVisible()
+  await fold.press('Escape')
+  await expect(open).toBeFocused()
+  const link = tab.locator('.juya-issue a').first()
+  await link.click({ trial: true })
+})

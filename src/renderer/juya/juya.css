@@ -11954,3 +11954,29 @@
   .issue-calendar-day[aria-pressed='true'] { background: var(--slip-clay); color: var(--slip-paper); }
   .issue-calendar-day[aria-current] { box-shadow: inset 0 0 0 1px var(--slip-clay); }
 }
+
+.issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-capsule {
+  height: 32px;
+  position: relative;
+  width: 88px;
+  justify-content: center;
+  padding: 0 6px 0 10px;
+  gap: 6px;
+  border-radius: 2px;
+  border-color: var(--slip-hair);
+  background: repeating-linear-gradient(75deg, transparent 0 4px, #98734a09 4px 5px), var(--slip-paper);
+  color: var(--slip-ink);
+  box-shadow: 2px 2px var(--slip-hair), 0 5px 12px #281b1026;
+  font: bold 19px/1 "Times New Roman", serif;
+
+  &::before {
+    content: "";
+    position: absolute;
+    bottom: 2px;
+    width: 37px;
+    margin-right: 42px;
+    border-bottom: 2px dotted var(--slip-clay);
+    opacity: .6;
+    pointer-events: none;
+  }
+}

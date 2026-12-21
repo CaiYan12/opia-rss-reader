@@ -11917,7 +11917,7 @@
   --slip-clay: #efa681;
   --slip-hair: #e6d9bf55;
 }
-[data-issue-widget-variant^='wabi-'] {
+.issue-widget[data-issue-widget-variant^='wabi-'] {
   .issue-widget-panel {
     display: grid;
     grid-template-columns: minmax(0, 1fr) 56px;

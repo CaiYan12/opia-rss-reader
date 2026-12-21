@@ -64,6 +64,7 @@ const styleVariants: Record<'folio' | 'y2k' | 'pop' | 'newsprint90s' | 'synthwav
   nocturne: ['nocturne-light', 'nocturne-dark']
 }
 type StyleId = keyof typeof styleVariants
+const wabiIds: readonly JuyaStyleVariantId[] = ['wabi-light', 'wabi-dark']
 const editorialIds: readonly JuyaStyleVariantId[] = ['editorial-light', 'editorial-dark']
 const collapsibleIds: readonly JuyaStyleVariantId[] = [
   'editorial-light',
@@ -144,17 +145,17 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   const newsprint = styles.includes('newsprint90s')
   const synthwave = styles.includes('synthwave')
   const nocturne = styles.includes('nocturne')
-  const wabi = variantId === 'wabi-light' || variantId === 'wabi-dark'
+  const wabi = variantId !== undefined && wabiIds.includes(variantId)
   const editorial = variantId !== undefined && editorialIds.includes(variantId)
   const editorialOpening = editorial && expanded && editorialMotion === 'opening'
   const capsulePointerAvailable = !expanded || editorialOpening
   const capsuleSemanticAvailable = !expanded
   const collapsible = variantId !== undefined && collapsibleIds.includes(variantId)
-  const customShadow = folio || y2k || newsprint || synthwave || nocturne
+  const customShadow = wabi || folio || y2k || newsprint || synthwave || nocturne
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
-  let capsuleTitle = (folio || y2k || pop || editorial) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
+  let capsuleTitle = (wabi || folio || y2k || pop || editorial) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
   // 千禧网页式、蒸汽梦核式与暗夜精修式：短签按已开启的内容收窄，悬停标题跟着说明展开后能看到什么；
   // 可访问名称仍走 aria-label「展开阅读小组件」，只有 title 随形态变化。
   if (y2k || synthwave || nocturne || editorial) {

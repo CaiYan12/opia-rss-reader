@@ -183,9 +183,9 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
             const date = label + (isToday ? '，今天' : '')
             const number = <span className="issue-calendar-day-number" aria-hidden="true">{day}</span>
             if (!target) return (
-              <span key={key} style={style} className="issue-calendar-day" title={label + ' · 无期号'}>
+              <span key={key} style={style} className="issue-calendar-day" title={label + ' · 无期号'}
+                role="img" aria-label={date + '，无期号'} aria-current={isToday ? 'date' : undefined}>
                 {number}
-                <span className="sr-only">{date}，无期号</span>
                 {isToday && <TodayLeaf />}
               </span>
             )

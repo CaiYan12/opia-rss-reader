@@ -1257,6 +1257,7 @@ test.describe('Wabi calendar ticket 05', () => {
     await earlier.click()
     await expect(earlier).toHaveAttribute('aria-pressed', 'true')
     const blank = calendar.getByTitle('2026年8月28日 · 无期号')
+    await expect(blank).toHaveAccessibleName('2026年8月28日，今天，无期号')
     await expect(blank.locator('.issue-calendar-day-leaf')).toBeVisible()
     await expect(blank.locator('.issue-calendar-day-dot')).toHaveCount(0)
   })

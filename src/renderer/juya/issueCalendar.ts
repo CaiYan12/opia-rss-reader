@@ -57,6 +57,8 @@ export function calendarMonth(requested: number, todayMonth: number, issues: Map
   const days = Array.from({ length }, (_, index) => dateKey(year, monthIndex, index + 1))
   return {
     month,
+    first,
+    last,
     year,
     monthNumber: monthIndex + 1,
     label: `${year}年${monthIndex + 1}月`,

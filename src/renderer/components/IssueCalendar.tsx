@@ -66,7 +66,13 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const synthwaveCal = synthwave || custom
   const stepMonth = (delta: number): void => {
     if (nocturne) setSlide(delta)
-    setBrowsedMonth((current) => (current ?? initial) + delta)
+    if (!wabi) {
+      setBrowsedMonth(month.month + delta)
+      return
+    }
+    // 缓存刷新可能收窄范围。先回到可见月份，再逐次累加同批输入。
+    const clamp = (value: number) => Math.min(month.last, Math.max(month.first, value))
+    setBrowsedMonth(current => clamp(clamp(current ?? initial) + delta))
   }
   // 票 05：蒸汽梦核式的键态由 juya.css 全权定义。共享的 hover:bg-chip / disabled:hover:bg-transparent
   // 是 Tailwind 工具类，在产物里排在 juya.css 之后：启用键悬停被刷成中性灰，禁用键悬停时键面

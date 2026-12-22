@@ -1091,6 +1091,11 @@ test.describe('Wabi calendar ticket 04', () => {
         const live = calendar.locator('[aria-live="polite"]').first()
         await expect(live).toContainText(label + '，' + motifs[(i || 12) - 1] + '版画')
         await expect(live.locator('svg')).toHaveCSS('height', '33px')
+        await expect(live.locator('.issue-calendar-month-unit')).toHaveText(i ? '月2027' : '月2026')
+        for (const control of [prev, next]) {
+          await expect(control).toHaveCSS('width', '28px')
+          await expect(control).toHaveCSS('height', '28px')
+        }
         await expect(calendar.getByRole('button', { name: label + '1日' })).toHaveCSS('height', '28px')
         const headings = calendar.locator('.issue-calendar-weekday')
         await expect(headings.first()).toHaveText(monday ? '一' : '日')
@@ -1153,6 +1158,27 @@ test.describe('Wabi calendar ticket 04', () => {
     await next.dispatchEvent('click')
     await next.dispatchEvent('click')
     await expect(tab.getByRole('group', { name: '期号日历 2027年3月' })).toBeVisible()
+  })
+
+  test('steps from the visible month when a refresh narrows the range', async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await page.clock.setFixedTime(new Date('2027-02-15T04:00:00Z'))
+    const articles = ['2026-12-01', '2027-04-01'].map(calendarIssue)
+    await loadCalendar(page, 'light', { articles })
+    const tab = activeTab(page)
+    const next = tab.getByRole('button', { name: '下个月' })
+    await next.evaluate(button => {
+      for (let i = 0; i < 4; i++) (button as HTMLButtonElement).click()
+    })
+    await expect(tab.getByRole('group', { name: '期号日历 2027年4月' })).toBeVisible()
+    await page.evaluate(guid => {
+      const readCache = window.opia.feedList
+      window.opia.feedList = async sourceId => (await readCache(sourceId)).filter(a => a.guid !== guid)
+    }, articles[1].guid)
+    await page.getByRole('banner').getByTitle('刷新').click()
+    await expect(tab.getByRole('group', { name: '期号日历 2027年2月' })).toBeVisible()
+    await tab.getByRole('button', { name: '上个月' }).click()
+    await expect(tab.getByRole('group', { name: '期号日历 2027年1月' })).toBeVisible()
   })
 
   for (const initialMonth of ['device', 'issue'] as const) {

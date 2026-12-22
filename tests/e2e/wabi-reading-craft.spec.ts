@@ -12,7 +12,10 @@ function currentCandidate(): { commit: string; testedFilesDirty: boolean } {
   const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' }).trim()
   return {
     commit: git('rev-parse', 'HEAD'),
-    testedFilesDirty: Boolean(git('status', '--porcelain', '--', 'src/renderer/components/IssueWidget.tsx', 'src/renderer/components/IssueClock.tsx', 'src/renderer/juya/juya.css', 'tests/e2e/wabi-reading-craft.spec.ts'))
+    testedFilesDirty: Boolean(git('status', '--porcelain', '--',
+      'src/renderer/components/IssueWidget.tsx', 'src/renderer/components/IssueClock.tsx',
+      'src/renderer/components/IssueCalendar.tsx', 'src/renderer/components/WabiMonth.tsx',
+      'src/renderer/juya/juya.css', 'tests/e2e/wabi-reading-craft.spec.ts'))
   }
 }
 const REAL_FIXTURE = join(process.cwd(), 'tests', 'fixtures', 'juya-content.html')

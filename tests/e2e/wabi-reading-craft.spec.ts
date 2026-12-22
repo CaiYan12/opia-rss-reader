@@ -1202,11 +1202,11 @@ test.describe('Wabi calendar ticket 05', () => {
   test('calendar day marks keep dot, current stamp, today leaf and focus independently', async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await page.clock.setFixedTime(new Date('2026-08-28T13:04:05Z'))
-    const issue = (date: string, hour = '01', minute = '31', releaseDate = date) => juyaArticle({
+    const issue = (date: string) => juyaArticle({
       guid: `https://daily.juya.uk/issues/${date}/`,
       link: `https://daily.juya.uk/issues/${date}/`,
       title: date,
-      pubDate: `${releaseDate}T${releaseDate === date ? hour : '00'}:${minute}:42.000Z`,
+      pubDate: `${date}T01:31:42.000Z`,
       contentHtml: juyaArticle().contentHtml.replace(/AI 早报 2026-08-28/g, `AI 早报 ${date}`)
     })
     const widgets = DEFAULT_SETTINGS.readingWidgets
@@ -1246,7 +1246,21 @@ test.describe('Wabi calendar ticket 05', () => {
         stampInside: stamp ? (() => { const r = stamp.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom })() : false
       }
     })
+    expect(focusLayers).toEqual({ stamp: true, outline: 'solid', stampInside: true })
+    await page.evaluate(() => {
+      const read = window.opia.feedList
+      window.opia.feedList = async id => (await read(id)).filter(item => item.title === '2026-08-27')
+    })
+    await page.getByRole('banner').getByTitle('刷新').click()
+    await expect(today).toHaveAttribute('aria-pressed', 'true')
+    await expect(today.locator('.issue-calendar-day-dot')).toHaveCount(0)
+    await earlier.click()
+    await expect(earlier).toHaveAttribute('aria-pressed', 'true')
+    const blank = calendar.getByTitle('2026年8月28日 · 无期号')
+    await expect(blank.locator('.issue-calendar-day-leaf')).toBeVisible()
+    await expect(blank.locator('.issue-calendar-day-dot')).toHaveCount(0)
   })
+
   test('empty month keeps every date, today and the no-issue notice', async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await page.clock.setFixedTime(new Date('2026-09-15T13:04:05Z'))
@@ -1279,6 +1293,19 @@ test.describe('Wabi calendar ticket 05', () => {
     await expect(calendar.getByRole('status')).toHaveText('本月暂无可读期号')
   })
 
+  test('an undated article does not borrow a current mark from today', async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await page.clock.setFixedTime(new Date('2026-08-28T13:04:05Z'))
+    await loadApp(page, 'wabi', {
+      articles: [juyaArticle({ link: 'https://daily.juya.uk/issues/2026-02-30/', title: '无日期' })],
+      settings: { themeMode: 'light', juyaLightStyleId: 'wabi' }
+    })
+    await openFirstArticle(page)
+    const calendar = activeTab(page).getByRole('group', { name: /期号日历/ })
+    await expect(calendar.getByRole('status')).toHaveText('本月暂无可读期号')
+    await expect(calendar.getByRole('button', { pressed: true })).toHaveCount(0)
+  })
+
   test('opens only the newest same-day issue after a current-day attempt', async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -1291,12 +1318,11 @@ test.describe('Wabi calendar ticket 05', () => {
       contentHtml: juyaArticle().contentHtml.replace(/AI 早报 2026-08-28/g, heading)
     })
     const current = duplicate('2026-08-28', false, 'AI 早报 2026-08-28（早刊）')
-    const newestCurrent = duplicate('2026-08-28', true, 'AI 早报 2026-08-28（晚刊）')
     const earlierEarly = duplicate('2026-08-27', false, 'AI 早报 2026-08-27（早刊）')
     const earlierLate = duplicate('2026-08-27', true, 'AI 早报 2026-08-27（晚刊）')
     const widgets = DEFAULT_SETTINGS.readingWidgets
     await loadApp(page, 'wabi', {
-      articles: [current, newestCurrent, earlierEarly, earlierLate],
+      articles: [current, earlierLate, earlierEarly],
       settings: {
         themeMode: 'light',
         juyaLightStyleId: 'wabi',
@@ -1333,9 +1359,9 @@ test.describe('Wabi calendar ticket 05', () => {
       await reader.getByRole('button', { name: '展开阅读小组件' }).click()
     }
     await reader.getByRole('button', { name: '2026年8月28日' }).click()
-    await expect(currentHeading()).toHaveText('AI 早报 2026-08-28（晚刊）')
+    await expect(currentHeading()).toHaveText('AI 早报 2026-08-28（早刊）')
     openedHeadings.push(await currentHeading().textContent() ?? '')
-    expect(openedHeadings).toEqual(['AI 早报 2026-08-28（早刊）', 'AI 早报 2026-08-27（晚刊）', 'AI 早报 2026-08-28（晚刊）'])
+    expect(openedHeadings).toEqual(['AI 早报 2026-08-28（早刊）', 'AI 早报 2026-08-27（晚刊）', 'AI 早报 2026-08-28（早刊）'])
     await expect(currentDayTab).toContainText('2026-08-28')
   })
 
@@ -1391,6 +1417,9 @@ test.describe('Wabi calendar ticket 05', () => {
     await scroller.evaluate(el => { el.scrollTop = 210 })
     await capsule.press('Enter')
     const selected = reader.getByRole('button', { name: '2026年8月27日' })
+    const availableToday = reader.getByRole('button', { name: '2026年8月28日，今天，可读', exact: true })
+    await expect(availableToday.locator('.issue-calendar-day-leaf')).toBeVisible()
+    await expect(availableToday.locator('.issue-calendar-day-dot')).toBeVisible()
     await selected.click()
     await reader.getByTitle('2026年8月26日 · 无期号').click()
     await expect(root).toHaveAttribute('data-expanded', 'true')

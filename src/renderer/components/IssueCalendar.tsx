@@ -8,7 +8,7 @@ import { useAppStore } from '../stores/useAppStore'
 
 function DayStamp({ day }: { day: number }): JSX.Element {
   let seed = day * 117
-  const rand = (): number => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296
+  const seededRandom = (): number => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296
   return (
     <svg className="issue-calendar-day-stamp" viewBox="0 0 28 26" aria-hidden="true">
       <path
@@ -24,13 +24,13 @@ function DayStamp({ day }: { day: number }): JSX.Element {
         strokeWidth=".7"
       />
       {Array.from({ length: 30 }, (_, i) => {
-        const a = rand() * 6.28
+        const a = seededRandom() * 6.28
         return (
           <circle
             key={i}
             cx={14 + Math.cos(a) * 12}
             cy={13 + Math.sin(a) * 11}
-            r={rand() * 0.76}
+            r={seededRandom() * 0.76}
             fill={i % 2 ? 'var(--slip-paper)' : 'currentColor'}
             opacity=".78"
           />
@@ -42,16 +42,16 @@ function DayStamp({ day }: { day: number }): JSX.Element {
 
 function TodayLeaf(): JSX.Element {
   return (
-  <svg className="issue-calendar-day-leaf" viewBox="0 0 12 12" aria-hidden="true">
-    <path
-      d="M1 11Q5 7 3 7Q3 3 11 1C10 7 8 9 4 8L1 11Z"
-      stroke="var(--slip-paper)"
-      strokeWidth="2.1"
-      paintOrder="stroke"
-      fill="currentColor"
-    />
-    <path d="M1 11 8 5" stroke="currentColor" />
-  </svg>
+    <svg className="issue-calendar-day-leaf" viewBox="0 0 12 12" aria-hidden="true">
+      <path
+        d="M1 11Q5 7 3 7Q3 3 11 1C10 7 8 9 4 8L1 11Z"
+        stroke="var(--slip-paper)"
+        strokeWidth="2.1"
+        paintOrder="stroke"
+        fill="currentColor"
+      />
+      <path d="M1 11 8 5" stroke="currentColor" />
+    </svg>
   )
 }
 
@@ -75,11 +75,11 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const [browsedMonth, setBrowsedMonth] = useState<number | null>(null)
   const [slide, setSlide] = useState(0)
   const issues = useMemo(() => {
-    const dates = issueDates(articles ?? [], wabi)
+    const dates = issueDates(articles ?? [])
     // 仍打开的期号可能已在缓存清理时移除。
     if (currentDate && !dates.has(currentDate)) dates.set(currentDate, article)
     return dates
-  }, [articles, article, currentDate, wabi])
+  }, [articles, article, currentDate])
 
   useEffect(() => {
     if (!active) return
@@ -193,12 +193,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
               <button key={key} type="button" style={style} className="issue-calendar-day"
                 aria-label={date + '，可读' + (current ? '，当前期号' : '')}
                 aria-current={isToday ? 'date' : undefined} aria-pressed={current}
-                onClick={() => {
-                  if (current) return
-                  const cache = useAppStore.getState().articles[JUYA_SOURCE_ID]
-                  const next = issueDates(cache ?? [], true).get(key)
-                  if (next) onOpen(next)
-                }}>
+                onClick={() => { if (!current) onOpen(target) }}>
                 {number}
                 <DayStamp day={day} />
                 {!current && <span aria-hidden="true" className="issue-calendar-day-dot" />}

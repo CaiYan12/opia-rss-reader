@@ -1149,6 +1149,10 @@ test.describe('Wabi calendar ticket 04', () => {
     for (let i = 0; i < 3; i++) await prev.press('Enter')
     await expect(prev).toBeDisabled()
     await expect(tab.getByRole('group', { name: '期号日历 2026年12月' })).toBeVisible()
+    await next.dispatchEvent('click')
+    await next.dispatchEvent('click')
+    await next.dispatchEvent('click')
+    await expect(tab.getByRole('group', { name: '期号日历 2027年3月' })).toBeVisible()
   })
 
   for (const initialMonth of ['device', 'issue'] as const) {

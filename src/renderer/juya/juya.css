@@ -11964,9 +11964,9 @@
   gap: 6px;
   border-radius: 2px;
   border-color: var(--slip-hair);
-  background: repeating-linear-gradient(75deg, transparent 0 4px, #98734a09 4px 5px), var(--slip-paper);
+  background: repeating-linear-gradient(75deg, transparent 0 4px, color-mix(in srgb, var(--slip-hair) 4%, transparent) 4px 5px), var(--slip-paper);
   color: var(--slip-ink);
-  box-shadow: 2px 2px var(--slip-hair), 0 5px 12px #281b1026;
+  box-shadow: 2px 2px var(--slip-hair), 0 5px 12px color-mix(in srgb, var(--slip-hair) 15%, transparent);
   font: bold 19px/1 "Times New Roman", serif;
 
   &::before {

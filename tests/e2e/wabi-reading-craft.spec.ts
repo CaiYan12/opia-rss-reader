@@ -1,11 +1,19 @@
 import { expect, test, type Page } from '@playwright/test'
 import { createHash } from 'node:crypto'
+import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
 import { getPlatformFontsForSelector } from './platform-fonts'
 
 type Side = 'light' | 'dark'
+function currentCandidate(): { commit: string; testedFilesDirty: boolean } {
+  const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' }).trim()
+  return {
+    commit: git('rev-parse', 'HEAD'),
+    testedFilesDirty: Boolean(git('status', '--porcelain', '--', 'src/renderer/components/IssueWidget.tsx', 'src/renderer/juya/juya.css', 'tests/e2e/wabi-reading-craft.spec.ts'))
+  }
+}
 const REAL_FIXTURE = join(process.cwd(), 'tests', 'fixtures', 'juya-content.html')
 const SYNTHETIC_FIXTURE = join(process.cwd(), 'tests', 'e2e', 'fixtures', 'juya-content.synthetic.html')
 
@@ -437,16 +445,27 @@ test('Wabi fit boundary and focus', async ({ page }) => {
   const fold = tab.getByRole('button', { name: '收起阅读小组件' })
   await resize(1311)
   await expect.poll(room).toBe(251.5)
+  await expect(open).toHaveAccessibleDescription(/\d{1,2}:\d{2}/)
   await expect(open).toHaveCSS('width', '88px')
   await expect(open).toHaveCSS('height', '32px')
   await open.focus()
   await page.keyboard.press('Enter')
   await expect(fold).toBeFocused()
+  await expect.poll(() => fold.evaluate(el => el.matches(':focus-visible') &&
+    getComputedStyle(el).outlineColor !== 'rgba(0, 0, 0, 0)')).toBe(true)
   await page.keyboard.press('Escape')
   await expect(open).toBeFocused()
+  await expect.poll(() => open.evaluate(el => el.matches(':focus-visible') &&
+    getComputedStyle(el).outlineColor !== 'rgba(0, 0, 0, 0)')).toBe(true)
   await resize(1312)
   await expect.poll(room).toBe(252)
   await expect(fold).toBeFocused()
+  const panel = tab.locator('.issue-widget-panel')
+  await expect(panel).toHaveCSS('transform', 'none')
+  const panelBox = await panel.boundingBox()
+  const paperBox = await paper.boundingBox()
+  const gap = panelBox && paperBox ? panelBox.x - (paperBox.x + paperBox.width) : -1
+  expect(gap).toBeGreaterThanOrEqual(16)
 })
 
 test('Wabi fit observes stable panel even when folded', async ({ page }) => {
@@ -454,17 +473,34 @@ test('Wabi fit observes stable panel even when folded', async ({ page }) => {
   await loadWabiReader(page, 'light', 1)
   const fold = activeTab(page).getByRole('button', { name: '收起阅读小组件' })
   await expect(fold).toBeVisible()
+  const panel = activeTab(page).locator('.issue-widget-panel')
+  await expect(panel).toHaveCSS('transform', 'none')
   const style = await page.addStyleTag({ content: '.issue-widget-panel { width: 225px !important }' })
   await expect(activeTab(page).getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
+  await expect(panel).toHaveCSS('visibility', 'hidden')
+  expect(await panel.evaluate(el => el.offsetWidth)).toBe(225)
   await style.evaluate(el => el.remove())
   await expect(fold).toBeVisible()
+  await expect(panel).toHaveCSS('transform', 'none')
+  // A painted width below 224 must not lower the threshold during a transition.
+  await panel.evaluate(el => {
+    const animation = el.animate([{ transform: 'scale(0.96)' }, { transform: 'scale(1)' }], 1000)
+    animation.pause()
+    animation.currentTime = 500
+  })
+  expect(await panel.evaluate(el => el.getBoundingClientRect().width)).toBeLessThan(224)
+  await page.setViewportSize({ width: 1311, height: 800 })
+  await expect(activeTab(page).getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
 })
 
 for (const deviceScaleFactor of [1, 1.75]) {
   test.describe('DPR ' + deviceScaleFactor, () => {
     test.use({ deviceScaleFactor })
-    test('Wabi fit zoom and scrollbar', async ({ page }) => {
+    test('Wabi fit renderer zoom and overflow', async ({ page }) => {
       test.setTimeout(60000)
+      const candidate = currentCandidate()
+      const path = '.scratch/wabi-reading-widgets/wabi02-geometry-' + deviceScaleFactor + '.json'
+      const evidence: Array<Record<string, unknown>> = []
       for (const zoom of [0.7, 0.95, 1, 1.15, 1.5]) {
         await loadWabiReader(page, 'light', zoom)
         const tab = activeTab(page)
@@ -472,28 +508,39 @@ for (const deviceScaleFactor of [1, 1.75]) {
         const panel = tab.locator('.issue-widget-panel')
         for (const overflow of ['hidden', 'scroll']) {
           const style = await page.addStyleTag({ content:
-            '.view-scroll { overflow-y: ' + overflow + ' !important; scrollbar-gutter: ' + (overflow === 'scroll' ? 'stable' : 'auto') + ' }' +
-            '.view-scroll::-webkit-scrollbar { width: 8px }' })
+            '.view-scroll { overflow-y: ' + overflow + ' !important }' })
           const facts = await paper.evaluate(el => {
             const view = el.closest('.view-scroll')!
             return {
               room: view.getBoundingClientRect().right - el.getBoundingClientRect().right,
-              gutter: view.getBoundingClientRect().width - view.clientWidth,
+              overflowY: getComputedStyle(view).overflowY,
+              paperRight: el.getBoundingClientRect().right,
+              scrollHeight: view.scrollHeight,
+              clientHeight: view.clientHeight,
               dpr: devicePixelRatio
             }
           })
-          console.log({ zoom, overflow, ...facts })
-          expect(facts.gutter).toBe(overflow === 'scroll' ? 8 : 0)
+          const panelWidth = await panel.evaluate(el => el.offsetWidth)
+          expect(panelWidth).toBe(224)
           expect(facts.dpr).toBe(deviceScaleFactor)
-          expect(facts.room >= 252).toBe(zoom < 1)
-          if (zoom < 1) {
+          expect(facts.overflowY).toBe(overflow)
+          expect(facts.scrollHeight).toBeGreaterThan(facts.clientHeight)
+          const fits = facts.room >= panelWidth + 28
+          let gap: number | null = null
+          if (fits) {
+            await expect(tab.getByRole('button', { name: '收起阅读小组件' })).toBeVisible()
             await expect(panel).toHaveCSS('transform', 'none')
-            expect(await panel.evaluate(el => el.getBoundingClientRect().left) -
-              await paper.evaluate(el => el.getBoundingClientRect().right)).toBeGreaterThanOrEqual(16)
+            gap = await panel.evaluate(el => el.getBoundingClientRect().left) - facts.paperRight
+            expect(gap).toBeGreaterThanOrEqual(16)
           } else {
             await expect(tab.getByRole('button', { name: '展开阅读小组件' })).toBeVisible()
           }
-          await style.evaluate(el => el.remove())
+          evidence.push({ zoom, panelWidth, fits, gap, ...facts })
+          writeFileSync(path, JSON.stringify({
+            candidate, fixture: getFixtureFingerprint(), viewport: page.viewportSize(),
+            created: new Date().toISOString(), source: 'Playwright renderer', evidence
+          }, null, 2))
+          await style.evaluate(element => element.remove())
         }
       }
     })
@@ -582,7 +629,21 @@ test('Wabi fit active tab restores saved fold and remeasures', async ({ page }) 
   const panel = tab.locator('.issue-widget-panel')
   const capture = async (name: string) => {
     await page.mouse.move(0, 0)
-    await page.screenshot({ path: '.scratch/wabi-reading-widgets/wabi02-' + name + '.png', animations: 'disabled' })
+    const path = '.scratch/wabi-reading-widgets/wabi02-' + name + '.png'
+    await page.screenshot({ path, animations: 'disabled' })
+    const context = await tab.locator('.juya-issue').evaluate(el => ({
+      scrollTop: el.closest('.view-scroll')!.scrollTop,
+      reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches,
+      focus: document.activeElement?.getAttribute('aria-label'),
+      focusVisible: document.activeElement?.matches(':focus-visible'),
+      dpr: devicePixelRatio
+    }))
+    writeFileSync(path + '.json', JSON.stringify({
+      candidate: currentCandidate(), created: new Date().toISOString(), viewport: page.viewportSize(),
+      fixture: getFixtureFingerprint(), phase: name, source: 'Playwright renderer', theme: 'light',
+      zoom: 1, animations: 'disabled for screenshot', ...context,
+      fonts: await getPlatformFontsForSelector(page, name === 'mini' ? '.issue-widget-capsule span' : '.issue-clock-hours')
+    }, null, 2))
   }
   await expect(panel).toHaveCSS('transform', 'none')
   await capture('wide')
@@ -609,5 +670,65 @@ test('Wabi fit active tab restores saved fold and remeasures', async ({ page }) 
   await fold.press('Escape')
   await expect(open).toBeFocused()
   const link = tab.locator('.juya-issue a').first()
-  await link.click({ trial: true })
+  await expect(panel).toHaveCSS('pointer-events', 'none')
+  const scrollTop = () => link.evaluate(el => el.closest('.view-scroll')!.scrollTop)
+  const before = await scrollTop()
+  await link.click()
+  await expect.poll(scrollTop).toBeGreaterThan(before)
+})
+
+test('Wabi fit respects consumed Escape', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 800 })
+  await loadWabiReader(page, 'dark', 1)
+  const tab = activeTab(page)
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  await fold.evaluate(el => el.addEventListener('keydown', e => e.preventDefault(), { once: true }))
+  await fold.press('Escape')
+  await expect(fold).toBeVisible()
+})
+
+test('Wabi fit narrow outside click dismisses and restores preference on widen', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 800 })
+  await loadWabiReader(page, 'light', 1)
+  const tab = activeTab(page)
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  const open = tab.getByRole('button', { name: '展开阅读小组件' })
+  await fold.click()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect(fold).toBeVisible()
+  const target = page.getByTitle('放大')
+  await target.click()
+  await expect(target).toBeFocused()
+  await expect(open).toBeVisible()
+  await page.setViewportSize({ width: 1500, height: 800 })
+  await expect(open).toBeVisible()
+})
+
+test('Wabi fit temporary opening restores an expanded preference after widening', async ({ page }) => {
+  await page.setViewportSize({ width: 1500, height: 800 })
+  await loadWabiReader(page, 'light', 1)
+  const tab = activeTab(page)
+  const fold = tab.getByRole('button', { name: '收起阅读小组件' })
+  const open = tab.getByRole('button', { name: '展开阅读小组件' })
+  await fold.click()
+  await open.click()
+  await expect(fold).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(open).toBeVisible()
+  await open.click()
+  await expect(fold).toBeVisible()
+  await page.setViewportSize({ width: 1500, height: 800 })
+  await openSettings(page)
+  await page.getByRole('button', { name: '2026-08-28', exact: true }).click()
+  await expect(fold).toBeVisible()
+  await page.setViewportSize({ width: 1280, height: 800 })
+  await expect(open).toBeVisible()
+  expect(await page.evaluate(() =>
+    (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls
+      .filter(([kind]) => kind === 'settingsSet')
+      .map(([, patch]) => patch.issueWidgetExpanded)
+      .filter(value => typeof value === 'boolean')
+  )).toEqual([false, true])
 })

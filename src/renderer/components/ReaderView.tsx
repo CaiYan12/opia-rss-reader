@@ -6,7 +6,6 @@ import { JUYA_SOURCE_ID } from '../../shared/types'
 import { useAppStore } from '../stores/useAppStore'
 import { parseJuyaIssue } from '../juya/parseJuyaIssue'
 import { attachOverviewAnchors } from '../juya/overviewAnchors'
-import { issueDateKey, issueDates } from '../juya/issueCalendar'
 import { resolveJuyaVariant } from '../juya/effectiveJuyaStyle'
 import { JUYA_TEMPLATES } from '../juya/templates'
 import { BackToTop } from './BackToTop'
@@ -28,28 +27,15 @@ export function ReaderView({ article, tabId, active }: Props): JSX.Element {
   // 内容区缩放系数：只作用于正文（工具栏在 zoom 容器外，保持固定尺寸）
   const uiZoom = settings?.uiZoom ?? 1
   const widgets = settings?.readingWidgets
-  const cachedArticles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
 
   useLayoutEffect(() => {
-    const view = scroller.current
-    if (!view) return
-    view.scrollTop = positions.current.get(article.guid) ?? 0
+    if (scroller.current) scroller.current.scrollTop = positions.current.get(article.guid) ?? 0
   }, [article.guid])
 
   const switchIssue = (next: Article): boolean => {
-    if (next.guid === article.guid) return false
-    const currentPosition = scroller.current?.scrollTop ?? 0
-    positions.current.set(article.guid, currentPosition)
-    if (!openReaderIssue(tabId, next)) {
-      if (scroller.current) scroller.current.scrollTop = currentPosition
-      return false
-    }
-    return true
+    positions.current.set(article.guid, scroller.current?.scrollTop ?? 0)
+    return openReaderIssue(tabId, next)
   }
-  const openCachedIssue = (target: Article): boolean =>
-    issueDates(cachedArticles ?? []).get(issueDateKey(target) ?? '')?.guid === target.guid
-      ? switchIssue(target)
-      : false
 
   const cleanHtml = useMemo(
     () =>
@@ -71,7 +57,6 @@ export function ReaderView({ article, tabId, active }: Props): JSX.Element {
     // 概览标题跳页内条目所需的锚点/目标解析（纯函数：匹配规则见 overviewAnchors）
     return { variant, issue: attachOverviewAnchors(issue, anchorPrefix), template: JUYA_TEMPLATES[variant.styleId] }
   }, [article, settings, systemDark, anchorPrefix])
-  const CachedIssueView = juya?.template.IssueView
 
   /** 拦截正文内链点击：按设置分流（系统浏览器 / 内置浏览器页），禁止窗口内原地导航 */
   const onContentClick = (e: React.MouseEvent<HTMLDivElement>): void => {
@@ -82,26 +67,6 @@ export function ReaderView({ article, tabId, active }: Props): JSX.Element {
     e.preventDefault()
     void openExternalSmart(href)
   }
-  const issueView = juya && CachedIssueView ? (
-    <CachedIssueView
-      article={article}
-      issue={juya.issue}
-      variantId={juya.variant.id}
-      onOpenLink={(href) => void openExternalSmart(href)}
-    />
-  ) : null
-  const genericView = !juya ? (
-    <div className="reader-body mx-auto max-w-3xl px-6 py-8">
-      <h1 className="mb-6 font-heading text-3xl font-bold leading-tight text-accent">
-        {article.title}
-      </h1>
-      <div
-        className="article-content leading-relaxed"
-        onClick={onContentClick}
-        dangerouslySetInnerHTML={{ __html: cleanHtml }}
-      />
-    </div>
-  ) : null
 
   const toolbar = (
     <div className="view-nav flex items-center justify-end gap-2 border-b border-border bg-surface px-4 py-2.5">
@@ -139,13 +104,30 @@ export function ReaderView({ article, tabId, active }: Props): JSX.Element {
                 : { zoom: uiZoom }
             }
           >
-            {issueView}
-            {genericView}
+            {juya ? (
+              <juya.template.IssueView
+                article={article}
+                issue={juya.issue}
+                variantId={juya.variant.id}
+                onOpenLink={(href) => void openExternalSmart(href)}
+              />
+            ) : (
+              <div className="reader-body mx-auto max-w-3xl px-6 py-8">
+                <h1 className="mb-6 font-heading text-3xl font-bold leading-tight text-accent">
+                  {article.title}
+                </h1>
+                <div
+                  className="article-content leading-relaxed"
+                  onClick={onContentClick}
+                  dangerouslySetInnerHTML={{ __html: cleanHtml }}
+                />
+              </div>
+            )}
           </div>
         </div>
         {article.sourceId === JUYA_SOURCE_ID && widgets?.enabled && (widgets.clock.enabled || widgets.calendar.enabled) && (
           <IssueWidget article={article} widgets={widgets} scroller={scroller} active={active}
-            zoom={uiZoom} variantId={juya?.variant.id} onOpen={openCachedIssue} />
+            zoom={uiZoom} variantId={juya?.variant.id} onOpen={switchIssue} />
         )}
       </div>
       <BackToTop scroller={scroller} />

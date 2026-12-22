@@ -9,15 +9,15 @@ function issue(overrides: Parameters<typeof makeArticle>[0]): ReturnType<typeof 
 describe('期号日期索引', () => {
   it('同日按发布时间取最新一期，缓存顺序不能遮蔽更新的一期', () => {
     const newest = issue({
-      guid: 'newest',
+      guid: 'newest', pubDate: '2026-08-28T08:00:00Z',
       link: 'https://daily.juya.uk/issues/2026-08-28/late/',
       title: 'AI 早报 2026-08-28'
     })
     const index = issueDates([
       newest,
-      issue({ guid: 'older', link: 'https://daily.juya.uk/issues/2026-08-28/early/' })
-    ])
-    expect(index.get('2026-08-28')?.guid).not.toBe('older')
+      issue({ guid: 'older', pubDate: '2026-08-28T07:00:00Z', link: 'https://daily.juya.uk/issues/2026-08-28/early/' })
+    ], true)
+    expect(index.get('2026-08-28')?.guid).toBe('newest')
   })
 
   it('链接日期优先于标题，并拒绝非法日期与异源文章', () => {
@@ -37,7 +37,7 @@ describe('期号日期索引', () => {
     const index = issueDates([
       issue({ guid: 'foreign', sourceId: 'src-other', link: 'https://daily.juya.uk/issues/2026-03-01/' }),
       issue({ guid: 'valid', link: 'https://daily.juya.uk/issues/2026-03-01/' })
-    ])
+    ], true)
     expect([...index.keys()]).toEqual(['2026-03-01'])
     expect(index.get('2026-03-01')?.guid).toBe('valid')
   })

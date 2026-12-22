@@ -1,28 +1,57 @@
 import { WabiMonth, wabiMonthNames } from './WabiMonth'
-import { useEffect, useId, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../shared/types'
 import { calendarMonth, issueDateKey, issueDates, localDateKey, monthOfDate } from '../juya/issueCalendar'
 import { useAppStore } from '../stores/useAppStore'
 
-function WabiDayMarks({ current, today }: { current: boolean; today: boolean }): JSX.Element {
+function DayStamp({ day }: { day: number }): JSX.Element {
+  let seed = day * 117
+  const rand = (): number => (seed = (1664525 * seed + 1013904223) >>> 0) / 4294967296
   return (
-    <span className="issue-calendar-day-marks" aria-hidden="true">
-      {current && (
-        <svg className="issue-calendar-day-stamp" viewBox="0 0 28 26" focusable="false">
-          <path className="issue-calendar-day-stamp-body" d="M2 5.7Q5 1 12 1.7C22 .6 27 5.2 26.7 12.5L26 18Q25.2 24.5 16.4 24.7C10.1 25.4 2.4 22.2 1.7 16.6L1 10Z" />
-          <path className="issue-calendar-day-stamp-inset" d="M3.8 7.3Q8 1.7 16.3 3.6M21 4Q26 7 25.2 11M24.4 17Q24 23.7 14 23M8 22Q2.8 20 2.9 12" />
-        </svg>
-      )}
-      {!current && <span className="issue-calendar-day-dot" />}
-      {today && (
-        <svg className="issue-calendar-day-leaf" viewBox="0 0 12 12" focusable="false">
-          <path d="M1 11Q5 7 3 7Q3 3 11 1C10 7 8 9 4 8L1 11Z" />
-          <path d="M1 11 8 5" />
-        </svg>
-      )}
-    </span>
+    <svg className="issue-calendar-day-stamp" viewBox="0 0 28 26" aria-hidden="true">
+      <path
+        d="M2 5.7Q5 1 12 1.7C22 .6 27 5.2 26.7 12.5L26 18Q25.2 24.5 16.4 24.7C10.1 25.4 2.4 22.2 1.7 16.6L1 10Z"
+        fill="var(--wash)"
+        stroke="currentColor"
+        strokeWidth="1.6"
+      />
+      <path
+        d="M3.8 7.3Q8 1.7 16.3 3.6M21 4Q26 7 25.2 11M24.4 17Q24 23.7 14 23M8 22Q2.8 20 2.9 12"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth=".7"
+      />
+      {Array.from({ length: 30 }, (_, i) => {
+        const a = rand() * 6.28
+        return (
+          <circle
+            key={i}
+            cx={14 + Math.cos(a) * 12}
+            cy={13 + Math.sin(a) * 11}
+            r={rand() * 0.76}
+            fill={i % 2 ? 'var(--slip-paper)' : 'currentColor'}
+            opacity=".78"
+          />
+        )
+      })}
+    </svg>
+  )
+}
+
+function TodayLeaf(): JSX.Element {
+  return (
+  <svg className="issue-calendar-day-leaf" viewBox="0 0 12 12" aria-hidden="true">
+    <path
+      d="M1 11Q5 7 3 7Q3 3 11 1C10 7 8 9 4 8L1 11Z"
+      stroke="var(--slip-paper)"
+      strokeWidth="2.1"
+      paintOrder="stroke"
+      fill="currentColor"
+    />
+    <path d="M1 11 8 5" stroke="currentColor" />
+  </svg>
   )
 }
 
@@ -39,8 +68,6 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   wabi?: boolean
   onOpen: (article: Article) => void
 }): JSX.Element {
-  const calendarHelpId = useId()
-  const calendarStatusId = useId()
   const articles = useAppStore((state) => state.articles[JUYA_SOURCE_ID])
   const currentDate = issueDateKey(article)
   const [entryDate] = useState(currentDate)
@@ -48,11 +75,11 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const [browsedMonth, setBrowsedMonth] = useState<number | null>(null)
   const [slide, setSlide] = useState(0)
   const issues = useMemo(() => {
-    const dates = issueDates(articles ?? [])
+    const dates = issueDates(articles ?? [], wabi)
     // 仍打开的期号可能已在缓存清理时移除。
     if (currentDate && !dates.has(currentDate)) dates.set(currentDate, article)
     return dates
-  }, [articles, article, currentDate])
+  }, [articles, article, currentDate, wabi])
 
   useEffect(() => {
     if (!active) return
@@ -107,10 +134,8 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const quiet = synthwaveCal || nocturne
 
   return (
-    <div role="group" aria-label={`期号日历 ${month.label}`}
-      aria-describedby={wabi ? (emptyMonth ? calendarStatusId : calendarHelpId) : undefined}
-      style={nocturne ? ({ '--nocturne-slide': slide } as CSSProperties) : undefined}
-      className={`issue-calendar${y2k ? ' issue-calendar-y2k' : quiet ? '' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}${nocturne ? ' issue-calendar-nocturne' : ''}${wabi ? ' issue-calendar-wabi' : ''}`}>
+    <div role="group" aria-label={`期号日历 ${month.label}`} style={nocturne ? ({ '--nocturne-slide': slide } as CSSProperties) : undefined}
+      className={`issue-calendar${y2k ? ' issue-calendar-y2k' : quiet ? '' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}${nocturne ? ' issue-calendar-nocturne' : ''}`}>
       <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}
           onClick={() => stepMonth(-1)}>
@@ -143,10 +168,6 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
         </button>
       </div>
       <div key={nocturne ? month.month : undefined} className={`issue-calendar-grid grid grid-cols-7 text-center text-xs tabular-nums${nocturne ? ' issue-calendar-grid-nocturne' : ' gap-y-1'}${nocturne && slide !== 0 ? ' issue-calendar-grid-nocturne-sliding' : ''}`}>
-        {wabi && <>
-          <span id={calendarHelpId} className="sr-only" data-wabi-calendar-status="available">今天标记为苔叶，当前期号为陶印</span>
-          <span id={calendarStatusId} className="sr-only" data-wabi-calendar-status="empty">本月暂无可读期号</span>
-        </>}
         {month.headings.map((day) => <span key={day} className={`issue-calendar-weekday${nocturne ? '' : ' text-text-secondary'}`}>{day}</span>)}
         {month.days.map((key, index) => {
           const day = index + 1
@@ -158,55 +179,61 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           const cellClass = 'issue-calendar-day grid place-items-center' + (y2k || quiet ? '' : ' h-6 rounded') +
             (synthwave ? ' issue-calendar-day-synth' : '') +
             (nocturne ? ` issue-calendar-day-nocturne${target ? '' : ' issue-calendar-day-blank'}` : '')
-          if (!target && !current) return (
+          if (wabi) {
+            const date = label + (isToday ? '，今天' : '')
+            const number = <span className="issue-calendar-day-number" aria-hidden="true">{day}</span>
+            if (!target) return (
+              <span key={key} style={style} className="issue-calendar-day" title={label + ' · 无期号'}>
+                {number}
+                <span className="sr-only">{date}，无期号</span>
+                {isToday && <TodayLeaf />}
+              </span>
+            )
+            return (
+              <button key={key} type="button" style={style} className="issue-calendar-day"
+                aria-label={date + '，可读' + (current ? '，当前期号' : '')}
+                aria-current={isToday ? 'date' : undefined} aria-pressed={current}
+                onClick={() => {
+                  if (current) return
+                  const cache = useAppStore.getState().articles[JUYA_SOURCE_ID]
+                  const next = issueDates(cache ?? [], true).get(key)
+                  if (next) onOpen(next)
+                }}>
+                {number}
+                <DayStamp day={day} />
+                {!current && <span aria-hidden="true" className="issue-calendar-day-dot" />}
+                {isToday && <TodayLeaf />}
+              </button>
+            )
+          }
+          if (!target) return (
             <span key={key} style={style} title={`${label} · 无期号`}
               aria-label={y2k ? undefined : `${label}，无期号`}
               aria-current={isToday ? 'date' : undefined}
-              data-issue-today={wabi && isToday ? 'true' : undefined}
-              className={cellClass + (wabi ? ' issue-calendar-day-blank wabi' : quiet ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
+              className={cellClass + (quiet ? '' : ` text-text-secondary ${isToday ? 'ring-1 ring-inset ring-accent' : 'opacity-60'}`)}>
               {y2k ? (
                 <>
                   <span aria-hidden="true">{day}</span>
                   <span className="sr-only">{label}{isToday ? '，今天' : ''}，无期号</span>
                 </>
-              ) : (
-                <>
-                  <span className="issue-calendar-day-number">{day}</span>
-                  {wabi && <WabiDayMarks current={false} today={isToday} />}
-                </>
-              )}
+              ) : day}
             </span>
-          )
-          if (!target) return (
-            <button key={key} type="button" style={style}
-              aria-label={wabi ? `${label}，可读，当前期号` : label} aria-pressed="true"
-              data-issue-current="true" data-issue-today={isToday ? 'true' : undefined}
-              className={cellClass + (quiet ? '' : ' bg-accent text-on-accent ring-1 ring-inset ring-accent font-bold') + (wabi ? ' wabi' : '')}>
-              <span className="issue-calendar-day-number">{day}</span>
-              {wabi && <WabiDayMarks current today={isToday} />}
-            </button>
           )
           const themeClass = current ? 'bg-accent text-on-accent' : 'text-text hover:bg-chip'
           const todayClass = isToday ? ' ring-1 ring-inset ring-accent font-bold' : ''
           return (
-            <button key={key} type="button" style={style}
-              aria-label={label}
-              aria-current={isToday ? 'date' : undefined}
-              aria-pressed={current} data-issue-current={current ? 'true' : undefined}
-              data-issue-today={isToday ? 'true' : undefined}
-              className={cellClass + (quiet ? '' : ' ' + themeClass + todayClass) + (wabi ? ' wabi' : '')}
-              onClick={() => { if (!current) onOpen(target) }}>
-              <span className="issue-calendar-day-number">{day}</span>
-              {wabi && <WabiDayMarks current={current} today={isToday} />}
-              {wabi && <span className="sr-only">，{isToday ? '今天，' : ''}可读{current ? '，当前期号' : ''}</span>}
+            <button key={key} type="button" style={style} className={cellClass + (quiet ? '' : ' ' + themeClass + todayClass)}
+              aria-label={label} aria-current={isToday ? 'date' : undefined}
+              aria-pressed={current} onClick={() => { if (!current) onOpen(target) }}>
+              {day}
             </button>
           )
         })}
       </div>
+      {wabi && emptyMonth && <p role="status" className="issue-calendar-empty">本月暂无可读期号</p>}
       {newsprint && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
       {synthwave && emptyMonth && <p className="issue-calendar-empty issue-calendar-empty-synth">本月无期号</p>}
       {nocturne && emptyMonth && <p className="issue-calendar-empty">本月无期号</p>}
-      {wabi && emptyMonth && <p className="issue-calendar-empty">本月暂无可读期号</p>}
     </div>
   )
 }

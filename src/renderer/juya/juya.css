@@ -12196,54 +12196,77 @@
   .issue-widget-rule { grid-column: 1 / -1; border-top: 2px dashed var(--slip-hair); margin: 10px 0; }
   .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; row-gap: 2px; }
   .issue-calendar-weekday { color: inherit; border-bottom: 1px solid var(--slip-hair); padding-bottom: 5px; }
-  .issue-calendar-day { height: 28px; color: inherit; border-radius: 50%; }
-  .issue-calendar-day[aria-pressed='true'] { background: var(--slip-clay); color: var(--slip-paper); }
-  .issue-calendar-day[aria-current] { box-shadow: inset 0 0 0 1px var(--slip-clay); }
-  /* C 的日期印记：墨点、扁陶印和苔叶各自占位，全部不截获日期键点击。 */
-  .issue-calendar-day.wabi { position: relative; border-radius: 2px; background: transparent; color: var(--slip-ink); box-shadow: none; }
-  .issue-calendar-day-number { position: relative; z-index: 2; font: 14px/1 "Source Serif 4", "Times New Roman", SimSun, serif; }
-  .issue-calendar-day-marks { position: absolute; inset: 0; pointer-events: none; }
+  .issue-calendar-wabi { --soft: #766957; --wash: #be603424; --moss: #586d42; }
+  &[data-issue-widget-variant='wabi-dark'] .issue-calendar-wabi {
+    --soft: #b1a690; --wash: #d8905936; --moss: #bfd29b;
+  }
+  .issue-calendar-empty { text-align: center; color: var(--soft); font-size: 12px; }
+  .issue-calendar-day {
+    width: 100%;
+    height: 28px;
+    position: relative;
+    display: grid;
+    place-items: center;
+    font: 430 14px/1 "Source Serif 4", "Times New Roman", serif;
+    font-variant-numeric: lining-nums tabular-nums;
+    color: var(--soft);
+    background: none;
+    border: 0;
+    padding: 0;
+  }
+  button.issue-calendar-day {
+    color: var(--slip-ink);
+    font-weight: 610;
+  }
+  .issue-calendar-day > .issue-calendar-day-number {
+    position: relative;
+    z-index: 1;
+  }
+  .issue-calendar-day-dot {
+    pointer-events: none;
+    position: absolute;
+    bottom: 2px;
+    width: 2.7px;
+    height: 2.7px;
+    border-radius: 50%;
+    background: var(--slip-clay);
+  }
+  .issue-calendar-day[aria-pressed='true'] {
+    cursor: default;
+  }
   .issue-calendar-day-stamp {
     position: absolute;
-    inset: 1px 2px;
-    width: calc(100% - 4px);
-    height: calc(100% - 2px);
+    width: 27px;
+    height: 25px;
+    opacity: 0;
     color: var(--slip-clay);
-    overflow: visible;
-    transform: rotate(-4deg);
+    pointer-events: none;
   }
-  .issue-calendar-day-stamp-body { fill: var(--wabi-stamp-wash); stroke: currentColor; stroke-width: 1.2; }
-  .issue-calendar-day-stamp-inset { fill: none; stroke: var(--wabi-stamp-inset); stroke-width: .7; }
-  .issue-calendar-day.wabi .issue-calendar-day-stamp { inset: -1px -1px 0; width: calc(100% + 2px); }
-  .issue-calendar-day-dot {
-    position: absolute;
-    left: 50%;
-    bottom: 1px;
-    width: 3px;
-    height: 2.7px;
-    border-radius: 60% 40% 55% 45%;
-    background: var(--slip-clay);
-    transform: translateX(-50%);
+  .issue-calendar-day[aria-pressed='true'] .issue-calendar-day-stamp {
+    opacity: 1;
+  }
+  .issue-calendar-day[aria-pressed='false']:hover .issue-calendar-day-stamp {
+    opacity: 0.32;
+  }
+  .issue-calendar-day[aria-pressed='false']:active .issue-calendar-day-stamp {
+    opacity: 0.72;
+    transform: scale(0.92);
   }
   .issue-calendar-day-leaf {
     position: absolute;
-    top: -2px;
-    right: -2px;
+    top: 0;
+    pointer-events: none;
+    right: 0;
     width: 11px;
     height: 11px;
     color: var(--moss);
-    overflow: visible;
+    z-index: 2;
   }
-  .issue-calendar-day-leaf path:first-child { fill: var(--moss); stroke: var(--slip-paper); stroke-width: 1.8; paint-order: stroke; }
-  .issue-calendar-day-leaf path:last-child { fill: none; stroke: var(--moss); stroke-width: .7; }
-  .issue-calendar-day-blank.wabi { color: #8f8779; }
-  &[data-issue-widget-variant='wabi-dark'] .issue-calendar-day-blank.wabi { color: #9d9484; }
-  .issue-calendar-day.wabi:focus-visible {
-    z-index: 1;
-    outline: 1.8px solid var(--moss);
-    outline-offset: 1px;
+  button.issue-calendar-day:focus-visible {
+    outline: 2px solid var(--moss);
+    outline-offset: 0;
+    outline-width: 2px;
   }
-  .issue-calendar-empty { color: var(--month-soft); font: 12px/1.5 "Source Serif 4", SimSun, serif; padding-top: 5px; }
 }
 
 .issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-capsule {

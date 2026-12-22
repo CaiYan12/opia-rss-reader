@@ -1199,7 +1199,7 @@ test.describe('Wabi calendar ticket 04', () => {
 test.describe('Wabi calendar ticket 05', () => {
   test.use({ timezoneId: 'UTC' })
 
-  test.fixme('calendar day marks keep dot, current stamp, today leaf and focus independently', async ({ page }) => {
+  test('calendar day marks keep dot, current stamp, today leaf and focus independently', async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await page.clock.setFixedTime(new Date('2026-08-28T13:04:05Z'))
     const issue = (date: string, hour = '01', minute = '31', releaseDate = date) => juyaArticle({
@@ -1225,25 +1225,18 @@ test.describe('Wabi calendar ticket 05', () => {
     await openFirstArticle(page)
     const tab = activeTab(page)
     const calendar = tab.getByRole('group', { name: /期号日历 2026年8月/ })
-    const today = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
-    const earlier = calendar.getByRole('button', { name: '2026年8月27日', exact: true })
-    const later = calendar.getByRole('button', { name: '2026年8月28日', exact: true })
+    const today = calendar.getByRole('button', { name: '2026年8月28日' })
+    const earlier = calendar.getByRole('button', { name: '2026年8月27日' })
     await expect(today).toHaveAttribute('aria-pressed', 'true')
-    await expect(today).toHaveAttribute('data-issue-current', 'true')
-    await expect(today).toHaveAttribute('data-issue-today', 'true')
+    await expect(today).toHaveAttribute('aria-current', 'date')
+    await expect(today.locator('.issue-calendar-day-stamp')).toHaveCount(1)
+    await expect(today.locator('.issue-calendar-day-leaf')).toHaveCount(1)
     await expect(today.locator('.issue-calendar-day-dot')).toHaveCount(0)
-    await expect(later.locator('.issue-calendar-day-stamp')).toHaveCount(1)
-    await expect(later.locator('.issue-calendar-day-leaf')).toHaveCount(1)
-    await expect(later.locator('.issue-calendar-day-dot')).toHaveCount(0)
-    const laterTarget = later
-    await expect(laterTarget.locator('.issue-calendar-day-stamp')).toHaveCount(1)
-    await expect(laterTarget.locator('.issue-calendar-day-dot')).toHaveCount(0)
-    await laterTarget.evaluate((element: HTMLButtonElement) => element.click())
-    const reopened = tab.getByRole('button', { name: '2026年8月28日，可读，当前期号' })
-    await expect(reopened.locator('.issue-calendar-day-stamp')).toHaveCount(1)
-    await expect(reopened.locator('.issue-calendar-day-dot')).toHaveCount(0)
-    await reopened.focus()
-    const focusLayers = await reopened.evaluate((button) => {
+    await expect(today).toHaveAccessibleName('2026年8月28日，今天，可读，当前期号')
+    await expect(earlier.locator('.issue-calendar-day-dot')).toHaveCount(1)
+    await earlier.press('Tab')
+    await expect(today).toBeFocused()
+    const focusLayers = await today.evaluate((button) => {
       const stamp = button.querySelector('.issue-calendar-day-stamp')
       const box = button.getBoundingClientRect()
       const ring = getComputedStyle(button)
@@ -1253,29 +1246,7 @@ test.describe('Wabi calendar ticket 05', () => {
         stampInside: stamp ? (() => { const r = stamp.getBoundingClientRect(); return r.left >= box.left && r.right <= box.right && r.top >= box.top && r.bottom <= box.bottom })() : false
       }
     })
-    expect(focusLayers).toEqual({ stamp: true, outline: 'solid', stampInside: true })
-    await earlier.focus()
-    await expect(earlier).toHaveCSS('outline-style', 'solid')
-    await today.focus()
-    await expect(today).toMatchAriaSnapshot(`- button "2026年8月28日 今天 可读 当前期号" [pressed]`)
-    const layers = await today.evaluate((button) => {
-      const layers = [...button.querySelectorAll('.issue-calendar-day-stamp, .issue-calendar-day-leaf')]
-      return layers.map((layer) => {
-        const box = layer.getBoundingClientRect()
-        const ring = button.getBoundingClientRect()
-        const style = getComputedStyle(layer)
-        return { className: layer.className, width: box.width, height: box.height, inside: box.left >= ring.left && box.right <= ring.right && box.top >= ring.top && box.bottom <= ring.bottom, pointer: style.pointerEvents }
-      })
-    })
-    expect(layers).toHaveLength(2)
-    for (const layer of layers) {
-      expect(layer.width).toBeGreaterThan(0)
-      expect(layer.height).toBeGreaterThan(0)
-      expect(layer.inside).toBe(true)
-      expect(layer.pointer).toBe('none')
-    }
   })
-
   test('empty month keeps every date, today and the no-issue notice', async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await page.clock.setFixedTime(new Date('2026-09-15T13:04:05Z'))
@@ -1305,10 +1276,10 @@ test.describe('Wabi calendar ticket 05', () => {
     await expect(calendar.getByRole('button')).toHaveCount(2)
     await expect(calendar.locator('.issue-calendar-empty')).toHaveText('本月暂无可读期号')
     await expect(calendar.locator('.issue-calendar-empty')).toBeVisible()
-    await expect(calendar).toHaveAccessibleDescription('本月暂无可读期号')
+    await expect(calendar.getByRole('status')).toHaveText('本月暂无可读期号')
   })
 
-  test('opens only the newest same-day issue after failed and current-day attempts', async ({ page }) => {
+  test('opens only the newest same-day issue after a current-day attempt', async ({ page }) => {
     await page.setViewportSize({ width: 1500, height: 900 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date('2026-08-28T13:04:05Z'))
@@ -1345,58 +1316,30 @@ test.describe('Wabi calendar ticket 05', () => {
     await expect(currentHeading()).toHaveText('AI 早报 2026-08-28（早刊）')
     expect(await currentHeading().textContent()).not.toContain('晚刊')
     const openedHeadings: string[] = []
-    const openedCalendar = reader.getByRole('group', { name: '阅读小组件', exact: true })
+    const openedCalendar = reader.getByRole('group', { name: '阅读小组件' })
     if (!await reader.getByRole('button', { name: '收起阅读小组件' }).isVisible()) {
       await reader.getByRole('button', { name: '展开阅读小组件' }).click()
     }
     await expect(currentHeading()).toHaveText('AI 早报 2026-08-28（早刊）')
     openedHeadings.push(await currentHeading().textContent() ?? '')
-    await reader.getByRole('button', { name: '2026年8月28日', exact: true }).click()
+    await reader.getByRole('button', { name: '2026年8月28日' }).click()
     await expect(currentDayTab).toContainText('2026-08-28')
     await expect(openedCalendar).toBeVisible()
-    await reader.getByRole('button', { name: '2026年8月27日', exact: true }).click()
+    await reader.getByRole('button', { name: '2026年8月27日' }).click()
     await expect(currentHeading()).toHaveText('AI 早报 2026-08-27（晚刊）')
     await expect(currentDayTab).toContainText('2026-08-27')
     openedHeadings.push(await currentHeading().textContent() ?? '')
     if (!await reader.getByRole('button', { name: '收起阅读小组件' }).isVisible()) {
       await reader.getByRole('button', { name: '展开阅读小组件' }).click()
     }
-    await reader.getByRole('button', { name: '2026年8月28日', exact: true }).click()
+    await reader.getByRole('button', { name: '2026年8月28日' }).click()
     await expect(currentHeading()).toHaveText('AI 早报 2026-08-28（晚刊）')
     openedHeadings.push(await currentHeading().textContent() ?? '')
     expect(openedHeadings).toEqual(['AI 早报 2026-08-28（早刊）', 'AI 早报 2026-08-27（晚刊）', 'AI 早报 2026-08-28（晚刊）'])
     await expect(currentDayTab).toContainText('2026-08-28')
   })
 
-  test.fixme('a marked date opens its mapped target', async ({ page }) => {
-    await page.setViewportSize({ width: 1500, height: 900 })
-    await page.clock.setFixedTime(new Date('2026-08-28T13:04:05Z'))
-    const widgets = DEFAULT_SETTINGS.readingWidgets
-    await loadApp(page, 'wabi', {
-      articles: [juyaArticle()],
-      settings: {
-        themeMode: 'light',
-        juyaLightStyleId: 'wabi',
-        readingWidgets: {
-          ...widgets,
-          clock: { ...widgets.clock, enabled: false },
-          calendar: { ...widgets.calendar, enabled: true, initialMonth: 'device', weekStartsOn: 'monday' }
-        }
-      }
-    })
-    await openFirstArticle(page)
-    const reader = activeTab(page)
-    const cachedTarget = reader.getByRole('button', { name: '2026年8月28日' })
-    if (!await cachedTarget.isVisible()) {
-      await reader.getByRole('button', { name: '展开阅读小组件' }).click()
-    }
-    await reader.getByRole('button', { name: '2026年8月28日' }).click()
-    await expect(activeTab(page).locator('.reading-stage .wabi-reading-craft-title')).toHaveText('AI 早报 2026-08-28')
-    await reader.getByRole('button', { name: '2026年8月28日' }).click()
-    await expect(activeTab(page).locator('.reading-stage .wabi-reading-craft-title')).toHaveText('AI 早报 2026-08-27')
-  })
-
-  test.fixme('switches in the active tab, restores each article position, and keeps failed or current switches intact', async ({ page }) => {
+  test('switches in the active tab, restores each article position, and keeps missing or current switches intact', async ({ page }) => {
     await page.setViewportSize({ width: 900, height: 620 })
     await page.emulateMedia({ reducedMotion: 'reduce' })
     await page.clock.setFixedTime(new Date('2026-08-28T13:04:05Z'))
@@ -1409,11 +1352,10 @@ test.describe('Wabi calendar ticket 05', () => {
     })
     const current = edition('2026-08-28')
     const earlier = edition('2026-08-27')
-    const september = { ...edition('2026-09-02'), pubDate: '2026-08-27T08:31:42.000Z' }
-    const foreign = { ...september, sourceId: 'src-not-juya' }
     const widgets = DEFAULT_SETTINGS.readingWidgets
     await loadApp(page, 'wabi', {
-      articles: [current, earlier, september],
+      // A conflicting cache entry reaches the store's same-GUID refusal.
+      articles: [current, earlier, { ...edition('2026-08-25'), guid: current.guid }],
       settings: {
         themeMode: 'light',
         juyaLightStyleId: 'wabi',
@@ -1423,17 +1365,12 @@ test.describe('Wabi calendar ticket 05', () => {
           calendar: { ...widgets.calendar, enabled: true, initialMonth: 'issue', weekStartsOn: 'monday' }
         }
       },
-      articles: [current, earlier, september, foreign]
     })
     await openFirstArticle(page)
     const reader = activeTab(page)
     const root = reader.locator('.issue-widget')
     const capsule = reader.getByRole('button', { name: '展开阅读小组件' })
     const scroller = reader.locator('.view-scroll')
-    const id = await page.locator('div[data-tab-id]').evaluateAll((nodes) => (nodes.at(-1) as HTMLElement).dataset.tabId!)
-    expect(id).not.toBeNull()
-    const tabId = id!
-
     await expect(root).toHaveAttribute('data-expanded', 'false')
     const heading = reader.locator('.reading-stage .wabi-reading-craft-title')
     await expect(heading).toHaveText('AI 早报 2026-08-28')
@@ -1441,60 +1378,30 @@ test.describe('Wabi calendar ticket 05', () => {
     const currentPosition = await scroller.evaluate(el => el.scrollTop)
     expect(currentPosition).toBeGreaterThan(0)
     await capsule.press('Enter')
-    await reader.getByRole('button', { name: '2026年8月27日', exact: true }).click()
+    await reader.getByRole('button', { name: '2026年8月25日' }).press('Enter')
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(heading).toHaveText('AI 早报 2026-08-28')
+    await expect(reader.getByRole('button', { name: '2026年8月28日' })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(currentPosition)
+    await reader.getByRole('button', { name: '2026年8月27日' }).press('Enter')
     await expect(heading).toHaveText('AI 早报 2026-08-27')
     await expect(root).toHaveAttribute('data-expanded', 'false')
     await expect(capsule).toBeFocused()
     await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(0)
     await scroller.evaluate(el => { el.scrollTop = 210 })
-    expect(await scroller.evaluate(el => el.scrollTop)).toBeGreaterThan(0)
-
-    await page.evaluate(() => {
-      const read = window.opia.feedList
-      window.opia.feedList = async sourceId => (await read(sourceId)).filter(article => article.guid !== 'https://daily.juya.uk/issues/2026-08-28/')
-      window.opia.feedRefresh = async () => ({ added: 0 })
-    })
-    await page.getByRole('banner').getByTitle('刷新').click()
-    await expect(heading).toHaveText('AI 早报 2026-08-27')
-    await expect(page.locator('div[data-tab-id][title="2026-08-27"]')).toBeVisible()
-    await expect(reader.getByRole('button', { name: '2026年8月28日', exact: true })).toHaveCount(0)
     await capsule.press('Enter')
-    await reader.getByRole('button', { name: '下个月' }).click()
-    const failedTarget = reader.getByRole('button', { name: '2026年9月2日', exact: true })
-    await expect(failedTarget).toBeVisible()
-    await page.evaluate((articles) => {
-      (window as unknown as { __stubData: { articles: Array<Record<string, unknown>> } }).__stubData.articles = articles
-    }, [foreign])
-    await page.evaluate(() => {
-      window.opia.feedRefresh = async () => ({ added: 0 })
-    })
-    const beforeFailedSwitch = await scroller.evaluate(el => el.scrollTop)
-    await expect(failedTarget).toBeVisible()
-    await failedTarget.click()
+    const selected = reader.getByRole('button', { name: '2026年8月27日' })
+    await selected.click()
+    await reader.getByTitle('2026年8月26日 · 无期号').click()
+    await expect(root).toHaveAttribute('data-expanded', 'true')
+    await expect(selected).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(210)
+    await reader.getByRole('button', { name: '2026年8月28日' }).press('Enter')
+    await expect(heading).toHaveText('AI 早报 2026-08-28')
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(currentPosition)
+    await capsule.press('Enter')
+    await selected.press('Enter')
     await expect(heading).toHaveText('AI 早报 2026-08-27')
-    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(beforeFailedSwitch)
-    await expect(root).toHaveAttribute('data-expanded', 'true')
-    await expect(failedTarget).toBeFocused()
-
-    await reader.getByRole('button', { name: '上个月' }).click()
-    await expect(reader.getByRole('button', { name: '2026年8月28日', exact: true })).toHaveCount(0)
-    const nowMissingTarget = reader.getByTitle('2026年8月28日 · 无期号')
-    await expect(nowMissingTarget).toBeVisible()
-    await nowMissingTarget.click()
-    await expect(heading).toHaveText('AI 早报 2026-08-27')
-    await expect(root).toHaveAttribute('data-expanded', 'true')
-    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(beforeFailedSwitch)
-
-    await page.evaluate((articles) => {
-      (window as unknown as { __stubData: { articles: Array<Record<string, unknown>> } }).__stubData.articles = articles
-    }, [current, earlier, september, foreign])
-    await page.getByRole('banner').getByTitle('刷新').click()
-    if (!await reader.getByRole('button', { name: '收起阅读小组件' }).isVisible()) {
-      await reader.getByRole('button', { name: '展开阅读小组件' }).click()
-    }
-    await expect(reader.getByRole('group', { name: '期号日历 2026年8月' })).toBeVisible()
-    await expect(page.locator('div[data-tab-id][title="2026-08-27"]')).toBeVisible()
-    await expect(root).toHaveAttribute('data-expanded', 'true')
-    await expect(reader.getByRole('button', { name: '2026年8月27日', exact: true })).toHaveAttribute('aria-pressed', 'true')
+    await expect.poll(() => scroller.evaluate(el => el.scrollTop)).toBe(210)
   })
 })

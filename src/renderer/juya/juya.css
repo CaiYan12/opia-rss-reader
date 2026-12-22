@@ -12098,6 +12098,7 @@
   .issue-calendar-month-unit {
     display: flex;
     gap: 4px;
+    color: var(--month-soft);
     font: 12px/1 Georgia, SimSun, serif;
   }
   &[data-calendar-only] {
@@ -12138,24 +12139,60 @@
   .month-cut.season-1 {
     --season: #a0a4a3;
   }
-  .silhouette {
-    fill: var(--slip-ink);
-    stroke: var(--slip-ink);
+  .month-cut .silhouette {
+    fill: var(--month-ink);
+    stroke: var(--month-ink);
     stroke-width: 0.3px;
   }
-  .carving {
+  .month-cut .carving {
     fill: var(--slip-paper);
     opacity: 0.94;
   }
-  .motif {
+  .month-cut .motif {
     fill: var(--season);
     stroke: var(--slip-paper);
     stroke-width: 0.42px;
   }
-  &[data-issue-widget-variant='wabi-dark'] .motif {
+  &[data-issue-widget-variant='wabi-dark'] .month-cut .motif {
     fill: color-mix(in srgb, var(--season) 65%, #ffedc6);
   }
-  .issue-calendar-header button:disabled { opacity: .4; }
+  .issue-calendar-header {
+    --shade: #d8c7aa;
+    --shine: #fff9ec;
+    --shadow: #43280526;
+    --moss: #586d42;
+    --month-ink: var(--slip-ink);
+    --month-soft: #766957;
+  }
+  &[data-issue-widget-variant='wabi-dark'] .issue-calendar-header {
+    --shade: #564b3e;
+    --shine: #ffeac0;
+    --shadow: #0007;
+    --moss: #bfd29b;
+    --month-ink: #f1e7d2;
+    --month-soft: #b1a690;
+  }
+  .issue-calendar-nav {
+    position: relative;
+    width: 28px;
+    height: 28px;
+    color: var(--month-ink);
+    &::before {
+      content: "";
+      position: absolute;
+      inset: 3px;
+      pointer-events: none;
+      box-shadow: inset 0 1px 2px var(--shadow), 0 .7px color-mix(in srgb, var(--shine) 48%, transparent);
+      background: color-mix(in srgb, var(--shade) 43%, transparent);
+      border-radius: 4px 3px 5px 3px;
+    }
+    svg { position: relative; width: 15px; height: 15px; stroke-width: 1.7; }
+    &:hover::before { background: var(--shade); }
+    &:active::before { box-shadow: inset 1px 2px 3px var(--shadow); }
+    &:disabled { opacity: .36; cursor: default; }
+    &:disabled::before { display: none; }
+    &:focus-visible { outline: 1.6px solid var(--moss); outline-offset: 0; border-radius: 2px; }
+  }
   .issue-widget-rule { grid-column: 1 / -1; border-top: 2px dashed var(--slip-hair); margin: 10px 0; }
   .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; row-gap: 2px; }
   .issue-calendar-weekday { color: inherit; border-bottom: 1px solid var(--slip-hair); padding-bottom: 5px; }

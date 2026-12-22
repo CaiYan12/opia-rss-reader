@@ -1119,6 +1119,35 @@ test.describe('Wabi calendar ticket 04', () => {
     })
   }
 
+  test('retains the open issue outside the refreshed cache and keeps navigation in place', async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 900 })
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.clock.setFixedTime(new Date('2027-03-15T04:00:00Z'))
+    const articles = ['2026-12-01', '2026-12-02', '2027-01-01'].map(calendarIssue)
+    await loadCalendar(page, 'light', { articles })
+    const tab = activeTab(page)
+    const prev = tab.getByRole('button', { name: '上个月' })
+    const next = tab.getByRole('button', { name: '下个月' })
+    await expect(prev).toBeDisabled()
+    await page.evaluate(guids => {
+      const readCache = window.opia.feedList
+      window.opia.feedList = async sourceId => (await readCache(sourceId)).filter(a => !guids.includes(a.guid))
+    }, articles.slice(0, 2).map(a => a.guid))
+    await page.getByRole('banner').getByTitle('刷新').click()
+    await expect(tab.getByTitle('2026年12月2日 · 无期号')).toBeVisible()
+    await expect(tab.getByRole('button', { name: '2026年12月1日' })).toHaveAttribute('aria-pressed', 'true')
+    const box = await next.boundingBox()
+    expect(box).toMatchObject({ width: 28, height: 28 })
+    await next.hover()
+    expect(await next.evaluate(el => getComputedStyle(el, '::before').width)).toBe('22px')
+    for (let i = 0; i < 3; i++) await next.press('Enter')
+    await expect(next).toBeDisabled()
+    expect(await next.boundingBox()).toEqual(box)
+    for (let i = 0; i < 3; i++) await prev.press('Enter')
+    await expect(prev).toBeDisabled()
+    await expect(tab.getByRole('group', { name: '期号日历 2026年12月' })).toBeVisible()
+  })
+
   for (const initialMonth of ['device', 'issue'] as const) {
     test('device month and invalid issue fallback ' + initialMonth, async ({ page }) => {
       await page.setViewportSize({ width: 1500, height: 850 })

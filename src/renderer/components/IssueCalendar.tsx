@@ -73,7 +73,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   // 直接变 transparent（票 04 复审可延后项 1）。这里让 synthwave 也走「不挂工具类」的分支，
   // 与四套定制风格同口径，键态只留一个来源。
   const navClass = 'issue-calendar-nav grid size-7 place-items-center' +
-    (custom || synthwave || nocturne ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
+    (custom || synthwave || nocturne || wabi ? '' : ' rounded-full hover:bg-chip disabled:opacity-40 disabled:hover:bg-transparent') +
     (synthwave ? ' issue-calendar-nav-synth' : '') +
     (nocturne ? ' issue-calendar-nav-nocturne' : '')
   const quiet = synthwaveCal || nocturne

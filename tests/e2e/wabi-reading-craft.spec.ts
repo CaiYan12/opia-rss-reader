@@ -631,6 +631,36 @@ test('Wabi fit rejected preference leaves focus with the reader', async ({ page 
   await expect(link).toBeFocused()
 })
 
+for (const side of ['light', 'dark'] as const) {
+  test('Wabi capsule keeps its lower rubbing inside both widths ' + side, async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' })
+    await page.setViewportSize({ width: 1275, height: 900 })
+    for (const width of [64, 88]) {
+      const clockOnly = width === 64 ? { hourCycle: '12h' as const, showSeconds: true, showZone: true } : undefined
+      await loadWabiReader(page, side, 1, {}, clockOnly)
+      const capsule = activeTab(page).getByRole('button', { name: '展开阅读小组件' })
+      await expect(capsule).toHaveCSS('width', width + 'px')
+      await expect(capsule).toHaveCSS('height', '32px')
+      expect(await capsule.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+      const rubbing = capsule.locator('.issue-clock-wabi-rubbing-art')
+      await expect(rubbing).toBeVisible()
+      await expect(rubbing).toHaveCSS('pointer-events', 'none')
+      const bounds = await rubbing.evaluate(el => {
+        const button = el.closest('button')!
+        const box = button.getBoundingClientRect()
+        const art = el.getBoundingClientRect()
+        return {
+          left: art.left - box.left - button.clientLeft,
+          bottom: box.top + button.clientTop + button.clientHeight - art.bottom,
+          width: art.width,
+          height: art.height
+        }
+      })
+      expect(bounds).toEqual({ left: 1, bottom: 0, width: 37, height: 7 })
+    }
+  })
+}
+
 test('Wabi fit active tab restores saved fold and remeasures', async ({ page }) => {
   await page.setViewportSize({ width: 1500, height: 850 })
   await loadWabiReader(page, 'light', 1)

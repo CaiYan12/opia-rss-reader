@@ -12073,7 +12073,7 @@
     margin: 7px 0 0 -18px;
     overflow: hidden;
   }
-  &[data-clock-only='true'] .issue-clock-wabi-rubbing-art {
+  &[data-clock-only='true'] .issue-clock-wabi-rubbing > .issue-clock-wabi-rubbing-art {
     width: 100%;
     height: 100%;
   }
@@ -12106,7 +12106,17 @@
   box-shadow: 2px 2px var(--slip-hair), 0 5px 12px color-mix(in srgb, var(--slip-hair) 15%, transparent);
   font: bold 19px/1 "Times New Roman", serif;
 
-  &::before {
+  .issue-clock-wabi-rubbing-art {
+    position: absolute;
+    left: 1px;
+    bottom: 0;
+    width: 37px;
+    height: 7px;
+    margin: 0;
+    opacity: .85;
+  }
+
+  &:not(:has(.issue-clock-wabi-capsule-time))::before {
     content: "";
     position: absolute;
     bottom: 2px;

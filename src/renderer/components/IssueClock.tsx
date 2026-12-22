@@ -170,6 +170,7 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
         <time dateTime={now.toISOString()} title={description} className="issue-clock-wabi-capsule-time">
           <span className="sr-only">{description}</span>
           <WabiFigures value={text} />
+          <WabiRubbing />
         </time>
       )
     }

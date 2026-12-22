@@ -498,6 +498,7 @@ for (const deviceScaleFactor of [1, 1.75]) {
     test.use({ deviceScaleFactor })
     test('Wabi fit renderer zoom and overflow', async ({ page }) => {
       test.setTimeout(60000)
+      mkdirSync('.scratch/wabi-reading-widgets', { recursive: true })
       const candidate = currentCandidate()
       const path = '.scratch/wabi-reading-widgets/wabi02-geometry-' + deviceScaleFactor + '.json'
       const evidence: Array<Record<string, unknown>> = []
@@ -587,7 +588,9 @@ test('Wabi fit preference round trips and dismissal', async ({ page }) => {
   await expect(open).toBeVisible()
   await open.click()
   await expect(fold).toBeFocused()
-  await page.getByTitle('缩小').click()
+  const zoomOut = page.getByTitle('缩小')
+  await zoomOut.click()
+  await expect(zoomOut).toBeFocused()
   await expect(fold).toBeVisible()
   expect(await page.evaluate(() =>
     (window as unknown as { __stubCalls: Array<[string, Record<string, unknown>]> }).__stubCalls

@@ -11941,6 +11941,143 @@
   .issue-clock-period { position: absolute; right: 0; top: 4px; }
   .issue-clock-seconds { position: absolute; right: 0; bottom: 6px; }
   .issue-clock-hours { font-family: "Times New Roman", serif; font-size: 47px; }
+  .issue-clock-wabi {
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 6px;
+    grid-column: 1;
+    color: var(--slip-ink);
+  }
+  .issue-clock-wabi-time {
+    display: flex;
+    align-items: center;
+    gap: 5px;
+    min-height: 36px;
+    margin: 0;
+  }
+  .issue-clock-wabi-capsule-time {
+    display: block;
+    line-height: 1;
+  }
+  .issue-clock-wabi-capsule-time .issue-clock-wabi-figures {
+    gap: 1px;
+    height: 15px;
+  }
+  .issue-clock-wabi-capsule-time .issue-clock-wabi-figures svg {
+    width: 8.5px;
+    height: 15px;
+  }
+  .issue-clock-wabi-capsule-time .issue-clock-wabi-figures svg path {
+    stroke: var(--slip-ink);
+    stroke-width: 1.12px;
+  }
+  .issue-clock-wabi-capsule-time .issue-clock-wabi-figures .issue-clock-wabi-colon {
+    width: 4.5px;
+  }
+  .issue-clock-wabi-figures {
+    display: flex;
+    align-items: center;
+    gap: 1.5px;
+    flex: none;
+    height: 36px;
+    fill: currentColor;
+  }
+  .issue-clock-wabi-figures svg {
+    width: 21px;
+    height: 36px;
+    flex: none;
+    overflow: visible;
+  }
+  .issue-clock-wabi-figures svg path {
+    stroke: color-mix(in srgb, var(--slip-paper) 22%, var(--slip-ink));
+    stroke-width: .45px;
+  }
+  .issue-clock-wabi-figures .issue-clock-wabi-colon {
+    width: 10px;
+    color: var(--slip-clay);
+  }
+  .issue-clock-wabi-aux {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-evenly;
+    align-self: stretch;
+    gap: 3px;
+    color: var(--slip-clay);
+    font-size: 15px;
+    font-weight: 540;
+    line-height: 1;
+    letter-spacing: .04em;
+  }
+  .issue-clock-wabi-aux b {
+    font-size: 12px;
+    font-weight: 600;
+  }
+  .issue-clock-wabi-zone {
+    display: flex;
+    align-items: baseline;
+    flex-wrap: wrap;
+    width: 100%;
+    max-width: 170px;
+    margin: 0;
+    gap: 1px 4px;
+    line-height: 1.34;
+    font-size: 12px;
+    color: var(--slip-ink);
+  }
+  .issue-clock-wabi-zone > span:first-child {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+  .issue-clock-wabi-zone > span:last-child {
+    margin-left: auto;
+    flex: none;
+    color: var(--slip-clay);
+  }
+  .issue-clock-wabi-rubbing {
+    display: none;
+  }
+  .issue-clock-wabi-rubbing-art {
+    display: block;
+    width: 136px;
+    height: 22px;
+    color: var(--slip-clay);
+    opacity: .9;
+    pointer-events: none;
+  }
+  &[data-clock-only='true'] .issue-widget-panel {
+    grid-template-columns: minmax(0, 1fr);
+    padding-bottom: 0;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi {
+    grid-column: 1;
+    width: 100%;
+    padding-bottom: 0;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi-time .issue-clock-wabi-figures {
+    height: 44px;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi-time .issue-clock-wabi-figures svg {
+    width: 26px;
+    height: 44px;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi-time .issue-clock-wabi-figures .issue-clock-wabi-colon {
+    width: 12px;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi-rubbing {
+    display: block;
+    width: 78%;
+    height: 19px;
+    margin: 7px 0 0 -18px;
+    overflow: hidden;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi-rubbing-art {
+    width: 100%;
+    height: 100%;
+  }
+  &[data-clock-only='true'] .issue-clock-wabi-time { gap: 8px; }
   .issue-calendar { display: contents; }
   .issue-calendar-header { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: repeat(2, 28px); }
   .issue-calendar-month { grid-column: span 2; grid-row: 1; text-align: center; font-size: 12px; }
@@ -11979,4 +12116,8 @@
     opacity: .6;
     pointer-events: none;
   }
+}
+
+.issue-widget[data-issue-widget-variant^='wabi-'][data-clock-only='true'] .issue-widget-capsule {
+  width: 64px;
 }

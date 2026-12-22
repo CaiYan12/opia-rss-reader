@@ -11,7 +11,7 @@ function currentCandidate(): { commit: string; testedFilesDirty: boolean } {
   const git = (...args: string[]): string => execFileSync('git', args, { encoding: 'utf8' }).trim()
   return {
     commit: git('rev-parse', 'HEAD'),
-    testedFilesDirty: Boolean(git('status', '--porcelain', '--', 'src/renderer/components/IssueWidget.tsx', 'src/renderer/juya/juya.css', 'tests/e2e/wabi-reading-craft.spec.ts'))
+    testedFilesDirty: Boolean(git('status', '--porcelain', '--', 'src/renderer/components/IssueWidget.tsx', 'src/renderer/components/IssueClock.tsx', 'src/renderer/juya/juya.css', 'tests/e2e/wabi-reading-craft.spec.ts'))
   }
 }
 const REAL_FIXTURE = join(process.cwd(), 'tests', 'fixtures', 'juya-content.html')
@@ -39,12 +39,13 @@ async function loadWabiReader(
   page: Page,
   side: Side,
   zoom: number,
-  articleOverride: { title?: string; pubDate?: string; contentHtml?: string } = {}
+  articleOverride: { title?: string; pubDate?: string; contentHtml?: string } = {},
+  clockOnly?: { hourCycle: '12h' | '24h'; showSeconds: boolean; showZone: boolean }
 ): Promise<void> {
   await loadApp(page, 'wabi')
   await routeFixtureImages(page)
   await page.addInitScript(
-    ({ selectedSide, selectedZoom, articleOverride }) => {
+    ({ selectedSide, selectedZoom, articleOverride, clockOnly }) => {
       const data = (window as unknown as {
         __stubData: {
           settings: {
@@ -60,11 +61,17 @@ async function loadWabiReader(
       data.settings.juyaLightStyleId = 'wabi'
       data.settings.juyaDarkStyleId = 'wabi'
       data.settings.uiZoom = selectedZoom
+      if (clockOnly) Object.assign(data.settings, {
+        readingWidgets: {
+          enabled: true, clock: { enabled: true, ...clockOnly },
+          calendar: { enabled: false, initialMonth: 'issue', weekStartsOn: 'sunday' }
+        }
+      })
       if (Object.keys(articleOverride).length > 0) {
         data.articles[0] = { ...data.articles[0], ...articleOverride }
       }
     },
-    { selectedSide: side, selectedZoom: zoom, articleOverride }
+    { selectedSide: side, selectedZoom: zoom, articleOverride, clockOnly }
   )
   await page.reload()
   await page.getByRole('banner').getByTitle('设置').waitFor({ state: 'visible' })
@@ -359,7 +366,8 @@ for (const side of ['light', 'dark'] as const) {
     await expect(widget).toHaveCSS('width', '224px', { timeout: 2000 })
     await expect(widget).toHaveCSS('top', '14px')
     await expect(widget).toHaveCSS('right', '12px')
-    await expect(widget.locator('.issue-clock-hours')).toHaveText(/\d+:\d\d/)
+    await expect(widget.locator('.issue-clock-wabi')).toHaveCount(1)
+    await expect(widget.locator('.issue-clock-wabi-figures > svg')).toHaveCount(5)
     await expect(widget.locator('.issue-calendar-weekday')).toHaveCount(7)
     await expect(widget.locator('.issue-widget-panel')).toHaveCSS('transform', 'none')
     const clock = await widget.locator('.issue-clock').boundingBox()
@@ -645,7 +653,7 @@ test('Wabi fit active tab restores saved fold and remeasures', async ({ page }) 
       candidate: currentCandidate(), created: new Date().toISOString(), viewport: page.viewportSize(),
       fixture: getFixtureFingerprint(), phase: name, source: 'Playwright renderer', theme: 'light',
       zoom: 1, animations: 'disabled for screenshot', ...context,
-      fonts: await getPlatformFontsForSelector(page, name === 'mini' ? '.issue-widget-capsule span' : '.issue-clock-hours')
+      fonts: await getPlatformFontsForSelector(page, name === 'mini' ? '.issue-widget-capsule span' : '.issue-clock-wabi-readout')
     }, null, 2))
   }
   await expect(panel).toHaveCSS('transform', 'none')
@@ -662,7 +670,8 @@ test('Wabi fit active tab restores saved fold and remeasures', async ({ page }) 
   await page.setViewportSize({ width: 1280, height: 850 })
   await back.click()
   await expect(open).toBeVisible()
-  await expect(open.locator('svg')).toHaveCSS('width', '16px')
+  await expect(open.locator('svg[width="16"][height="16"]')).toHaveCount(1)
+  await expect(open.locator('svg[width="16"][height="16"]')).toHaveCSS('width', '16px')
   await capture('mini')
   await open.click()
   await expect(panel).toHaveCSS('transform', 'none')
@@ -734,4 +743,200 @@ test('Wabi fit temporary opening restores an expanded preference after widening'
       .map(([, patch]) => patch.issueWidgetExpanded)
       .filter(value => typeof value === 'boolean')
   )).toEqual([false, true])
+})
+
+for (const [width, required, hourCycle, showSeconds, showZone] of [
+  [210, 238, '12h', true, true],
+  [192, 220, '12h', false, false],
+  [192, 220, '24h', true, false],
+  [166, 194, '24h', false, false]
+] as const) {
+  test('Wabi clock single ' + width + ' ' + hourCycle, async ({ page }) => {
+    await loadWabiReader(page, 'light', 1, {}, { hourCycle, showSeconds, showZone })
+    const tab = activeTab(page)
+    const panel = tab.locator('.issue-widget-panel')
+    const open = tab.getByRole('button', { name: '展开阅读小组件' })
+    const paper = tab.locator('.juya-issue')
+    const prefix = '.scratch/wabi-reading-widgets/03-' + width + '-' + hourCycle
+    for (const delta of [-1, 0, 1]) {
+      await page.setViewportSize({ width: 808 + 2 * required + delta, height: 850 })
+      await expect.poll(() => paper.evaluate(el =>
+        el.closest('.view-scroll')!.getBoundingClientRect().right - el.getBoundingClientRect().right
+      )).toBe(required + delta / 2)
+      await expect(panel).toHaveCSS('width', width + 'px')
+      if (delta < 0) {
+        await expect(open).toHaveCSS('width', '64px')
+        await expect(open).toHaveCSS('height', '32px')
+        await expect(open).toHaveAccessibleDescription(/^[0-9]{2}:[0-9]{2}( [AP]M)?$/)
+        await expect(open.locator('.issue-clock-wabi-figures')).toHaveCSS('width', '42.5px')
+        await expect(open.locator('svg').first()).toHaveCSS('height', '15px')
+        await open.screenshot({ path: prefix + '-mini.png' })
+      } else {
+        const clock = tab.getByRole('group', { name: '本地时钟' })
+        await expect(clock).toBeVisible()
+        await expect(panel).toHaveCSS('transform', 'none')
+        await expect(clock.locator('svg').first()).toHaveCSS('width', '26px')
+        await expect(clock.locator('svg').first()).toHaveCSS('height', '44px')
+        await expect(clock.locator('.issue-clock-wabi-aux')).toHaveCount(Number(showSeconds || hourCycle === '12h'))
+        await expect(clock.locator('.issue-clock-wabi-aux b')).toHaveCount(Number(hourCycle === '12h'))
+        await expect(clock.locator('.issue-clock-wabi-aux > span')).toHaveCount(Number(showSeconds))
+        const aux = clock.locator('.issue-clock-wabi-aux')
+        if (showSeconds && hourCycle === '12h') {
+          const period = (await aux.locator('b').boundingBox())!
+          expect(period.y + period.height).toBeLessThan((await aux.locator('span').boundingBox())!.y)
+        } else if (showSeconds || hourCycle === '12h') {
+          const column = (await aux.boundingBox())!
+          const caption = (await aux.locator(':scope > *').boundingBox())!
+          expect(caption.y + caption.height / 2).toBeCloseTo(column.y + column.height / 2, 0)
+        }
+        const body = (await paper.boundingBox())!
+        expect((await panel.boundingBox())!.x - body.x - body.width).toBeGreaterThanOrEqual(16)
+        if (!delta) await panel.screenshot({ path: prefix + '.png' })
+      }
+    }
+  })
+}
+
+test.describe('Wabi clock fixed readings', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  for (const sample of [
+    { label: '01:11', instant: '2026-08-27T17:11:00Z', settings: { hourCycle: '12h' as const, showSeconds: false, showZone: false }, expected: '01:11 AM' },
+    { label: '08:08', instant: '2026-08-28T00:08:00Z', settings: { hourCycle: '12h' as const, showSeconds: false, showZone: false }, expected: '08:08 AM' },
+    { label: '23:59', instant: '2026-08-28T15:59:00Z', settings: { hourCycle: '24h' as const, showSeconds: false, showZone: false }, expected: '23:59' },
+    { label: '11:59:59 PM', instant: '2026-08-28T15:59:59Z', settings: { hourCycle: '12h' as const, showSeconds: true, showZone: false }, expected: '11:59:59 PM' }
+  ]) {
+    test('shows ' + sample.label + ' through the reading tab', async ({ page }) => {
+      await page.clock.setFixedTime(new Date(sample.instant))
+      await loadWabiReader(page, 'light', 1, {}, sample.settings)
+      const clock = activeTab(page).getByRole('group', { name: '本地时钟' })
+      const readout = clock.locator('.issue-clock-wabi-readout')
+      await expect(readout).toHaveText(sample.expected)
+      expect((await clock.ariaSnapshot()).split(sample.expected)).toHaveLength(2)
+      await expect(clock.locator('time')).toHaveAttribute('aria-hidden', 'true')
+      await expect(clock.locator('.sr-only')).toHaveCount(1)
+    })
+  }
+
+  test('folded clock ticks by minute and catches up on focus after sleep', async ({ page }) => {
+    const start = new Date('2026-08-28T00:08:58Z')
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(start)
+    await page.setViewportSize({ width: 1100, height: 850 })
+    await loadWabiReader(page, 'light', 1, {}, { hourCycle: '24h', showSeconds: true, showZone: true })
+    const time = activeTab(page).locator('.issue-clock-wabi-capsule-time')
+    await expect(time).toHaveText('08:08')
+    await page.clock.runFor(1000)
+    await expect(time).toHaveAttribute('datetime', start.toISOString())
+    await page.clock.runFor(1000)
+    await expect(time).toHaveText('08:09')
+    await page.clock.setSystemTime(new Date('2026-08-28T04:11:05Z'))
+    await page.evaluate(() => window.dispatchEvent(new Event('focus')))
+    await expect(time).toHaveText('12:11')
+  })
+
+  test('device midnight updates today while retaining the manually selected month', async ({ page }) => {
+    const start = new Date('2026-09-28T15:59:59Z')
+    await page.clock.install({ time: start })
+    await page.clock.pauseAt(start)
+    await page.setViewportSize({ width: 1500, height: 850 })
+    await loadWabiReader(page, 'light', 1)
+    const panel = activeTab(page).locator('.issue-widget-panel')
+    const today = panel.locator('[aria-current="date"]')
+    await expect(today).toHaveText('28')
+    await panel.getByLabel('上个月').click()
+    await expect(panel.locator('.issue-calendar')).toHaveAttribute('aria-label', /8月/)
+    await page.clock.runFor(1100)
+    await expect(panel.locator('.issue-calendar')).toHaveAttribute('aria-label', /8月/)
+    await panel.getByLabel('下个月').click()
+    await expect(today).toHaveText('29')
+  })
+
+  test('refreshes at midnight, pauses while the tab is inactive, and catches up on reactivation', async ({ page }) => {
+    const beforeMidnight = new Date('2026-08-28T15:59:59Z')
+    await page.clock.install({ time: beforeMidnight })
+    await page.clock.pauseAt(beforeMidnight)
+    await loadWabiReader(page, 'light', 1, {}, { hourCycle: '12h', showSeconds: false, showZone: false })
+    const widget = activeTab(page).locator('.issue-widget')
+    const readout = page.locator('.issue-clock-wabi-readout').first()
+    await expect(readout).toHaveText('11:59 PM')
+
+    await page.clock.runFor(1_000)
+    await expect(readout).toHaveText('12:00 AM')
+
+    const beforeInactive = await readout.textContent()
+    await page.getByTitle('新开主页标签').click()
+    await expect(widget).toBeHidden()
+    await page.clock.runFor(61_000)
+    await expect(readout).toHaveText(beforeInactive ?? '')
+
+    await page.locator('[data-tab-id][title="2026-08-28"]').click()
+    await expect(widget).toBeVisible()
+    await expect.poll(() => activeTab(page).locator('.issue-clock-wabi-readout').textContent()).toBe('12:01 AM')
+  })
+})
+
+test.describe('Wabi UTC+5:45 clock', () => {
+  test.use({ timezoneId: 'Asia/Kathmandu' })
+
+  test('shows UTC+5:45 in the single clock', async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 850 })
+    await page.clock.setFixedTime(new Date('2026-08-28T02:26:05Z'))
+    await loadWabiReader(page, 'dark', 1, {}, { hourCycle: '12h', showSeconds: true, showZone: true })
+    const panel = activeTab(page).locator('.issue-widget-panel')
+    const clock = panel.getByRole('group', { name: '本地时钟' })
+    await panel.screenshot({ path: '.scratch/wabi-reading-widgets/03-nepal.png' })
+    await expect(clock.locator('.issue-clock-wabi-readout')).toHaveText(/08:11:05 AM.*UTC\+5:45/)
+    await expect(clock.locator('.issue-clock-wabi-zone')).toContainText('UTC+5:45')
+    await expect(panel).toHaveCSS('width', '210px')
+    await expect(clock.locator('.issue-clock-wabi-figures > svg')).toHaveCount(5)
+    await expect(clock.locator('.issue-clock-wabi-colon circle')).toHaveCount(2)
+  })
+
+})
+
+test.describe('Wabi negative-offset clock', () => {
+  test.use({ timezoneId: 'America/North_Dakota/New_Salem' })
+
+  test('keeps the month rail fixed with a long negative-offset zone in double-open mode', async ({ page }) => {
+    await page.setViewportSize({ width: 1500, height: 850 })
+    await page.clock.setFixedTime(new Date('2026-08-29T04:59:59Z'))
+    await loadWabiReader(page, 'light', 1)
+    const panel = activeTab(page).locator('.issue-widget-panel')
+    const clock = panel.getByRole('group', { name: '本地时钟' })
+    await expect(clock).toBeVisible()
+    await expect(clock.locator('.issue-clock-wabi-readout')).toHaveText(/11:59:59 PM.*UTC−5/)
+    await expect(clock.locator('.issue-clock-wabi-zone')).toContainText('America/North_Dakota/New_Salem')
+    await expect(clock.locator('.issue-clock-wabi-zone')).toContainText('UTC−5')
+    await expect(panel).toHaveCSS('width', '224px')
+    await expect(panel).toHaveCSS('transform', 'none')
+    await expect(clock.locator('.issue-clock-wabi-figures svg').first()).toHaveCSS('width', '21px')
+    await expect(clock.locator('.issue-clock-wabi-figures svg').first()).toHaveCSS('height', '36px')
+    const panelBox = (await panel.boundingBox())!
+    const clockBox = (await clock.boundingBox())!
+    const monthBox = (await panel.locator('.issue-calendar-header').boundingBox())!
+    const calendarBox = (await panel.locator('.issue-calendar-grid').boundingBox())!
+    await panel.screenshot({ path: '.scratch/wabi-reading-widgets/03-long.png' })
+    expect(monthBox.width).toBeCloseTo(56, 1)
+    expect(monthBox.x - clockBox.x - clockBox.width).toBeCloseTo(6, 1)
+    expect(calendarBox.x).toBeGreaterThanOrEqual(panelBox.x - 1)
+  })
+})
+
+test.describe('Wabi digit coverage', () => {
+  test.use({ timezoneId: 'UTC' })
+
+  test('renders all ten custom numeral paths through the reading UI', async ({ page }) => {
+    const paths = new Set<string>()
+    for (let hour = 0; hour < 10; hour += 1) {
+      await page.clock.setFixedTime(new Date('2026-08-28T' + String(hour).padStart(2, '0') + ':00:00Z'))
+      await loadWabiReader(page, 'light', 1, {}, { hourCycle: '24h', showSeconds: false, showZone: false })
+      const rendered = await activeTab(page).getByRole('group', { name: '本地时钟' })
+        .locator('.issue-clock-wabi-figures svg:not(.issue-clock-wabi-colon) path').evaluateAll((nodes) =>
+          nodes.map((node) => node.getAttribute('d')).filter((value): value is string => value !== null)
+        )
+      rendered.forEach((path) => paths.add(path))
+    }
+    expect(paths.size).toBe(10)
+  })
 })

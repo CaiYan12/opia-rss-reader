@@ -19,6 +19,11 @@ import {
 
 const WIDTH = 224
 const EDITORIAL_WIDTH = 224
+const WABI_CLOCK_WIDTHS = {
+  zone: 210,
+  caption: 192,
+  plain: 166
+} as const
 /** 共享版心基准：`juya.css` 基础 `.juya-issue { max-width: 760px }` 是八风格共用的正文列宽。
  *
  *  **与 juya.css 耦合，改一处必须同步改另一处。** 浮窗判宽只看这条共享正文列；
@@ -50,6 +55,12 @@ const GUTTER = 16
  *  只影响波普式：y2k（3px 硬影）/ folio（左侧错位）/ 通用阅读（柔和阴影）仍用 INSET。
  *  WIDTH 不在本项内改动 —— 浮窗宽度不变，只是整体左移。 */
 const POP_INSET = INSET + 10
+
+function wabiClockWidth(clock: ReadingWidgetSettings['clock']): number {
+  if (clock.showZone) return WABI_CLOCK_WIDTHS.zone
+  if (clock.showSeconds || clock.hourCycle === '12h') return WABI_CLOCK_WIDTHS.caption
+  return WABI_CLOCK_WIDTHS.plain
+}
 
 /** 走「外壳随内容收拢」的两个变体各需要哪些单开属性。
  *
@@ -155,6 +166,11 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   // 单开：外壳随内容收拢，但票根头留着（读作同一张票被撕短）。
   const clockOnly = widgets.clock.enabled && !widgets.calendar.enabled
   const calendarOnly = !widgets.clock.enabled && widgets.calendar.enabled
+  const widgetWidth = editorial
+    ? EDITORIAL_WIDTH
+    : wabi && clockOnly
+      ? wabiClockWidth(widgets.clock)
+      : WIDTH
   let capsuleTitle = (wabi || folio || y2k || pop || editorial) && !widgets.clock.enabled ? '展开期号日历' : '展开阅读小组件'
   // 千禧网页式、蒸汽梦核式与暗夜精修式：短签按已开启的内容收窄，悬停标题跟着说明展开后能看到什么；
   // 可访问名称仍走 aria-label「展开阅读小组件」，只有 title 随形态变化。
@@ -497,7 +513,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       <div
       ref={root}
       className={`issue-widget absolute top-2 z-30${styles.map((style) => ` ${variantClass[style]}`).join('')}${editorial ? ' issue-widget-editorial' : ''}${variantId === 'nocturne-light' ? ` ${variantClass.nocturneLight}` : ''}`}
-      style={{ right: pop ? POP_INSET : INSET, width: editorial ? EDITORIAL_WIDTH : WIDTH }}
+      style={{ right: pop ? POP_INSET : INSET, width: widgetWidth }}
       data-expanded={expanded}
       data-layout={editorial ? (temporary ? 'temporary' : expanded ? 'wide' : 'capsule') : undefined}
       data-pointer-fold={(folio || nocturne || editorial) && pointerFold ? true : undefined}
@@ -505,7 +521,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       data-issue-widget-variant={folio || y2k || pop || newsprint || synthwave || nocturne || editorial || wabi ? variantId : undefined}
       data-active={nocturne ? active : undefined}
       data-sky={nocturne ? (calmMotion ? 'still' : 'animated') : undefined}
-      data-clock-only={collapsible && clockOnly ? true : undefined}
+      data-clock-only={(collapsible || wabi) && clockOnly ? true : undefined}
       data-calendar-only={(variantId !== undefined && singleOpenCalendarIds.includes(variantId) && calendarOnly) ? true : undefined}
       onBlur={(event) => {
         if (event.relatedTarget instanceof Node && !event.currentTarget.contains(event.relatedTarget)) {
@@ -625,7 +641,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           </button>
         </div>
         {widgets.clock.enabled && (
-          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} />
+          <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} wabi={wabi} />
         )}
         {widgets.clock.enabled && widgets.calendar.enabled && (
           <hr className="issue-widget-rule my-2 border-border" />
@@ -688,7 +704,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               <>
                 {nocturne && <span className="issue-widget-capsule-rim" aria-hidden="true" />}
                 {widgets.clock.enabled && (
-                  <span id={clockId}><IssueClock settings={widgets.clock} active={active && !expanded} compact y2k={y2k} /></span>
+                  <span id={clockId}><IssueClock settings={widgets.clock} active={active && !expanded} compact y2k={y2k} wabi={wabi} /></span>
                 )}
                 {folio ? (
             <>

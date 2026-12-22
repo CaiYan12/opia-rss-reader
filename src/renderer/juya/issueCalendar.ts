@@ -23,13 +23,17 @@ export function issueDateKey(article: Article): string | null {
   return null
 }
 
-/** Opia 的缓存按发布时间倒序。同一日期只提供其中的最新期号。 */
+/** 同一日期只提供发布时间最新的缓存期号。缓存被刷新打乱时也不取错。 */
 export function issueDates(articles: Article[]): Map<string, Article> {
   const dates = new Map<string, Article>()
   for (const article of articles) {
     if (article.sourceId !== JUYA_SOURCE_ID) continue
     const key = issueDateKey(article)
-    if (key && !dates.has(key)) dates.set(key, article)
+    if (!key) continue
+    const published = new Date(article.pubDate).getTime()
+    const existing = dates.get(key)
+    if (existing && new Date(existing.pubDate).getTime() >= published) continue
+    dates.set(key, article)
   }
   return dates
 }

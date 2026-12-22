@@ -1,3 +1,4 @@
+import { WabiMonth, wabiMonthNames } from './WabiMonth'
 import { useEffect, useMemo, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
@@ -57,6 +58,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
   // 空月（票 05）：跟随实际显示月与同一份 issues Map —— 今天不算期号，缺口月与「只有今天」都是空月；
   // 当前期号所在月因 issues 里恒有当天而不可能为空。旁注只是额外文本，不替换日期格。
+  const motif = wabi ? wabiMonthNames[month.monthNumber - 1] : undefined
   const emptyMonth = !month.days.some((key) => issues.has(key))
   const custom = folio || y2k || pop || newsprint
   // 蒸汽梦核式复用定制排版分支（月份数字/年份印记、无 Tailwind 主题类），
@@ -84,8 +86,15 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
           onClick={() => stepMonth(-1)}>
           <ChevronLeft size={16} aria-hidden="true" />
         </button>
-        <span className={`issue-calendar-month text-sm font-medium${nocturne ? ' issue-calendar-month-nocturne' : ''}`} aria-live="polite">
-          {synthwaveCal || wabi ? (
+        <span className={`issue-calendar-month text-sm font-medium${nocturne ? ' issue-calendar-month-nocturne' : ''}`} aria-live="polite"
+          aria-atomic={wabi || undefined} title={wabi ? `${month.label} · ${motif}` : undefined}>
+          {wabi ? (
+            <>
+              <span className="sr-only">{month.label}，{motif}版画</span>
+              <WabiMonth month={month.monthNumber} />
+              <span className="issue-calendar-month-unit" aria-hidden="true"><span>月</span><span>{month.year}</span></span>
+            </>
+          ) : synthwaveCal ? (
             <>
               <span className="sr-only">{month.label}</span>
               <span className="issue-calendar-month-imprint" aria-hidden="true">

@@ -45,7 +45,7 @@ function WabiFigures({ value }: { value: string }): JSX.Element {
   )
 }
 
-function WabiRubbing(): JSX.Element {
+export function WabiRubbing(): JSX.Element {
   return (
     <svg className="issue-clock-wabi-rubbing-art" viewBox="0 0 152 24" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
       <g fill="currentColor">

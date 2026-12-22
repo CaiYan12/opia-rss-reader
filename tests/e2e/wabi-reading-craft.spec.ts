@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { activeTab, loadApp, openFirstArticle, openSettings } from './setup'
+import { juyaArticle } from './helpers'
 import { getPlatformFontsForSelector } from './platform-fonts'
 
 type Side = 'light' | 'dark'
@@ -969,4 +970,165 @@ test.describe('Wabi digit coverage', () => {
     }
     expect(paths.size).toBe(10)
   })
+})
+
+test.describe('Wabi calendar ticket 04', () => {
+  test.use({ timezoneId: 'Asia/Shanghai' })
+
+  function calendarIssue(date: string): ReturnType<typeof juyaArticle> {
+    return juyaArticle({
+      guid: `https://daily.juya.uk/issues/${date}/`,
+      link: `https://daily.juya.uk/issues/${date}/`,
+      title: date,
+      pubDate: `${date}T01:31:42.000Z`
+    })
+  }
+
+  async function loadCalendar(
+    page: Page,
+    side: Side,
+    options: {
+      articles?: ReturnType<typeof juyaArticle>[]
+      initialMonth?: 'device' | 'issue'
+      weekStartsOn?: 'monday' | 'sunday'
+      clock?: boolean
+    } = {}
+  ): Promise<void> {
+    const articles = options.articles ?? [calendarIssue('2026-08-28'), calendarIssue('2026-08-27')]
+    await loadApp(page, 'wabi', {
+      articles,
+      settings: {
+        themeMode: side,
+        juyaLightStyleId: 'wabi',
+        juyaDarkStyleId: 'wabi',
+        readingWidgets: {
+          enabled: true,
+          clock: { enabled: options.clock ?? false, hourCycle: '24h', showSeconds: false, showZone: false },
+          calendar: {
+            enabled: true,
+            initialMonth: options.initialMonth ?? 'issue',
+            weekStartsOn: options.weekStartsOn ?? 'monday'
+          }
+        }
+      }
+    })
+    await openFirstArticle(page)
+    await expect(activeTab(page).locator(`.juya-root[data-juya-variant="wabi-${side}"]`)).toBeVisible()
+    await page.evaluate(() => document.fonts.ready.then(() => true))
+  }
+
+  for (const side of ['light', 'dark'] as const) {
+    test('calendar-only capsule and fit boundary ' + side, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 1311, height: 850 })
+      await loadCalendar(page, side)
+      const tab = activeTab(page)
+      const capsule = tab.getByRole('button', { name: '展开阅读小组件' })
+      const room = () => tab.locator('.juya-issue').evaluate(el =>
+        el.closest('.view-scroll')!.getBoundingClientRect().right - el.getBoundingClientRect().right)
+      await expect.poll(room).toBe(251.5)
+      await expect(capsule).toHaveCSS('width', '44px')
+      await expect(capsule).toHaveCSS('height', '32px')
+      const bounds = await capsule.evaluate(button => {
+        const box = button.getBoundingClientRect()
+        return Array.from(button.querySelectorAll('svg'), svg => {
+          const rect = svg.getBoundingClientRect()
+          return {
+            width: rect.width, height: rect.height,
+            left: rect.left - box.left - button.clientLeft,
+            bottom: box.top + button.clientTop + button.clientHeight - rect.bottom,
+            pointer: getComputedStyle(svg).pointerEvents
+          }
+        })
+      })
+      expect(bounds).toEqual([
+        { width: 22, height: 7, left: 1, bottom: 1, pointer: 'none' },
+        expect.objectContaining({ width: 19, height: 19, pointer: 'none' })
+      ])
+      expect(await capsule.evaluate(el => getComputedStyle(el, '::before').content)).toBe('none')
+      for (const width of [1312, 1313]) {
+        await page.setViewportSize({ width, height: 850 })
+        await expect.poll(room).toBe(width === 1312 ? 252 : 252.5)
+        const panel = tab.locator('.issue-widget-panel')
+        await expect(panel).toBeVisible()
+        await expect(panel).toHaveCSS('width', '224px')
+        const centers = await panel.evaluate(el => {
+          const center = (node: Element) => {
+            const rect = node.getBoundingClientRect()
+            return rect.left + rect.width / 2
+          }
+          return {
+            controls: Array.from(el.querySelectorAll('.issue-calendar-header > *'), center),
+            columns: Array.from(el.querySelectorAll('.issue-calendar-weekday'), center)
+          }
+        })
+        for (const [i, col] of [0, 3, 6].entries()) {
+          expect(Math.abs(centers.controls[i] - centers.columns[col])).toBeLessThan(0.1)
+        }
+      }
+    })
+
+    test('seasonal prints, year crossing and stable columns ' + side, async ({ page }) => {
+      await page.emulateMedia({ reducedMotion: 'reduce' })
+      await page.setViewportSize({ width: 1500, height: 900 })
+      await page.clock.setFixedTime(new Date('2027-03-15T04:00:00Z'))
+      const articles = ['2026-12-01', ...Array.from({ length: 12 }, (_, i) =>
+        `2027-${String(i + 1).padStart(2, '0')}-01`)].map(calendarIssue)
+      const monday = side === 'light'
+      await loadCalendar(page, side, { articles, clock: !monday, weekStartsOn: monday ? 'monday' : 'sunday' })
+      const tab = activeTab(page)
+      const prev = tab.getByRole('button', { name: '上个月' })
+      const next = tab.getByRole('button', { name: '下个月' })
+      await expect(prev).toBeDisabled()
+      const motifs = ['初雪', '寒梅', '融雪嫩芽', '樱花', '鲤鱼鳞纹', '梅雨', '风铃', '涟漪', '稻穗', '秋月', '枫叶枯枝', '冬松']
+      let columns: number[] | undefined
+      for (let i = 0; i <= 12; i++) {
+        const label = i ? `2027年${i}月` : '2026年12月'
+        const calendar = tab.getByRole('group', { name: '期号日历 ' + label })
+        const live = calendar.locator('[aria-live="polite"]').first()
+        await expect(live).toContainText(label + '，' + motifs[(i || 12) - 1] + '版画')
+        await expect(live.locator('svg')).toHaveCSS('height', '33px')
+        await expect(calendar.getByRole('button', { name: label + '1日' })).toHaveCSS('height', '28px')
+        const headings = calendar.locator('.issue-calendar-weekday')
+        await expect(headings.first()).toHaveText(monday ? '一' : '日')
+        const centers = await headings.evaluateAll(nodes => nodes.map(node => {
+          const box = node.getBoundingClientRect()
+          return box.left + box.width / 2
+        }))
+        columns ??= centers
+        expect(centers).toEqual(columns)
+        const days = calendar.locator('.issue-calendar-day')
+        await expect(days.first()).toHaveCSS('font-size', '14px')
+        const rows = await days.evaluateAll(nodes => [...new Set(nodes.map(node => node.getBoundingClientRect().top))])
+        expect(rows[1] - rows[0]).toBe(30)
+        if (i === 0 || i === 2 || i === 8) {
+          expect(rows.length).toBe(i === 0 ? 5 : monday ? (i === 2 ? 4 : 6) : 5)
+          const first = (await days.first().boundingBox())!
+          const col = i === 0 ? (monday ? 1 : 2) : i === 2 ? (monday ? 0 : 1) : (monday ? 6 : 0)
+          expect(first.x + first.width / 2).toBeCloseTo(centers[col], 1)
+        }
+        if (i < 12) await next.click()
+      }
+      await expect(next).toBeDisabled()
+      for (let i = 0; i < 4; i++) await prev.dispatchEvent('click')
+      const august = tab.getByRole('group', { name: '期号日历 2027年8月' })
+      await expect(august).toBeVisible()
+      await tab.getByRole('button', { name: '收起阅读小组件' }).click()
+      await tab.getByRole('button', { name: '展开阅读小组件' }).click()
+      await expect(august).toBeVisible()
+    })
+  }
+
+  for (const initialMonth of ['device', 'issue'] as const) {
+    test('device month and invalid issue fallback ' + initialMonth, async ({ page }) => {
+      await page.setViewportSize({ width: 1500, height: 850 })
+      await page.clock.setFixedTime(new Date('2027-03-15T04:00:00Z'))
+      const first = calendarIssue('2026-12-01')
+      const invalid = { ...first, title: '2026-02-30', link: 'https://daily.juya.uk/issues/2026-02-30/' }
+      await loadCalendar(page, 'light', { initialMonth, articles: [initialMonth === 'issue' ? invalid : first, calendarIssue('2026-11-01')] })
+      const calendar = activeTab(page).getByRole('group', { name: '期号日历 2027年3月' })
+      await expect(calendar.getByRole('button', { name: '下个月' })).toBeDisabled()
+      await expect(calendar.getByRole('button', { name: '上个月' })).toBeEnabled()
+    })
+  }
 })

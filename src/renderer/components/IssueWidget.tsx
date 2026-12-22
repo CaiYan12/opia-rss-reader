@@ -5,7 +5,7 @@ import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
-import { IssueClock } from './IssueClock'
+import { IssueClock, WabiRubbing } from './IssueClock'
 import { EditorialCalendar } from './EditorialCalendar'
 import { EditorialClock } from './EditorialClock'
 import { EditorialCalendarMark } from './EditorialEngraving'
@@ -92,6 +92,7 @@ const collapsibleIds: readonly JuyaStyleVariantId[] = [
   'nocturne-dark'
 ]
 const singleOpenCalendarIds: readonly JuyaStyleVariantId[] = [
+  ...wabiIds,
   'editorial-light',
   'editorial-dark',
   'pop-light',
@@ -643,6 +644,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         {widgets.clock.enabled && (
           <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} wabi={wabi} />
         )}
+        {wabi && calendarOnly && <WabiRubbing />}
         {widgets.clock.enabled && widgets.calendar.enabled && (
           <hr className="issue-widget-rule my-2 border-border" />
         )}
@@ -713,11 +715,15 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
             </>
             ) : wabi ? (
               widgets.calendar.enabled && (
-                <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true" fill="currentColor">
-                  <path fillRule="evenodd" d="M1 2.5 15 2v13L1 14.7ZM2 6v7.7L14 14V6Z" />
-                  <path d="M4 1v3m7-3v3" stroke="var(--slip-clay)" strokeWidth="1.5" />
-                  <path d="M4 8h2m1 0h2m1 0h2m-8 3h2m1 0h2" stroke="currentColor" />
-                </svg>
+                <>
+                  {calendarOnly && <WabiRubbing />}
+                  <svg className="calcut" width="16" height="16" viewBox="0 0 22 22" aria-hidden="true">
+                    <path d="M2 4.7 19.9 4l-.3 15.2-17.1.4ZM2.6 9.1 19.9 9M6.8 2l-.1 4.5M15.4 1.8l.3 4.3"
+                      stroke="currentColor" fill="none" strokeWidth="1.7" />
+                    <path d="M2.8 5.2 19 4.9 19.3 8 2.6 8.3Z" fill="var(--slip-clay)" />
+                    <path stroke="currentColor" strokeWidth="2" strokeDasharray="2 2" d="M6 12.2h10m-10 3.6h6" />
+                  </svg>
+                </>
               )
             ) : newsprint ? (
               // 90 年代报刊式（票 07）：短签反映已开启的内容——双开是时分（上面的 compact

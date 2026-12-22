@@ -12079,15 +12079,87 @@
   }
   &[data-clock-only='true'] .issue-clock-wabi-time { gap: 8px; }
   .issue-calendar { display: contents; }
-  .issue-calendar-header { grid-column: 2; grid-row: 1; display: grid; grid-template-columns: repeat(2, 28px); }
-  .issue-calendar-month { grid-column: span 2; grid-row: 1; text-align: center; font-size: 12px; }
-  .issue-calendar-month-number { display: block; font: bold 40px/1 "Times New Roman", serif; }
-  .issue-calendar-year { font-size: 10px; white-space: nowrap; margin-left: 2px; color: var(--slip-clay); }
+  .issue-calendar-header {
+    grid-column: 2;
+    grid-row: 1;
+    display: grid;
+    grid-template-columns: repeat(2, 28px);
+    row-gap: 4px;
+    justify-items: center;
+  }
+  .issue-calendar-month {
+    grid-column: span 2;
+    grid-row: 1;
+    display: flex;
+    align-items: center;
+    flex-direction: column;
+    gap: 3px;
+  }
+  .issue-calendar-month-unit {
+    display: flex;
+    gap: 4px;
+    font: 12px/1 Georgia, SimSun, serif;
+  }
+  &[data-calendar-only] {
+    .issue-widget-panel { grid-template-columns: minmax(0, 1fr); padding-top: 14px; }
+    .issue-widget-panel > .issue-clock-wabi-rubbing-art {
+      width: 54%;
+      height: 15px;
+      margin: 0 0 3px;
+      opacity: .7;
+    }
+    .issue-calendar-header {
+      grid-area: auto;
+      grid-template-columns: repeat(7, minmax(0, 1fr));
+      min-height: 48px;
+    }
+    .issue-calendar-month { grid-column: 2 / 7; flex-direction: row; gap: 9px; }
+    .issue-calendar-month-unit { flex-direction: column; gap: 3px; line-height: 1.15; }
+  }
+  /* Wabi.html C — twelve seasonal woodcuts */
+  .month-cut {
+    width: auto;
+    height: 33px;
+    overflow: visible;
+    --season: #60734f;
+  }
+  .month-cut:is(.season-2, .season-4) {
+    --season: #bd746e;
+  }
+  .month-cut:is(.season-6, .season-7, .season-8) {
+    --season: #49757c;
+  }
+  .month-cut:is(.season-9, .season-10) {
+    --season: #b47d36;
+  }
+  .month-cut.season-11 {
+    --season: #bb552c;
+  }
+  .month-cut.season-1 {
+    --season: #a0a4a3;
+  }
+  .silhouette {
+    fill: var(--slip-ink);
+    stroke: var(--slip-ink);
+    stroke-width: 0.3px;
+  }
+  .carving {
+    fill: var(--slip-paper);
+    opacity: 0.94;
+  }
+  .motif {
+    fill: var(--season);
+    stroke: var(--slip-paper);
+    stroke-width: 0.42px;
+  }
+  &[data-issue-widget-variant='wabi-dark'] .motif {
+    fill: color-mix(in srgb, var(--season) 65%, #ffedc6);
+  }
   .issue-calendar-header button:disabled { opacity: .4; }
   .issue-widget-rule { grid-column: 1 / -1; border-top: 2px dashed var(--slip-hair); margin: 10px 0; }
-  .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; }
+  .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; row-gap: 2px; }
   .issue-calendar-weekday { color: inherit; border-bottom: 1px solid var(--slip-hair); padding-bottom: 5px; }
-  .issue-calendar-day { height: 26px; color: inherit; border-radius: 50%; }
+  .issue-calendar-day { height: 28px; color: inherit; border-radius: 50%; }
   .issue-calendar-day[aria-pressed='true'] { background: var(--slip-clay); color: var(--slip-paper); }
   .issue-calendar-day[aria-current] { box-shadow: inset 0 0 0 1px var(--slip-clay); }
 }
@@ -12116,16 +12188,14 @@
     opacity: .85;
   }
 
-  &:not(:has(.issue-clock-wabi-capsule-time))::before {
-    content: "";
-    position: absolute;
-    bottom: 2px;
-    width: 37px;
-    margin-right: 42px;
-    border-bottom: 2px dotted var(--slip-clay);
-    opacity: .6;
-    pointer-events: none;
-  }
+  .calcut { pointer-events: none; }
+}
+
+.issue-widget[data-issue-widget-variant^='wabi-'][data-calendar-only] .issue-widget-capsule {
+  width: 44px;
+  padding: 0;
+  .calcut { width: 19px; height: 19px; }
+  .issue-clock-wabi-rubbing-art { width: 22px; bottom: 1px; }
 }
 
 .issue-widget[data-issue-widget-variant^='wabi-'][data-clock-only='true'] .issue-widget-capsule {

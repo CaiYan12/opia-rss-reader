@@ -689,7 +689,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         )}
           </>}
       </div>
-      {(!expanded || nocturne || editorial || wabi) && (
+      {(!expanded || nocturne || editorial) && (
         <span className={nocturne ? 'issue-widget-capsule-wrap' : editorial ? 'issue-widget-editorial-capsule-wrap' : undefined}
           inert={!capsulePointerAvailable}
           aria-hidden={!capsuleSemanticAvailable || undefined}>

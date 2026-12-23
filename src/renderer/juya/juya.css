@@ -12519,11 +12519,6 @@
     .wabi-stock .flecks { width: var(--mini-width); height: 32px; left: auto; right: 0; }
   }
   & > span:has(> .issue-widget-capsule) { position: absolute; top: 0; right: 0; }
-  &[data-expanded='true'] .issue-widget-capsule {
-    opacity: 0;
-    visibility: hidden;
-    pointer-events: none;
-  }
   @media (prefers-reduced-motion: no-preference) {
     .wabi-stock {
       transition: width var(--slip-duration) var(--slip-ease),
@@ -12532,8 +12527,10 @@
     .issue-calendar-day[aria-pressed='false']:active .issue-calendar-day-stamp { transform: scale(0.92); }
     .issue-calendar-day-stamp { transition: opacity 150ms, transform 150ms; }
     .wabi-stock .flecks { transition: opacity 200ms; }
-    .issue-widget-capsule { transition: opacity 90ms ease 106ms; }
-    &[data-expanded='true'] .issue-widget-capsule { transition: opacity 55ms, visibility 0s 55ms; }
+    .issue-widget-capsule {
+      transition: opacity 90ms ease 106ms;
+      @starting-style { opacity: 0; }
+    }
     &[data-expanded='true'] .issue-widget-panel {
       transition: clip-path 300ms var(--slip-ease), opacity 150ms ease 52ms;
     }

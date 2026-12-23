@@ -11930,6 +11930,30 @@
     border-radius: 2px;
     box-shadow: 2px 3px var(--slip-hair), 0 6px 16px #281b1026;
     font-family: Georgia, SimSun, serif;
+    max-height: var(--wabi-panel-max-height, 100%);
+    overflow-x: hidden;
+    scroll-padding: 10px;
+    scrollbar-gutter: stable;
+    /* 右侧 14px 留白含 4px 滚动槽，保留原七列宽度。 */
+    padding-right: 10px;
+  }
+  &[data-expanded='true'] .issue-widget-panel { position: relative; }
+  .issue-widget-capsule[data-pointer-focus]:focus { outline-color: transparent; }
+  .issue-widget-panel::-webkit-scrollbar {
+    width: 4px;
+    height: 0;
+  }
+  .issue-widget-panel::-webkit-scrollbar-button {
+    display: none;
+    width: 0;
+    height: 0;
+  }
+  .issue-widget-panel::-webkit-scrollbar-thumb {
+    background: var(--slip-thumb, color-mix(in srgb, var(--slip-clay) 22%, transparent));
+    border-radius: 2px;
+  }
+  .issue-widget-panel:is(:hover, :focus-within, [data-scrolling]) {
+    --slip-thumb: var(--slip-clay);
   }
   .issue-widget-controls { position: absolute; top: 2px; right: 8px; }
   .issue-clock-time { position: relative; font-size: 43px; line-height: 1.1; gap: 3px; letter-spacing: -2px; }

@@ -191,6 +191,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     if (!column) return
     const stage = view.closest<HTMLElement>('.reading-stage')
     if (editorial && !stage) return
+    const tool = wabi ? stage?.parentElement?.querySelector<HTMLElement>(':scope > .reader-back-to-top') : null
     const measure = (): void => {
       if (!column.isConnected) return
       const paper = column.getBoundingClientRect()
@@ -202,6 +203,14 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       const room = view.getBoundingClientRect().right - paper.right + decorativeOverhang
       if (editorial) {
         root.current?.style.setProperty('--reading-stage-height', `${stage!.getBoundingClientRect().height}px`)
+      }
+      if (wabi && stage && root.current) {
+        // 回顶键隐藏时有位移。取同一阅读标签内的布局位置，预留纸边与焦点间距。
+        const top = root.current.getBoundingClientRect().top
+        const bottom = tool?.offsetParent
+          ? tool.offsetParent.getBoundingClientRect().top + tool.offsetTop
+          : stage.getBoundingClientRect().bottom
+        root.current.style.setProperty('--wabi-panel-max-height', Math.max(0, bottom - top - 8) + 'px')
       }
       // The collapsed panel still has a layout box. Its transition scales only the painted box.
       // 千禧网页式、波普式、90 年代报刊式与蒸汽梦核式的面板都会随单开收拢，实测宽度必须同口径
@@ -223,6 +232,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
     }
     measure()
     const resize = new ResizeObserver(measure)
+    if (tool) resize.observe(tool)
     resize.observe(view)
     resize.observe(column)
     // 报刊式与蒸汽梦核式的单开／双开切换与设置变化会改变面板实际宽度（surface），必须一并
@@ -232,8 +242,28 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       resize.disconnect()
       if (nocturne) root.current?.style.removeProperty('--nocturne-surface-height')
       if (editorial) root.current?.style.removeProperty('--reading-stage-height')
+      if (wabi) root.current?.style.removeProperty('--wabi-panel-max-height')
     }
   }, [active, article.guid, preferred, scroller, temporary, variantId, collapsible, pop, nocturne, zoom, editorial, wabi, widgets.clock.enabled, widgets.calendar.enabled])
+
+  useLayoutEffect(() => {
+    const surface = panel.current
+    if (!wabi || !expanded || !surface) return
+    surface.scrollTop = 0
+    let timer: number
+    const clear = (): void => surface.removeAttribute('data-scrolling')
+    const mark = (): void => {
+      surface.toggleAttribute('data-scrolling', true)
+      window.clearTimeout(timer)
+      timer = window.setTimeout(clear, 550)
+    }
+    surface.addEventListener('scroll', mark)
+    return () => {
+      surface.removeEventListener('scroll', mark)
+      window.clearTimeout(timer)
+      clear()
+    }
+  }, [wabi, expanded])
 
   // 票 02 四层架构的 optics 层：位移贴图必须随面板**实际尺寸**重建。
   //
@@ -365,7 +395,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       // 展开后回到面板顶部：波普式、报刊式与蒸汽梦核式的单开收拢会改变面板高度，收起时的
       // 滚动位置在再展开后可能落在日期键阵中间；复位避免展开后先看到半截日历。
       if (expanded && collapsible && panel.current) panel.current.scrollTop = 0
-      if (nocturne && !expanded && document.activeElement !== capsule.current) {
+      if ((nocturne || wabi) && !expanded && document.activeElement !== capsule.current) {
         capsule.current?.toggleAttribute('data-pointer-focus', pointerFold)
       }
       target.current?.focus({ preventScroll: true })
@@ -375,7 +405,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
       }
       focusTarget.current = null
     }
-  }, [active, expanded, collapsible, nocturne, pointerFold, editorial])
+  }, [active, expanded, collapsible, nocturne, wabi, pointerFold, editorial])
 
   useLayoutEffect(() => {
     if (!editorial || !expanded || !panel.current) return
@@ -446,7 +476,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
   }, [editorial, expanded, editorialMotion])
 
   const setExpanded = (value: boolean, pointer = false): void => {
-    const pointerDriven = (folio || nocturne || editorial) && pointer
+    const pointerDriven = (folio || nocturne || editorial || wabi) && pointer
     const reduceMotion = editorial && window.matchMedia('(prefers-reduced-motion: reduce)').matches
     setPointerFold(editorial ? !value && pointerDriven && !reduceMotion : pointerDriven)
     if (editorial) {
@@ -663,8 +693,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
           {nocturne && <span aria-hidden="true" className="issue-widget-capsule-sky" />}
           <button
             ref={capsule}
-            onBlur={nocturne ? event => event.currentTarget.removeAttribute('data-pointer-focus') : undefined}
-            onKeyDown={nocturne ? event => event.currentTarget.removeAttribute('data-pointer-focus') : undefined}
+            onBlur={nocturne || wabi ? event => event.currentTarget.removeAttribute('data-pointer-focus') : undefined}
+            onKeyDown={nocturne || wabi ? event => event.currentTarget.removeAttribute('data-pointer-focus') : undefined}
             type="button"
             aria-label="展开阅读小组件"
             aria-controls={panelId}

@@ -1,6 +1,6 @@
 import { useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type RefObject } from 'react'
 import { createPortal } from 'react-dom'
-import { CalendarDays, ChevronDown, Ellipsis, FoldVertical, Minus } from 'lucide-react'
+import { CalendarDays, ChevronDown, ChevronUp, Ellipsis, FoldVertical, Minus } from 'lucide-react'
 import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
@@ -670,7 +670,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
               'grid place-items-center' + (synthwave ? ' issue-widget-collapse-synth' : nocturne ? ' issue-widget-collapse-nocturne' : ' size-7 rounded-full hover:bg-chip')
             }
             onClick={(event) => setExpanded(false, event.detail > 0)}>
-            {folio ? <FoldVertical size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
+            {wabi ? <ChevronUp size={15} aria-hidden="true" /> :
+              folio ? <FoldVertical size={16} aria-hidden="true" /> : <Minus size={16} aria-hidden="true" />}
           </button>
         </div>
         {widgets.clock.enabled && (

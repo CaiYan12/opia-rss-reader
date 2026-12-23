@@ -11904,7 +11904,7 @@
 }
 
 @font-face {
-  font-family: WabiBook;
+  font-family: WabiSlipBook;
   src: url('./slip/SourceSerif4-latin.woff2') format('woff2');
   font-weight: 200 900;
   font-display: swap;
@@ -11913,11 +11913,10 @@
 /* 独立于滚动口，短窗只裁纸，不移动纹理或裁掉焦点。 */
 .issue-widget[data-issue-widget-variant^='wabi-'] {
   height: auto;
-  --book: WabiBook, Georgia, 'Songti SC', SimSun, serif;
+  --book: WabiSlipBook, Georgia, 'Songti SC', SimSun, serif;
   --mini-width: 88px;
   --slip-moss: #586d42;
   &[data-issue-widget-variant='wabi-dark'] { --slip-moss: #bfd29b; }
-  .issue-widget-controls button:focus-visible,
   .issue-widget-capsule:focus-visible {
     outline: 1.6px solid var(--slip-moss);
     outline-offset: 0;
@@ -11935,6 +11934,7 @@
     --hair: #77644a;
     --shine: #fff9ec;
     --shadow: #43280526;
+    --mineral: #ac733f;
     --plate: url('./slip/kozo.png');
   }
   &[data-issue-widget-variant='wabi-dark'] .wabi-stock {
@@ -11943,6 +11943,7 @@
     --hair: #cfb995;
     --shine: #ffeac0;
     --shadow: #0007;
+    --mineral: #f5bb78;
     --plate: url('./slip/sumi.png');
   }
   &[data-expanded='false'] .wabi-stock {
@@ -12048,7 +12049,7 @@
     left: -3px;
   }
   &:hover .flecks,
-  &:focus-within .flecks {
+  &:has(button:focus-visible) .flecks {
     opacity: 0.88;
   }
 }
@@ -12322,7 +12323,7 @@
   &[data-issue-widget-variant='wabi-dark'] .month-cut .motif {
     fill: color-mix(in srgb, var(--season) 65%, #ffedc6);
   }
-  .issue-calendar-header {
+  .issue-widget-controls, .issue-calendar-header {
     --shade: #d8c7aa;
     --shine: #fff9ec;
     --shadow: #43280526;
@@ -12330,14 +12331,15 @@
     --month-ink: var(--slip-ink);
     --month-soft: #706350;
   }
-  &[data-issue-widget-variant='wabi-dark'] .issue-calendar-header {
+  &[data-issue-widget-variant='wabi-dark'] :is(.issue-widget-controls, .issue-calendar-header) {
     --shade: #564b3e;
     --shine: #ffeac0;
     --shadow: #0007;
     --month-ink: #f1e7d2;
     --month-soft: #b1a690;
   }
-  .issue-calendar-nav {
+  .issue-widget-controls button, .issue-calendar-nav {
+    background: none;
     position: relative;
     width: 28px;
     height: 28px;

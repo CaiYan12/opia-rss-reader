@@ -47,7 +47,7 @@ const Flecks = memo(function Flecks({ dark, mini }: { dark: boolean; mini: boole
           <path
             key={i}
             transform={`translate(${x} ${y}) rotate(${rand() * 190})`}
-            fill={i % 3 ? 'var(--hair)' : dark ? '#f5bb78' : '#ac733f'}
+            fill={i % 3 ? 'var(--hair)' : 'var(--mineral)'}
             opacity={0.18 + rand() * 0.48}
             d={i % 5 ? `M0 0l${1 + r * 7} ${r} -1 .3Z` : `M0 0l${1 + 2 * r} .6 -1.4 ${1.4 * r}Z`}
           />

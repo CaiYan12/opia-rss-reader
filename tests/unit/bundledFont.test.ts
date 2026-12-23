@@ -122,3 +122,25 @@ describe('随包字体 · Inter Variable（暗夜精修式小组件）', () => {
       .toBe(true)
   })
 })
+
+describe('Wabi 纸签离线字体', () => {
+  const family = 'WabiSlipBook'
+  const css = join(root, 'src/renderer/juya/juya.css')
+
+  it('只在本地声明字体并在 Wabi 小组件使用，许可与字形可追溯', () => {
+    const face = readFileSync(css, 'utf8').match(/@font-face\s*\{[^}]*WabiSlipBook[^}]*\}/g)
+    expect(face).toHaveLength(1)
+    const urls = [...face![0].matchAll(/url\(['"]?([^'")]+)['"]?\)/g)].map(match => match[1])
+    expect(urls).toHaveLength(1)
+    expect(urls[0]).toMatch(/^\.\//)
+    const ledger = readFileSync(join(root, 'docs/WABI-SLIP-ASSETS.md'), 'utf8')
+    for (const file of [join(dirname(css), urls[0]), join(root, 'resources/licenses/source-serif-4-OFL.txt')]) {
+      expect(ledger).toContain(createHash('sha256').update(readFileSync(file)).digest('hex'))
+    }
+    const uses = sourceFiles().flatMap(path => familyReferences(path, family)
+      .filter(({ selector }) => selector !== '@font-face')
+      .map(({ selector }) => selector))
+    expect(uses.length).toBeGreaterThan(0)
+    for (const selector of uses) expect(selector).toMatch(/\.issue-widget.*wabi-/)
+  })
+})

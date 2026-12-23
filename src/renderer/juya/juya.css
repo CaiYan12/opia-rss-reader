@@ -11939,20 +11939,7 @@
   }
   &[data-expanded='true'] .issue-widget-panel { position: relative; }
   .issue-widget-capsule[data-pointer-focus]:focus { outline-color: transparent; }
-  .issue-widget-panel::-webkit-scrollbar {
-    width: 4px;
-    height: 0;
-  }
-  .issue-widget-panel::-webkit-scrollbar-button {
-    display: none;
-    width: 0;
-    height: 0;
-  }
-  .issue-widget-panel::-webkit-scrollbar-thumb {
-    background: var(--slip-thumb, color-mix(in srgb, var(--slip-clay) 22%, transparent));
-    border-radius: 2px;
-  }
-  .issue-widget-panel:is(:hover, :focus-within, [data-scrolling]) {
+  .issue-widget-panel:is(:hover, :has(button:focus), [data-scrolling]) {
     --slip-thumb: var(--slip-clay);
   }
   .issue-widget-controls { position: absolute; top: 2px; right: 8px; }
@@ -12328,4 +12315,18 @@
 
 .issue-widget[data-issue-widget-variant^='wabi-'][data-clock-only='true'] .issue-widget-capsule {
   width: 64px;
+}
+
+.issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-panel::-webkit-scrollbar {
+  width: 4px;
+  height: 0;
+}
+.issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-panel::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+.issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-panel::-webkit-scrollbar-thumb {
+  background: var(--slip-thumb, color-mix(in srgb, var(--slip-clay) 22%, transparent));
+  border-radius: 2px;
 }

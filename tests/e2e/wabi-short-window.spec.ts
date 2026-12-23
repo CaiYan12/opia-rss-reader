@@ -79,12 +79,17 @@ test.describe('Wabi short window ticket 06', () => {
             gutter: node.offsetWidth - node.clientWidth - 2,
             overflow: node.scrollHeight - node.clientHeight,
             width: grid.width,
+            rightGap: box.right - grid.right,
+            leftGap: grid.left - box.left,
             clearance: node.closest('.reading-stage')!.parentElement!.querySelector('.reader-back-to-top')!.getBoundingClientRect().top - box.bottom
           }
         })
         const initial = await geometry()
         expect(initial.gutter).toBe(4)
         expect(initial.width).toBe(194)
+        expect(initial.rightGap).toBe(initial.leftGap)
+        expect(initial.rightGap).toBe(15)
+        await expect(backToTop).toBeInViewport({ ratio: 1 })
         expect(initial.clearance).toBeGreaterThan(6)
         expect(initial.overflow).toBeGreaterThan(0)
         const top = () => panel.evaluate(node => node.scrollTop)
@@ -137,6 +142,7 @@ test.describe('Wabi short window ticket 06', () => {
           if (key === 'Tab') expect(await top()).toBeGreaterThan(0)
         }
         expect(await top()).toBe(0)
+        expect(await scroller.evaluate(node => node.scrollTop)).toBe(820)
         const columns = () => panel.locator('.issue-calendar-weekday').evaluateAll(nodes => nodes.map(node => {
           const box = node.getBoundingClientRect()
           return box.left + box.width / 2
@@ -166,9 +172,11 @@ test.describe('Wabi short window ticket 06', () => {
         await expect(capsule).toHaveCount(0)
         await expect(panel.getByRole('group', { name: '期号日历 2026年12月' })).toBeVisible()
         expect(await top()).toBe(0)
-        await collapse.click()
+        await collapse.hover()
+        await page.mouse.down()
+        await page.mouse.up()
         await expect(capsule).toBeFocused()
-        await expect(capsule).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
+        expect(await capsule.evaluate(node => getComputedStyle(node).outlineColor)).toBe('rgba(0, 0, 0, 0)')
         await page.mouse.move(10, 10)
         await expect(capsule).toHaveCSS('outline-color', 'rgba(0, 0, 0, 0)')
         await capsule.click()

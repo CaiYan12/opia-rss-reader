@@ -943,11 +943,13 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-button',
     '.issue-widget-editorial .issue-widget-editorial-content-body::-webkit-scrollbar-thumb'
   ]
+  const wabiScrollbar = ".issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-panel::-webkit-scrollbar"
   const authorizedScrollbarSelectors = [
     ...JUYA_STYLES.map(
       ({ id }) => `.view-scroll:has([data-juya-variant='${id}'])::-webkit-scrollbar-thumb`
     ),
-    ...editorialInnerScrollbarSelectors
+    ...editorialInnerScrollbarSelectors,
+    wabiScrollbar, wabiScrollbar + '-button', wabiScrollbar + '-thumb'
   ]
   const scrollbarRulesIn = (source: string): Array<{ selector: string; body: string }> => {
     const bare = source.replace(/\/\*[\s\S]*?\*\//g, ' ')
@@ -975,7 +977,7 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     }
   })
 
-  it('③ 仅 Editorial 内层内容体声明精确 3px 局部槽，其余尺寸继承全局且全文件滚动条规则零动效', () => {
+  it('③ 仅 Editorial 与 Wabi 题签分别声明 3px、4px 局部槽，其余尺寸继承全局且全文件滚动条规则零动效', () => {
     const editorialInnerScrollbar = extractBlock(
       css,
       /(?:^|\n)\.issue-widget-editorial \.issue-widget-editorial-content-body::-webkit-scrollbar \{/
@@ -999,9 +1001,12 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     expect(decl(editorialInnerButtons, 'display')).toBe('none')
     expect(decl(editorialInnerButtons, 'width')).toBe('0')
     expect(decl(editorialInnerButtons, 'height')).toBe('0')
+    const wabiSize = extractBlock(css, /(?:^|\n)\.issue-widget\[data-issue-widget-variant\^='wabi-'\] \.issue-widget-panel::-webkit-scrollbar \{/)
+    expect(decl(wabiSize, 'width')).toBe('4px')
+    expect(decl(wabiSize, 'height')).toBe('0')
     expect(
-      css.replace(editorialInnerScrollbar, ''),
-      '除 Editorial 精确内层滚动槽外，不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）'
+      css.replace(editorialInnerScrollbar, '').replace(wabiSize, ''),
+      '除 Editorial 与 Wabi 精确内层滚动槽外，不得重复声明 ::-webkit-scrollbar 尺寸规则（width/height 归全局）'
     ).not.toMatch(/::-webkit-scrollbar\s*\{/)
     expect(
       css.replace(/\/\*[\s\S]*?\*\//g, ' '),
@@ -1018,7 +1023,7 @@ describe('滚动条风格适配守卫（2026-10-11 用户指令：橘鸦风格�
     const start = css.indexOf('/* ==== 滚动条风格适配')
     expect(start, '滚动条风格适配区块应存在').toBeGreaterThanOrEqual(0)
     const scrollbarRules = scrollbarRulesIn(css)
-    expect(scrollbarRules, '滚动条规则数量应为 16 + 3').toHaveLength(authorizedScrollbarSelectors.length)
+    expect(scrollbarRules, '滚动条规则数量应为 16 + 3 + 3').toHaveLength(authorizedScrollbarSelectors.length)
     expect(
       scrollbarRules.map((rule) => rule.selector).sort(),
       '不得新增、遗漏或重复任何未授权 ::-webkit-scrollbar* 规则'

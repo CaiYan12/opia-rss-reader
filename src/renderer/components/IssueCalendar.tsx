@@ -1,5 +1,5 @@
 import { WabiMonth, wabiMonthNames } from './WabiMonth'
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import { JUYA_SOURCE_ID, type Article, type ReadingWidgetSettings } from '../../shared/types'
@@ -105,6 +105,39 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const todayMonth = monthOfDate(today)
   const initial = settings.initialMonth === 'issue' && entryDate ? monthOfDate(entryDate) : todayMonth
   const month = calendarMonth(browsedMonth ?? initial, todayMonth, issues, settings.weekStartsOn === 'sunday')
+  const calendar = useRef<HTMLDivElement>(null)
+  const interrupted = useRef<Keyframe | null>(null)
+  const previousMonth = useRef(month.month)
+  useLayoutEffect(() => {
+    const direction = Math.sign(month.month - previousMonth.current)
+    previousMonth.current = month.month
+    const start = interrupted.current
+    interrupted.current = null
+    if (!wabi || !direction || !calendar.current) return
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (media.matches) return
+    const grid = calendar.current.querySelector('.issue-calendar-grid')!
+    const animations = [grid.animate([
+      start ?? { opacity: .48, transform: 'translateX(' + direction * 6 + 'px)' },
+      { opacity: 1, transform: 'none' }
+    ], { duration: 210, easing: 'cubic-bezier(.2, .72, .3, 1)' })]
+    for (const part of calendar.current.querySelectorAll('.month-cut .silhouette, .month-cut .motif')) {
+      animations.push(part.animate([{ fillOpacity: .1 }, { fillOpacity: 1 }], {
+        duration: part.matches('.motif') ? 212 : 180, easing: 'ease-out'
+      }))
+    }
+    const cancel = (): void => animations.forEach(animation => animation.cancel())
+    media.addEventListener('change', cancel, { once: true })
+    return () => {
+      // 在 React 切换月份时接续尚未走完的位移，不把上一页直接跳到另一侧。
+      if (animations[0].playState === 'running' && !media.matches) {
+        const { opacity, transform } = getComputedStyle(grid)
+        interrupted.current = { opacity, transform }
+      }
+      media.removeEventListener('change', cancel)
+      cancel()
+    }
+  }, [wabi, month.month])
   // 空月（票 05）：跟随实际显示月与同一份 issues Map —— 今天不算期号，缺口月与「只有今天」都是空月；
   // 当前期号所在月因 issues 里恒有当天而不可能为空。旁注只是额外文本，不替换日期格。
   const motif = wabi ? wabiMonthNames[month.monthNumber - 1] : undefined
@@ -134,7 +167,7 @@ export function IssueCalendar({ article, settings, active, folio, y2k, pop = fal
   const quiet = synthwaveCal || nocturne
 
   return (
-    <div role="group" aria-label={`期号日历 ${month.label}`} style={nocturne ? ({ '--nocturne-slide': slide } as CSSProperties) : undefined}
+    <div ref={wabi ? calendar : undefined} role="group" aria-label={`期号日历 ${month.label}`} style={nocturne ? ({ '--nocturne-slide': slide } as CSSProperties) : undefined}
       className={`issue-calendar${y2k ? ' issue-calendar-y2k' : quiet ? '' : ' space-y-1'}${pop ? ' issue-calendar-pop' : ''}${synthwave ? ' issue-calendar-synthwave' : ''}${nocturne ? ' issue-calendar-nocturne' : ''}`}>
       <div className="issue-calendar-header flex items-center justify-between">
         <button type="button" className={navClass} aria-label="上个月" disabled={!month.canPrev}

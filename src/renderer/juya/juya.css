@@ -12421,7 +12421,7 @@
   }
   .issue-calendar-day[aria-pressed='false']:active .issue-calendar-day-stamp {
     opacity: 0.72;
-    transform: scale(0.92);
+    @media (prefers-reduced-motion: no-preference) { transform: scale(0.92); }
   }
   .issue-calendar-day-leaf {
     position: absolute;
@@ -12486,4 +12486,40 @@
 .issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-panel::-webkit-scrollbar-thumb {
   background: var(--slip-thumb, color-mix(in srgb, var(--slip-clay) 22%, transparent));
   border-radius: 2px;
+}
+
+/* 保留面板的原尺寸布局作为纸壳的百分比基准。仅纸壳改变尺寸，文字沿右上角揭示。 */
+.issue-widget[data-issue-widget-variant^='wabi-'] {
+  --slip-ease: cubic-bezier(.2, .72, .3, 1);
+  --slip-duration: 300ms;
+  .wabi-stock {
+    left: auto;
+    width: 100%;
+    height: 100%;
+  }
+  &:is(:hover, :focus-within) .wabi-stock .flecks { opacity: .88; }
+  .issue-widget-panel { clip-path: inset(0); transition: none; }
+  &[data-expanded='false'] {
+    --slip-duration: 220ms;
+    .issue-widget-panel {
+      position: relative;
+      transform: none;
+      clip-path: inset(0 0 calc(100% - 32px) calc(100% - var(--mini-width)));
+    }
+    & > span:has(> .issue-widget-capsule) { position: absolute; top: 0; right: 0; }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .wabi-stock {
+      transition: width var(--slip-duration) var(--slip-ease),
+        height var(--slip-duration) var(--slip-ease), filter 150ms;
+    }
+    .issue-calendar-day-stamp { transition: opacity 150ms, transform 150ms; }
+    .wabi-stock .flecks { transition: opacity 200ms; }
+    &[data-expanded='true'] .issue-widget-panel {
+      transition: clip-path 300ms var(--slip-ease), opacity 150ms ease 52ms;
+    }
+    &[data-expanded='false'] .issue-widget-panel {
+      transition: clip-path 220ms var(--slip-ease), opacity 55ms, visibility 0s 55ms;
+    }
+  }
 }

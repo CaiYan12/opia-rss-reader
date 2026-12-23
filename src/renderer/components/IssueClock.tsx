@@ -1,4 +1,4 @@
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReadingWidgetSettings } from '../../shared/types'
 import { WabiRubbing } from './WabiPaper'
 
@@ -29,9 +29,31 @@ const WABI_DIGITS = [
   'M3.9 43v-2.2C14 38.1 18.3 31.8 19.3 22.5 17 25.1 14.4 26.5 11 26.5 4.4 26.5 1 21.5 1 14.6 1 7 5.6 1 12.6 1 20.9 1 25 8 25 18.1 25 31.6 18 41.4 3.9 43ZM19.4 19.5C19.6 9.3 17.2 3.6 12.4 3.6 8.5 3.6 6.5 7.4 6.5 13.9 6.5 24.1 13.9 26.5 19.4 19.5Z'
 ]
 
-function WabiFigures({ value }: { value: string }): JSX.Element {
+function WabiFigures({ value, print = false }: { value: string; print?: boolean }): JSX.Element {
+  const figures = useRef<HTMLSpanElement>(null)
+  const previous = useRef(value)
+  useLayoutEffect(() => {
+    const before = previous.current
+    previous.current = value
+    if (!print || !figures.current || before === value) return
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    if (media.matches) return
+    const prints: Animation[] = []
+    Array.from(figures.current.children).forEach((digit, index) => {
+      if (before[index] !== value[index]) {
+        prints.push(digit.animate([{ opacity: .52, transform: 'translateY(-1px)' },
+          { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out' }))
+      }
+    })
+    const cancel = (): void => prints.forEach(animation => animation.cancel())
+    media.addEventListener('change', cancel, { once: true })
+    return () => {
+      media.removeEventListener('change', cancel)
+      cancel()
+    }
+  }, [value, print])
   return (
-    <span className="issue-clock-wabi-figures" aria-hidden="true">
+    <span ref={figures} className="issue-clock-wabi-figures" aria-hidden="true">
       {Array.from(value, (character, index) => character === ':' ? (
         <svg key={'colon-' + index} className="issue-clock-wabi-colon" viewBox="0 0 12 44">
           <circle cx="6" cy="15" r="3.1" />
@@ -191,7 +213,7 @@ export function IssueClock({ active, compact, settings, y2k = false, pop = false
       <div className="issue-clock issue-clock-wabi" role="group" aria-label="本地时钟">
         <span className="sr-only issue-clock-wabi-readout">{description}</span>
         <time dateTime={now.toISOString()} aria-hidden="true" className="issue-clock-time issue-clock-wabi-time">
-          <WabiFigures value={text} />
+          <WabiFigures value={text} print={active} />
           {(period || seconds) && (
             <span className="issue-clock-wabi-aux" aria-hidden="true">
               {period && <b>{period}</b>}

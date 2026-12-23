@@ -12057,6 +12057,7 @@
 .issue-widget[data-issue-widget-variant^='wabi-'] {
   top: 14px;
   --rubbing-ink: #a45b3c;
+  --slip-soft: #6b5e4b;
   --slip-paper: #f6efdf;
   --slip-ink: #332e25;
   --slip-clay: #85432a;
@@ -12064,6 +12065,7 @@
 }
 .issue-widget[data-issue-widget-variant='wabi-dark'] {
   --rubbing-ink: #d2906b;
+  --slip-soft: #b9ae98;
   --slip-paper: #302d26;
   --slip-ink: #f1e7d2;
   --slip-clay: #ebb48d;
@@ -12329,14 +12331,13 @@
     --shadow: #43280526;
     --moss: var(--slip-moss);
     --month-ink: var(--slip-ink);
-    --month-soft: #706350;
+    --month-soft: var(--slip-soft);
   }
   &[data-issue-widget-variant='wabi-dark'] :is(.issue-widget-controls, .issue-calendar-header) {
     --shade: #564b3e;
     --shine: #ffeac0;
     --shadow: #0007;
     --month-ink: #f1e7d2;
-    --month-soft: #b1a690;
   }
   .issue-widget-controls button, .issue-calendar-nav {
     background: none;
@@ -12366,9 +12367,9 @@
   }
   .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; row-gap: 2px; }
   .issue-calendar-weekday { color: inherit; border-bottom: 1px solid var(--slip-hair); padding-bottom: 5px; }
-  .issue-calendar { --soft: #706350; --wash: #be603424; --moss: var(--slip-moss); }
+  .issue-calendar { --soft: var(--slip-soft); --wash: #be603424; --moss: var(--slip-moss); }
   &[data-issue-widget-variant='wabi-dark'] .issue-calendar {
-    --soft: #b1a690; --wash: #d8905936;
+    --wash: #d8905936;
   }
   .issue-calendar-empty { text-align: center; color: var(--soft); font-size: 12px; }
   .issue-calendar-day {

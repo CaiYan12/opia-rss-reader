@@ -11862,6 +11862,17 @@
   }
 }
 
+/* 隐藏窗口里媒体查询可先于 change 回调生效。第一帧就覆盖 Web Animations 的绘制值。 */
+@media (prefers-reduced-motion: reduce) {
+  .issue-widget[data-issue-widget-variant^='wabi-'] {
+    .issue-calendar-grid, .issue-clock-wabi-time .issue-clock-wabi-figures svg {
+      transform: none !important;
+      opacity: 1 !important;
+    }
+    .month-cut :is(.silhouette, .motif) { fill-opacity: 1 !important; }
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .issue-widget-editorial .issue-widget-panel,
   .issue-widget-editorial .issue-widget-editorial-rules,
@@ -12521,16 +12532,5 @@
     &[data-expanded='false'] .issue-widget-panel {
       transition: clip-path 220ms var(--slip-ease), opacity 55ms, visibility 0s 55ms;
     }
-  }
-}
-
-/* 隐藏窗口里媒体查询可先于 change 回调生效。第一帧就覆盖 Web Animations 的绘制值。 */
-@media (prefers-reduced-motion: reduce) {
-  .issue-widget[data-issue-widget-variant^='wabi-'] {
-    .issue-calendar-grid, .issue-clock-wabi-time .issue-clock-wabi-figures svg {
-      transform: none !important;
-      opacity: 1 !important;
-    }
-    .month-cut :is(.silhouette, .motif) { fill-opacity: 1 !important; }
   }
 }

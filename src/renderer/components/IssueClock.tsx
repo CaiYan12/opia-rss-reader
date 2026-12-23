@@ -1,3 +1,4 @@
+import { printWabiTime } from './wabiMotion'
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react'
 import type { ReadingWidgetSettings } from '../../shared/types'
 import { WabiRubbing } from './WabiPaper'
@@ -36,21 +37,7 @@ function WabiFigures({ value, print = false }: { value: string; print?: boolean 
     const before = previous.current
     previous.current = value
     if (!print || !figures.current || before === value) return
-    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
-    if (media.matches) return
-    const prints: Animation[] = []
-    Array.from(figures.current.children).forEach((digit, index) => {
-      if (before[index] !== value[index]) {
-        prints.push(digit.animate([{ opacity: .52, transform: 'translateY(-1px)' },
-          { opacity: 1, transform: 'none' }], { duration: 140, easing: 'ease-out' }))
-      }
-    })
-    const cancel = (): void => prints.forEach(animation => animation.cancel())
-    media.addEventListener('change', cancel, { once: true })
-    return () => {
-      media.removeEventListener('change', cancel)
-      cancel()
-    }
+    return printWabiTime(figures.current, before, value)
   }, [value, print])
   return (
     <span ref={figures} className="issue-clock-wabi-figures" aria-hidden="true">

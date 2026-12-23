@@ -12421,7 +12421,6 @@
   }
   .issue-calendar-day[aria-pressed='false']:active .issue-calendar-day-stamp {
     opacity: 0.72;
-    @media (prefers-reduced-motion: no-preference) { transform: scale(0.92); }
   }
   .issue-calendar-day-leaf {
     position: absolute;
@@ -12497,7 +12496,7 @@
     width: 100%;
     height: 100%;
   }
-  &:is(:hover, :focus-within) .wabi-stock .flecks { opacity: .88; }
+  &:is(:hover, :has(:focus-visible)) .wabi-stock .flecks { opacity: .88; }
   .issue-widget-panel { clip-path: inset(0); transition: none; }
   &[data-expanded='false'] {
     --slip-duration: 220ms;
@@ -12513,6 +12512,7 @@
       transition: width var(--slip-duration) var(--slip-ease),
         height var(--slip-duration) var(--slip-ease), filter 150ms;
     }
+    .issue-calendar-day[aria-pressed='false']:active .issue-calendar-day-stamp { transform: scale(0.92); }
     .issue-calendar-day-stamp { transition: opacity 150ms, transform 150ms; }
     .wabi-stock .flecks { transition: opacity 200ms; }
     &[data-expanded='true'] .issue-widget-panel {

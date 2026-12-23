@@ -55,6 +55,11 @@ test('纸签从右上角收放，反向接续并随减少动效立即停止', as
   expect(middle[2]).toBeGreaterThan(88)
   expect(middle[3]).toBeLessThan(start[3])
   await open.press('Enter')
+  const reversed = await paper.evaluate(node => {
+    for (const motion of node.getAnimations()) motion.currentTime = 0
+    return node.getBoundingClientRect().width
+  })
+  expect(reversed).toBeCloseTo(middle[2], 0)
   await expect(fold).toBeFocused()
   await expect(reader.locator('.issue-widget-panel')).toHaveCSS('transform', 'none')
   await page.emulateMedia({ reducedMotion: 'reduce' })
@@ -82,7 +87,17 @@ test('连续翻月保留最新方向和版画，减少动效清除旧位移', as
   })))
   expect(frames).toContainEqual({ duration: 210, start: 'translateX(-6px)' })
   await prev.press('Enter')
+  const offset = (time: number) => grid.evaluate((node, time) => {
+    const motion = node.getAnimations()[0]
+    motion.playbackRate = 0
+    motion.currentTime = time
+    return new DOMMatrix(getComputedStyle(node).transform).m41
+  }, time)
+  const mid = await offset(105)
+  expect(mid).toBeGreaterThan(-6)
+  expect(mid).toBeLessThan(0)
   await next.press('Enter')
+  expect(await offset(0)).toBeCloseTo(mid, 2)
   await expect(reader.getByRole('group', { name: /期号日历 2026年7月/ })).toBeVisible()
   expect(await reader.locator('.month-cut').evaluate(node =>
     node.getAnimations({ subtree: true }).map(a => a.effect?.getTiming().duration)
@@ -128,11 +143,13 @@ test('陶印按压、移出与失败不误选，成功后保持焦点', async ({
   const stamp = day.locator('.issue-calendar-day-stamp')
   await day.hover()
   await expect(stamp).toHaveCSS('opacity', '0.32')
+  await expect(reader.locator('.wabi-stock .flecks')).toHaveCSS('opacity', '0.88')
   await page.mouse.down()
   expect(await stamp.evaluate(node => node.getAnimations().map(a => a.effect?.getTiming().duration))).toContain(150)
   await page.emulateMedia({ reducedMotion: 'reduce' })
   await expect(stamp).toHaveCSS('opacity', '0.72')
   await expect(stamp).toHaveCSS('transform', 'none')
+  expect(await reader.locator('.wabi-stock .flecks').evaluate(node => node.getAnimations().length)).toBe(0)
   await page.mouse.move(10, 10)
   await page.mouse.up()
   await expect(stamp).toHaveCSS('opacity', '0')

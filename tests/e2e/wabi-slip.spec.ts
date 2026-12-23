@@ -91,3 +91,25 @@ for (const side of ['light', 'dark'] as const) {
     })
   }
 }
+import { test, expect } from '@playwright/test'
+import { activeTab, loadApp, openFirstArticle } from './setup'
+import { DEFAULT_SETTINGS } from '../../src/shared/types'
+import { juyaArticle } from './helpers'
+for(const side of ['light','dark'] as const)for(const mode of ['both','calendar','clock'] as const)for(const open of [true,false]){
+ test('12 基本画面 '+side+' '+mode+' '+(open?'panel':'capsule'),async({page},info)=>{
+  await page.emulateMedia({reducedMotion:'reduce'});await page.setViewportSize({width:1560,height:900});await page.clock.setFixedTime(new Date('2026-08-28T08:08:05'))
+  const {clock,calendar}=DEFAULT_SETTINGS.readingWidgets
+  await loadApp(page,'wabi',{articles:[juyaArticle({contentHtml:juyaArticle().contentHtml.replace(/<img[^>]*>/g,'')})],settings:{themeMode:side,juyaLightStyleId:'wabi',juyaDarkStyleId:'wabi',issueWidgetExpanded:open,readingWidgets:{enabled:true,clock:{...clock,enabled:mode!=='calendar'},calendar:{...calendar,enabled:mode!=='clock',initialMonth:'issue'}}}})
+  await openFirstArticle(page)
+  const reader=activeTab(page),root=reader.locator('.issue-widget[data-issue-widget-variant="wabi-'+side+'"]')
+  await expect(root).toBeVisible();await expect(root).toHaveAttribute('data-expanded',open?'true':'false')
+  if(open)await expect(root.locator('.issue-widget-panel')).toBeVisible()
+  else await expect(root.getByRole('button',{name:'展开阅读小组件'})).toBeVisible()
+  await expect.poll(()=>page.evaluate(()=>document.fonts.ready.then(()=>true))).toBe(true)
+  const b=await root.boundingBox(),r=await root.locator('.wabi-stock').boundingBox()
+  expect(r).toMatchObject({width:b!.width,height:b!.height})
+  if(mode!=='clock')expect(await root.getByRole('group',{name:/期号日历/}).count()).toBe(1)
+  const path=info.outputPath('frame.png');await page.screenshot({path});const png=await import('node:fs/promises').then(fs=>fs.readFile(path));await info.attach('verified-layout-'+side+'-'+mode+'-'+open,{body:png,contentType:'image/png'})
+ })
+}
+

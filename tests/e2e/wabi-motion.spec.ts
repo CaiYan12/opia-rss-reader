@@ -20,7 +20,7 @@ test.beforeEach(async ({ page }) => {
       juyaLightStyleId: 'wabi', juyaDarkStyleId: 'wabi', issueWidgetExpanded: true,
       readingWidgets: {
         enabled: true,
-        clock: { ...clock, enabled: true, showSeconds: true },
+        clock: { ...clock, enabled: true, hourCycle: '24h', showSeconds: true },
         calendar: { ...calendar, enabled: true, initialMonth: 'issue' }
       }
     }
@@ -116,7 +116,7 @@ test('连续翻月保留最新方向和版画，减少动效清除旧位移', as
 test('跨分钟与整点只换印变化字位，秒与胶囊直接更新', async ({ page }) => {
   const reader = activeTab(page)
   const tick = async (time: string) => {
-    await page.clock.setFixedTime(new Date('2026-08-28T' + time))
+    await page.clock.setFixedTime(new Date((time === '00:00:00' ? '2026-08-29T' : '2026-08-28T') + time))
     return reader.evaluate(async node => {
       window.dispatchEvent(new Event('focus'))
       await new Promise(requestAnimationFrame)

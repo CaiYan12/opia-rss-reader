@@ -5,7 +5,8 @@ import type { Article, ReadingWidgetSettings } from '../../shared/types'
 import type { JuyaStyleVariantId } from '../juya/juyaStyles'
 import { useAppStore } from '../stores/useAppStore'
 import { IssueCalendar } from './IssueCalendar'
-import { IssueClock, WabiRubbing } from './IssueClock'
+import { WabiPaper, WabiRubbing } from './WabiPaper'
+import { IssueClock } from './IssueClock'
 import { EditorialCalendar } from './EditorialCalendar'
 import { EditorialClock } from './EditorialClock'
 import { EditorialCalendarMark } from './EditorialEngraving'
@@ -565,6 +566,7 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         setExpanded(false)
       }}
     >
+      {wabi && <WabiPaper dark={variantId === 'wabi-dark'} mini={!expanded} />}
       {/* 票 02 四层架构（z 序自下而上：optics 0 → tint 1 → shine 2 → content 3）。
           **optics 必须是面板的兄弟，不能是子节点**：面板自带 `isolation: isolate`，
           是独立的后景根，它的后代采样不到阅读背景（02c step1c 实测：面板子节点三种写法
@@ -674,8 +676,8 @@ export function IssueWidget({ article, widgets, scroller, active, zoom, variantI
         {widgets.clock.enabled && (
           <IssueClock settings={widgets.clock} active={active && expanded} compact={false} y2k={y2k} pop={pop} synthwave={synthwave} nocturne={nocturne} wabi={wabi} />
         )}
-        {wabi && calendarOnly && <WabiRubbing />}
-        {widgets.clock.enabled && widgets.calendar.enabled && (
+        {wabi && widgets.calendar.enabled && <WabiRubbing />}
+        {!wabi && widgets.clock.enabled && widgets.calendar.enabled && (
           <hr className="issue-widget-rule my-2 border-border" />
         )}
         {widgets.calendar.enabled && (

@@ -1,5 +1,6 @@
 import { useEffect, useId, useState } from 'react'
 import type { ReadingWidgetSettings } from '../../shared/types'
+import { WabiRubbing } from './WabiPaper'
 
 const LCD_SEGMENTS = ['a', 'b', 'c', 'd', 'e', 'f', 'g']
 const LCD_DIGITS: Record<string, string> = {
@@ -42,18 +43,6 @@ function WabiFigures({ value }: { value: string }): JSX.Element {
         </svg>
       ))}
     </span>
-  )
-}
-
-export function WabiRubbing(): JSX.Element {
-  return (
-    <svg className="issue-clock-wabi-rubbing-art" viewBox="0 0 152 24" preserveAspectRatio="xMinYMid meet" aria-hidden="true">
-      <g fill="currentColor">
-        <path opacity=".77" d="M0 6 14 4 18 6 29 4 34 6 43 4 53 6 56 9 70 6 80 8 84 10 92 9 98 13 90 15 86 14 78 18 63 16 59 15 51 18 47 17 43 20 32 16 21 20 12 18 0 21Z" />
-        <path opacity=".62" d="m0 11 16-5 14 4 19-3 8 5 8-3 5 5-19 1-12-3-9 4-10-1-14 3-6-2ZM96 7l11 1 8 6-8-2-8 3ZM115 9l8 2 4-2 6 3-12 2Z" />
-      </g>
-      <path fill="none" stroke="var(--slip-paper)" strokeWidth="1.4" d="M-2 16 9 9 15 14 28 7M21 17q9-1 12-6l8 4 4-6M49 8l4 5 4-3M60 15l8-6 6 3M76 9l4 5 8-4M89 12l8 1" />
-    </svg>
   )
 }
 

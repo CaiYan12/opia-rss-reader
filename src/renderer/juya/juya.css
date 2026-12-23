@@ -11903,18 +11903,169 @@
   }
 }
 
+@font-face {
+  font-family: WabiBook;
+  src: url('./slip/SourceSerif4-latin.woff2') format('woff2');
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+/* 独立于滚动口，短窗只裁纸，不移动纹理或裁掉焦点。 */
+.issue-widget[data-issue-widget-variant^='wabi-'] {
+  height: auto;
+  --book: WabiBook, Georgia, 'Songti SC', SimSun, serif;
+  --mini-width: 88px;
+  --slip-moss: #586d42;
+  &[data-issue-widget-variant='wabi-dark'] { --slip-moss: #bfd29b; }
+  .issue-widget-controls button:focus-visible,
+  .issue-widget-capsule:focus-visible {
+    outline: 1.6px solid var(--slip-moss);
+    outline-offset: 0;
+  }
+  &[data-calendar-only] { --mini-width: 44px; }
+  &[data-clock-only='true'] { --mini-width: 64px; }
+  .wabi-stock {
+    position: absolute;
+    inset: 0;
+    pointer-events: none;
+    z-index: -1;
+    --curl: 3px;
+    --pulp: #e6d9bf;
+    --shade: #d8c7aa;
+    --hair: #77644a;
+    --shine: #fff9ec;
+    --shadow: #43280526;
+    --plate: url('./slip/kozo.png');
+  }
+  &[data-issue-widget-variant='wabi-dark'] .wabi-stock {
+    --pulp: #534b3f;
+    --shade: #564b3e;
+    --hair: #cfb995;
+    --shine: #ffeac0;
+    --shadow: #0007;
+    --plate: url('./slip/sumi.png');
+  }
+  &[data-expanded='false'] .wabi-stock {
+    --curl: 1.5px;
+    left: auto;
+    width: var(--mini-width);
+    height: 32px;
+  }
+  .wabi-stock {
+    filter: drop-shadow(0 1px 1px var(--shadow)) drop-shadow(-2px 5px 7px var(--shadow));
+  }
+  &:has(.issue-widget-capsule:active) .wabi-stock {
+    filter: drop-shadow(0 1px 1px var(--shadow));
+  }
+  .wabi-stock .skin,
+  .wabi-stock .backing {
+    position: absolute;
+    inset: 0;
+    clip-path: polygon(
+      1.5px 1px,
+      17% 0,
+      45% 0.5px,
+      63% 0,
+      86% 1px,
+      100% 0.2px,
+      calc(100% - 1px) 33%,
+      100% 68%,
+      calc(100% - 0.6px) calc(100% - 1px),
+      87% calc(100% - 0.6px),
+      74% calc(100% - 1.4px),
+      57% 100%,
+      40% calc(100% - 0.5px),
+      29% calc(100% - 1.5px),
+      9% 100%,
+      1px calc(100% - 0.4px),
+      0.4px 74%,
+      1px 62%,
+      0.4px 37%,
+      1.6px 28%,
+      0 14%
+    );
+  }
+  .wabi-stock .backing {
+    transform: translate(2px, var(--curl));
+    background: linear-gradient(3deg, var(--shade), var(--pulp) 45%, var(--shade));
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hair) 30%, transparent);
+  }
+  .wabi-stock .skin {
+    background-color: var(--slip-paper);
+    background-image: linear-gradient(
+      86deg,
+      color-mix(in srgb, var(--pulp) 64%, transparent),
+      transparent 14%,
+      transparent 88%,
+      color-mix(in srgb, var(--pulp) 50%, transparent)
+    );
+    box-shadow:
+      inset 0 0 0 1px color-mix(in srgb, var(--hair) 25%, transparent),
+      inset 1px 1px var(--shine);
+  }
+  .wabi-stock .skin:before,
+  .wabi-stock .skin:after {
+    content: '';
+    position: absolute;
+    inset: 0;
+    background: var(--plate) repeat;
+    background-size: 196px 164px;
+  }
+  .wabi-stock .skin:before {
+    opacity: 0.7;
+    mix-blend-mode: overlay;
+    mask-image:
+      linear-gradient(90deg, #000, transparent 26%, transparent 76%, #000),
+      linear-gradient(0deg, #000, transparent 14%, transparent 85%, #000);
+  }
+  .wabi-stock .skin:after {
+    opacity: 0.094;
+    mix-blend-mode: normal;
+  }
+  &[data-issue-widget-variant='wabi-dark'] .wabi-stock .skin:after {
+    opacity: 0.085;
+  }
+  .wabi-stock .flecks {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0.52;
+  }
+  .wabi-stock .ear {
+    position: absolute;
+    left: -3.4px;
+    top: 1px;
+    width: 18px;
+    height: min(106px, 96%);
+    overflow: visible;
+    opacity: 0.87;
+  }
+  &[data-expanded='false'] .wabi-stock .ear {
+    width: 17px;
+    height: 29px;
+    left: -3px;
+  }
+  &:hover .flecks,
+  &:focus-within .flecks {
+    opacity: 0.88;
+  }
+}
 /* 侘寂侧题签：月份与读数共用首行，日期跨两栏。 */
 .issue-widget[data-issue-widget-variant^='wabi-'] {
   top: 14px;
+  --rubbing-ink: #a45b3c;
   --slip-paper: #f6efdf;
   --slip-ink: #332e25;
   --slip-clay: #85432a;
   --slip-hair: #77644a55;
 }
 .issue-widget[data-issue-widget-variant='wabi-dark'] {
+  --rubbing-ink: #d2906b;
   --slip-paper: #302d26;
-  --slip-ink: #eee3cd;
-  --slip-clay: #efa681;
+  --slip-ink: #f1e7d2;
+  --slip-clay: #ebb48d;
   --slip-hair: #e6d9bf55;
 }
 .issue-widget[data-issue-widget-variant^='wabi-'] {
@@ -11924,12 +12075,13 @@
     column-gap: 6px;
     align-items: center;
     padding: 28px 14px 18px;
-    background: repeating-linear-gradient(75deg, transparent 0 4px, #98734a09 4px 5px), var(--slip-paper);
+    background: transparent;
     color: var(--slip-ink);
-    border: 1px solid var(--slip-hair);
+    border: 1px solid transparent;
     border-radius: 2px;
-    box-shadow: 2px 3px var(--slip-hair), 0 6px 16px #281b1026;
-    font-family: Georgia, SimSun, serif;
+    box-shadow: none;
+    font-family: var(--book);
+    font-variant-numeric: lining-nums tabular-nums;
     max-height: var(--wabi-panel-max-height, 100%);
     overflow-x: hidden;
     scroll-padding: 10px;
@@ -12054,7 +12206,10 @@
     display: block;
     width: 136px;
     height: 22px;
-    color: var(--slip-clay);
+    mask-image: url('./slip/porous.png');
+    mask-mode: luminance;
+    mask-size: 128px 72px;
+    color: var(--rubbing-ink);
     opacity: .9;
     pointer-events: none;
   }
@@ -12110,14 +12265,14 @@
     display: flex;
     gap: 4px;
     color: var(--month-soft);
-    font: 12px/1 Georgia, SimSun, serif;
+    font: 12px/1 var(--book);
   }
   &[data-calendar-only] {
     .issue-widget-panel { grid-template-columns: minmax(0, 1fr); padding-top: 14px; }
     .issue-widget-panel > .issue-clock-wabi-rubbing-art {
       width: 54%;
       height: 15px;
-      margin: 0 0 3px;
+      margin: 0 0 3px -18px;
       opacity: .7;
     }
     .issue-calendar-header {
@@ -12171,15 +12326,14 @@
     --shade: #d8c7aa;
     --shine: #fff9ec;
     --shadow: #43280526;
-    --moss: #586d42;
+    --moss: var(--slip-moss);
     --month-ink: var(--slip-ink);
-    --month-soft: #766957;
+    --month-soft: #706350;
   }
   &[data-issue-widget-variant='wabi-dark'] .issue-calendar-header {
     --shade: #564b3e;
     --shine: #ffeac0;
     --shadow: #0007;
-    --moss: #bfd29b;
     --month-ink: #f1e7d2;
     --month-soft: #b1a690;
   }
@@ -12204,12 +12358,15 @@
     &:disabled::before { display: none; }
     &:focus-visible { outline: 1.6px solid var(--moss); outline-offset: 0; border-radius: 2px; }
   }
-  .issue-widget-rule { grid-column: 1 / -1; border-top: 2px dashed var(--slip-hair); margin: 10px 0; }
+  .issue-widget-panel > .issue-clock-wabi-rubbing-art {
+    grid-column: 1 / -1;
+    margin: 4px 0 0 -18px;
+  }
   .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; row-gap: 2px; }
   .issue-calendar-weekday { color: inherit; border-bottom: 1px solid var(--slip-hair); padding-bottom: 5px; }
-  .issue-calendar { --soft: #766957; --wash: #be603424; --moss: #586d42; }
+  .issue-calendar { --soft: #706350; --wash: #be603424; --moss: var(--slip-moss); }
   &[data-issue-widget-variant='wabi-dark'] .issue-calendar {
-    --soft: #b1a690; --wash: #d8905936; --moss: #bfd29b;
+    --soft: #b1a690; --wash: #d8905936;
   }
   .issue-calendar-empty { text-align: center; color: var(--soft); font-size: 12px; }
   .issue-calendar-day {
@@ -12218,7 +12375,7 @@
     position: relative;
     display: grid;
     place-items: center;
-    font: 430 14px/1 "Source Serif 4", "Times New Roman", serif;
+    font: 430 14px/1 var(--book);
     font-variant-numeric: lining-nums tabular-nums;
     color: var(--soft);
     background: none;
@@ -12282,22 +12439,23 @@
 .issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-capsule {
   height: 32px;
   position: relative;
-  width: 88px;
+  width: var(--mini-width);
   justify-content: center;
   padding: 0 6px 0 10px;
   gap: 6px;
   border-radius: 2px;
-  border-color: var(--slip-hair);
-  background: repeating-linear-gradient(75deg, transparent 0 4px, color-mix(in srgb, var(--slip-hair) 4%, transparent) 4px 5px), var(--slip-paper);
+  border-color: transparent;
+  background: transparent;
   color: var(--slip-ink);
-  box-shadow: 2px 2px var(--slip-hair), 0 5px 12px color-mix(in srgb, var(--slip-hair) 15%, transparent);
-  font: bold 19px/1 "Times New Roman", serif;
+  box-shadow: none;
+  font: bold 19px/1 var(--book);
 
   .issue-clock-wabi-rubbing-art {
     position: absolute;
     left: 1px;
     bottom: 0;
     width: 37px;
+    mask-size: 60px 36px;
     height: 7px;
     margin: 0;
     opacity: .85;
@@ -12307,15 +12465,11 @@
 }
 
 .issue-widget[data-issue-widget-variant^='wabi-'][data-calendar-only] .issue-widget-capsule {
-  width: 44px;
   padding: 0;
   .calcut { width: 19px; height: 19px; }
   .issue-clock-wabi-rubbing-art { width: 22px; bottom: 1px; }
 }
 
-.issue-widget[data-issue-widget-variant^='wabi-'][data-clock-only='true'] .issue-widget-capsule {
-  width: 64px;
-}
 
 .issue-widget[data-issue-widget-variant^='wabi-'] .issue-widget-panel::-webkit-scrollbar {
   width: 4px;

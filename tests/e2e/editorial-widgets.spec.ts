@@ -1214,13 +1214,24 @@ test.describe('@editorial-t02 杂志编辑式期号日历单开', () => {
         '08'
       )
       expect(monthFonts.reduce((count, font) => count + font.glyphCount, 0)).toBeGreaterThan(0)
-      expect(monthFonts, '月份实际平台字形应与原型 A 一致').toContainEqual(
-        expect.objectContaining({
-          familyName: 'Noto Serif SC',
-          postScriptName: 'Noto-Serif-SC',
-          isCustomFont: false
-        })
-      )
+      if (monthFonts.some((font) => font.familyName === 'Noto Serif SC')) {
+        expect(monthFonts, '月份实际平台字形应与原型 A 一致').toContainEqual(
+          expect.objectContaining({
+            familyName: 'Noto Serif SC',
+            postScriptName: 'Noto-Serif-SC',
+            isCustomFont: false
+          })
+        )
+      } else {
+        // 原型 A 的平台首选是 Noto Serif SC；CI Windows 镜像未安装时按声明回退到 Georgia。
+        expect(monthFonts, '缺少 Noto Serif SC 时应回退到声明的 Georgia').toContainEqual(
+          expect.objectContaining({
+            familyName: 'Georgia',
+            postScriptName: 'Georgia-Italic',
+            isCustomFont: false
+          })
+        )
+      }
       const monthNumber = calendar.getByText('08', { exact: true })
       const monthName = calendar.getByText('AUGUST', { exact: true })
       const monthTypography = await monthNumber.evaluate((node) => {

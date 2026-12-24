@@ -11945,6 +11945,7 @@
     --hair: #77644a;
     --shine: #fff9ec;
     --shadow: #43280526;
+    --shadow-rest: #43280513;
     --mineral: #ac733f;
     --plate: url('./slip/kozo.png');
   }
@@ -11954,6 +11955,7 @@
     --hair: #cfb995;
     --shine: #ffeac0;
     --shadow: #0007;
+    --shadow-rest: rgba(0, 0, 0, 0.233333);
     --mineral: #f5bb78;
     --plate: url('./slip/sumi.png');
   }
@@ -11964,7 +11966,12 @@
     height: 32px;
   }
   .wabi-stock {
-    filter: drop-shadow(0 1px 1px var(--shadow)) drop-shadow(-2px 5px 7px var(--shadow));
+    --slip-shadow: var(--shadow);
+    filter: drop-shadow(0 1px 1px var(--slip-shadow)) drop-shadow(-2px 5px 7px var(--slip-shadow));
+  }
+  &[data-expanded='true']:not(:hover) .wabi-stock {
+    /* Chromium interpolates mixed color-mix() and hex drop-shadows through orange. */
+    --slip-shadow: var(--shadow-rest);
   }
   &:has(.issue-widget-capsule:active) .wabi-stock {
     filter: drop-shadow(0 1px 1px var(--shadow));

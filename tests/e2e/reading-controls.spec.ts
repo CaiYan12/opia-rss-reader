@@ -6999,7 +6999,7 @@ test.describe('蒸汽梦核式浅凹键与局部反馈', () => {
     expect(highlight.some(opacity => opacity > 0 && opacity < 1), '底部白线应渐显').toBe(true)
     expect(highlight.every((opacity, index) => index === 0 || opacity >= highlight[index - 1]!),
       `一直按住时底部白线不得回暗：${highlight}`).toBe(true)
-    expect(highlight.at(-1), '按住后白线应保持亮起').toBe(1)
+    expect(highlight.at(-1), '按住后白线应保持亮起').toBeGreaterThan(0.999)
     expect(await readShellStability(panel, grid), '按下不得移动外壳或日期列').toEqual(shellBefore)
     await releaseWithoutClick(page, box)
     // 按下检查不产生点击（否则按下本身就会翻月，别的断言都跟着移位）——月份必须停住

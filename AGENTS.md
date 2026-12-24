@@ -14,6 +14,10 @@ Windows 桌面 RSS 阅读器，使用 Electron + React + TypeScript。主进程�
 6. 通用组件使用主题 token（`tailwind.config.js` 映射的 CSS 变量），不内嵌硬编码颜色／样式值。风格 CSS 的作用域、材质色和滚动条例外见 UI 参考；不借局部改版改变共享默认行为。
 7. 保持最小变更，不重构无关代码；区分 workaround 与 fix。调整依赖前先读版本约束及原因。
 
+## 发行附件约定
+
+- 当前处于 `0.x.x` 测试阶段，GitHub Release 只上传两个附件：`OpiaRSSReader-v<version>-portable.exe` 和 `OpiaRSSReader-v<version>-win32-x64.zip`，不附加其他文件。
+
 ## 用户前台与资料保护
 
 - 验证优先 headless、隐藏窗口或后台方式；需要显示／聚焦窗口、OS 键鼠操作或停止用户进程时，先说明具体原因并协调取得授权。

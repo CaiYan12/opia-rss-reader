@@ -30,7 +30,9 @@
       "output": "build"
     },
     "files": [
-      "out/**",
+      "out/main/**",
+      "out/preload/**",
+      "out/renderer/**",
       "plugins/**",
       "resources/**"
     ],

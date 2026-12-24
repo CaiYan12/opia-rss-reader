@@ -27,6 +27,7 @@
 - **build.ps1 含中文注释，必须保持 UTF-8 with BOM**：`powershell.exe`（5.1）对无 BOM 文件按 GBK 误读中文注释导致语法损坏（`Unexpected token '}'`）；pwsh 7 无此问题，验证脚本须用 `powershell -File build.ps1` 实测。
 - electron-builder 下载 Electron zip 偶发 TLS 断连（CN 网络）：命令级设 `ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/` 与 `ELECTRON_BUILDER_BINARIES_MIRROR=https://npmmirror.com/mirrors/electron-builder-binaries/` 重试即可，勿写入项目配置。
 - build.ps1 已自动化发行：构建前清理 build/release 全部旧产物，构建后自动在 `release/` 生成三形态（`{name}-v{ver}-win32-x64\` 解包目录 + `.zip` + `-portable.exe`），命名跟随 electron-builder 产物规则。**三形态统一带 `v` 前缀（2026-09-24 起）**，四处同步：`package.json` 的 `portable.artifactName`、`build.ps1` 的 `$releaseBase`、`build.bat` 的 `DST` 与 portable 复制判断、README 产物表。
+- **发行构建的打包范围**：`package.json` 的 `build.files` 只纳入 `out/main/**`、`out/preload/**`、`out/renderer/**`、`plugins/**`、`resources/**`，不得把整个 `out/**` 放回打包范围。`out/` 是被忽略的本地证据目录；2026-12-24 根工作树构建曾把其中的截图、日志和测试资料打进 `app.asar`，该 255 MB 产物已弃用且未上传。正式发行仍建议从干净索引副本构建，并核对最终 `app.asar` 不含本地证据目录。
 
 ## 窗口行为事实（Windows 实测）
 

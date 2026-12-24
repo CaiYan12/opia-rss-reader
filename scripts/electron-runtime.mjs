@@ -56,7 +56,9 @@ function runCheck() {
   if (!result.ok) {
     console.error('Electron runtime check failed:')
     for (const error of result.errors) console.error(`- ${error}`)
-    console.error('Restore dependencies with npm ci, then run npm.cmd rebuild electron if needed.')
+    console.error(
+      'Restore dependencies with npm ci, then run "node node_modules/electron/install.js" to download the Electron runtime.'
+    )
     process.exitCode = 1
     return
   }

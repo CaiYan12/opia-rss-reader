@@ -47,7 +47,7 @@
 
 **Windows 工作树清理**：先用 `scripts/cleanup-worktree.ps1 -AuditRoot <工作树父目录>` 只读盘点注册工作树、未注册仓库候选和链接目标。再用 `scripts/cleanup-worktree.ps1 -WorktreePath <绝对路径> -WhatIf` 预检单个目标，检查输出后再执行同一命令并确认。脚本只接受已注册、非 main、内容干净的工作树。除指向已注册 main 依赖目录的根级 `node_modules` junction 外，遇到未跟踪／忽略内容、实体 `node_modules` 或任何未识别 reparse point 都会停止。脚本先拆除已核验的 junction，再以非 force 模式移除工作树，并复核主依赖与 Electron 运行时。`-DeleteBranch` 可选，使用 `git branch -d`，未合并分支会保留。不要绕过检查使用 `git worktree remove --force`。
 
-历史事故说明：Git 递归移除工作树曾穿透 junction 并清空主检出的 `node_modules`。孤儿工作树也可能持有 junction，所以清理前要只读检查工作树父目录的 reparse point。恢复依赖时运行 `npm ci` 和 `npm run check:electron-runtime`。运行时检查失败后再尝试 `npm.cmd rebuild electron`，并在检查通过后启动应用。若下载受阻，可为当前命令设置已确认可达的 Electron 镜像，不写入项目配置。此前出现过 Low 完整性标签导致 Electron GUI 初始化失败，重装或手动解压后按 [Windows 运行参考](windows-runtime.md) 检查 Electron 与 GPU DLL 标签。Node 模式版本输出不能替代真实 GUI 启动验收。
+历史事故说明：Git 递归移除工作树曾穿透 junction 并清空主检出的 `node_modules`。孤儿工作树也可能持有 junction，所以清理前要只读检查工作树父目录的 reparse point。恢复依赖时运行 `npm ci`；Electron 43 不在安装阶段下载运行时，需再运行 `node node_modules/electron/install.js`（或首次使用 Electron CLI 触发懒下载），然后运行 `npm run check:electron-runtime`，检查通过后再启动应用。`npm.cmd rebuild electron` 不会下载缺失的运行时，不要把它当作修复。若下载受阻，可为当前命令设置已确认可达的 Electron 镜像，不写入项目配置。此前出现过 Low 完整性标签导致 Electron GUI 初始化失败，重装或手动解压后按 [Windows 运行参考](windows-runtime.md) 检查 Electron 与 GPU DLL 标签。Node 模式版本输出不能替代真实 GUI 启动验收。
 
 ## 报告
 

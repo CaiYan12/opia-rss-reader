@@ -10,7 +10,7 @@ set "ELECTRON_RUN_AS_NODE="
 rem Check the installed Electron binary before stopping any previous app instance.
 call npm run check:electron-runtime
 if errorlevel 1 (
-    echo [start] Restore dependencies with npm ci, then run npm.cmd rebuild electron if needed.
+    echo [start] Restore dependencies with npm ci, then run: node node_modules\electron\install.js
     echo.
     echo [start] press any key to close ...
     pause >nul

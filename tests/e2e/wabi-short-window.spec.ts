@@ -51,39 +51,20 @@ test.describe('Wabi short window', () => {
     await page.evaluate(() => document.fonts.ready.then(() => true))
   }
 
-  test('长时区短窗在减少动效下切换亮暗，保留今天与当前期号并可到达第六周', async ({ page }, testInfo) => {
-    await loadShortWindow(page, 'system', 'both')
-    const tab = activeTab(page)
-    const panel = tab.locator('.issue-widget-panel')
-    const today = panel.getByRole('button', { name: '2027年8月2日，今天，可读，当前期号' })
-    const last = panel.getByRole('button', { name: '2027年8月31日，可读' })
-    for (const side of ['dark', 'light']) {
-      await page.evaluate(dark => {
-        window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: dark }))
-      }, side === 'dark')
-      await expect(tab.locator('[data-juya-variant="wabi-' + side + '"]')).toBeVisible()
-      await expect(panel).toContainText('America/North_Dakota/New_Salem')
-      await expect(today).toHaveAttribute('aria-current', 'date')
-      await expect(today).toHaveAttribute('aria-pressed', 'true')
-      await page.keyboard.press('Tab')
-      await today.focus()
-      await expect(today).toBeFocused()
-      await expect(today).toHaveCSS('outline-style', 'solid')
-      expect(await panel.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
-      await page.screenshot({ path: testInfo.outputPath(side + '-today.png') })
-      await today.press('Tab')
-      await page.keyboard.press('Tab')
-      await page.keyboard.press('Tab')
-      await expect(last).toBeFocused()
-      await expect(last).toBeInViewport({ ratio: 1 })
-      await page.screenshot({ path: testInfo.outputPath(side + '-last.png') })
-    }
-  })
-
   for (const side of ['light', 'dark'] as const) {
-    for (const mode of ['both', 'calendar'] as const) {
-      test('keeps ' + mode + ' independently scrollable and keyboard reachable in ' + side, async ({ page }) => {
-        await loadShortWindow(page, side, mode)
+    for (const mode of ['both', 'calendar', 'system-both'] as const) {
+      test('keeps ' + mode + ' independently scrollable and keyboard reachable in ' + side, async ({ page }, testInfo) => {
+        if (mode === 'system-both') {
+          await loadShortWindow(page, 'system', 'both')
+          for (const target of side === 'dark' ? ['dark'] : ['dark', 'light']) {
+            await page.evaluate(dark => {
+              window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: dark }))
+            }, target === 'dark')
+            await expect(activeTab(page).locator('[data-juya-variant="wabi-' + target + '"]')).toBeVisible()
+          }
+        } else {
+          await loadShortWindow(page, side, mode)
+        }
         const tab = activeTab(page)
         const root = tab.locator('.issue-widget')
         const panel = tab.locator('.issue-widget-panel')
@@ -98,7 +79,7 @@ test.describe('Wabi short window', () => {
         await expect(lastDay).toBeVisible()
         await expect(panel).toHaveCSS('overflow-y', 'auto')
 
-        if (mode === 'both') await expect(panel.locator('.issue-clock-wabi-zone')).toContainText('America/North_Dakota/New_Salem')
+        if (mode !== 'calendar') await expect(panel.locator('.issue-clock-wabi-zone')).toContainText('America/North_Dakota/New_Salem')
         await scroller.evaluate(node => { node.scrollTop = 820 })
         await expect(backToTop).toHaveAttribute('data-visible', 'true')
         const geometry = () => panel.evaluate(node => {
@@ -151,6 +132,12 @@ test.describe('Wabi short window', () => {
           for (const control of path) {
             await page.keyboard.press(key)
             await expect(control).toBeFocused()
+            if (mode === 'system-both' && key === 'Tab' && (control === days[0] || control === lastDay)) {
+              await expect(days[0]).toHaveAttribute('aria-current', 'date')
+              await expect(days[0]).toHaveAttribute('aria-pressed', 'true')
+              expect(await panel.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+              await page.screenshot({ path: testInfo.outputPath(control === lastDay ? 'last.png' : 'today.png') })
+            }
             const frame = await control.evaluate(node => {
               const box = node.getBoundingClientRect()
               const surface = node.closest('.issue-widget-panel')!

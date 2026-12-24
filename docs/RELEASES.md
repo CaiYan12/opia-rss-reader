@@ -4,6 +4,19 @@
 
 现行发版流程见 `README.md`（`build.bat` / `build.ps1`）与 [Windows 运行与构建参考](agents/windows-runtime.md)；历史环境结论须先在当前检出核查。
 
+## v0.2.3（2026-12-24）
+
+在 v0.2.2 的阅读小组件基础上，为八套橘鸦定制阅读风格分别实现亮暗专属的小组件外观与交互，保留本地时钟、期号日历、换期、单开／双开与收起、键盘操作及减少动效。全部主题的小组件已由用户手动验收。 [GitHub Release](https://github.com/CaiYan12/opia-rss-reader/releases/tag/v0.2.3)
+
+- 轻量标签 `v0.2.3` 指向 `e800603e8232f4bd2f6309a1c15cfe684076c7ae`，应用版本 `0.2.3`；`OpiaRSSReader-v0.2.3-portable.exe` 的 PE `FileVersion`／`ProductVersion` 均为 `0.2.3`，解压版 `Opia RSS Reader.exe` 为 `0.2.3`／`0.2.3.0`，两者 Authenticode 均为 `NotSigned`。 [提交](https://github.com/CaiYan12/opia-rss-reader/commit/e800603e8232f4bd2f6309a1c15cfe684076c7ae)
+- `OpiaRSSReader-v0.2.3-portable.exe` 为 96,349,337 字节，SHA256 为 `add4efa0d386d645c4273171e36a57c5288ac207f77533e2aaae2573cb915541`。
+- `OpiaRSSReader-v0.2.3-win32-x64.zip` 为 143,907,571 字节，SHA256 为 `de070aca6d3cee33ab70a4f0f53d571626e1c807723bf78589521d279da1446f`。ZIP 保留 en-US 与 zh-CN；解压目录与便携版实际解出的 `resources/app.asar` SHA256 均为 `34cdd75a4d6c0d742b2ae75bef09e74b04492be879ac4d8ce7aa8cbc29f6eb28`。
+- 最终提交 `e800603` 上运行 `npm run verify` 退出 0：29 个文件 753 项单测、517 项 E2E、nocturne 暗亮对比度审计与亮暗各 5 张归档逐字节比对通过。日志在 `.scratch/release-v0.2.3/verify.log`。
+- 发行构建在 HEAD 的干净索引副本中、使用独立依赖执行 `build.bat` 退出 0。根工作树首次构建把忽略的 `out/` 本地证据打进 `app.asar`（255,359,258 字节），产物已弃用；最终干净构建的 `app.asar` 为 36,853,868 字节，便携版与解压版来自同一构建。
+- 用隐藏 Windows 桌面与独立 `--user-data-dir` 实际启动最终便携版及 ZIP 解压后的程序：两者均从打包的 `app.asar` 加载渲染页，运行时标识 `opia-rss-reader/0.2.3`、Electron `43.4.1`；经真实 preload／IPC 调用 `settingsGet`、`settingsSet`、再次 `settingsGet`，`uiZoom` 从 1 改为 1.1 并写入隔离资料目录，真实个人资料目录未被写入。未做 OS 前台视觉复验。
+- GitHub 附件仅上述两个，大小、状态及 SHA256 与本地一致；两个无凭据下载地址的 range 请求均返回 HTTP 206，Release 为 Latest。
+- GitHub Actions run [51584603999](https://github.com/CaiYan12/opia-rss-reader/actions/runs/51584603999) 在 `Check Electron runtime installation` 失败：`npm ci` 后 Electron runtime 文件缺失，未进入测试；本地全量验证结果如上，CI 依赖安装问题待后续单独处理。
+
 ## v0.2.2（2026-12-04）
 
 移植橘鸦期号日历及换期滚动位置恢复、阅读小组件设置和本地时钟。缩放控件支持普通滚轮，回顶按钮新增退场淡出并遵循系统减少动效设置。 [GitHub Release](https://github.com/CaiYan12/opia-rss-reader/releases/tag/v0.2.2)
@@ -97,5 +110,6 @@ v0.2.1 的重发构建（r1），收 v0.2.1 之后的 nocturne 双端补完：�
 | nocturne 暗侧星尘夜空 + 亮侧破晓（封版）+ 本机打包标签修复 | 2026-10-31 | 随 v0.2.1r1 发布；详见 `docs/STYLE-WORKLOG.md` 与 Windows 运行参考 |
 | 橘鸦定制阅读期号页脚恢复 | 2026-11-28 | 随 v0.2.1r2 发布 |
 | 橘鸦期号日历、阅读小组件和本地时钟，缩放与回顶改进 | 2026-12-03 | 随 v0.2.2 发布 |
+| 八风格橘鸦阅读小组件 | 2026-12-24 | 随 v0.2.3 发布 |
 
 当前无未发版批次。

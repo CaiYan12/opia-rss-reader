@@ -2,11 +2,11 @@ import { expect, test, type Page } from '@playwright/test'
 import { activeTab, loadApp, openFirstArticle } from './setup'
 import { juyaArticle } from './helpers'
 import { DEFAULT_SETTINGS } from '../../src/shared/types'
-type Side = 'light' | 'dark'
+type Side = 'light' | 'dark' | 'system'
 
 test.use({ launchOptions: { ignoreDefaultArgs: ['--hide-scrollbars'] } })
 
-test.describe('Wabi short window ticket 06', () => {
+test.describe('Wabi short window', () => {
   test.use({ timezoneId: 'America/North_Dakota/New_Salem' })
 
   function shortWindowIssue(date: string): ReturnType<typeof juyaArticle> {
@@ -47,9 +47,38 @@ test.describe('Wabi short window ticket 06', () => {
       }
     })
     await openFirstArticle(page)
-    await expect(activeTab(page).locator('.juya-root[data-juya-variant="wabi-' + side + '"]')).toBeVisible()
+    await expect(activeTab(page).locator('.juya-root[data-juya-variant="wabi-' + (side === 'system' ? 'light' : side) + '"]')).toBeVisible()
     await page.evaluate(() => document.fonts.ready.then(() => true))
   }
+
+  test('长时区短窗在减少动效下切换亮暗，保留今天与当前期号并可到达第六周', async ({ page }, testInfo) => {
+    await loadShortWindow(page, 'system', 'both')
+    const tab = activeTab(page)
+    const panel = tab.locator('.issue-widget-panel')
+    const today = panel.getByRole('button', { name: '2027年8月2日，今天，可读，当前期号' })
+    const last = panel.getByRole('button', { name: '2027年8月31日，可读' })
+    for (const side of ['dark', 'light']) {
+      await page.evaluate(dark => {
+        window.dispatchEvent(new CustomEvent('opia-test-system-theme', { detail: dark }))
+      }, side === 'dark')
+      await expect(tab.locator('[data-juya-variant="wabi-' + side + '"]')).toBeVisible()
+      await expect(panel).toContainText('America/North_Dakota/New_Salem')
+      await expect(today).toHaveAttribute('aria-current', 'date')
+      await expect(today).toHaveAttribute('aria-pressed', 'true')
+      await page.keyboard.press('Tab')
+      await today.focus()
+      await expect(today).toBeFocused()
+      await expect(today).toHaveCSS('outline-style', 'solid')
+      expect(await panel.evaluate(el => el.getAnimations({ subtree: true }).length)).toBe(0)
+      await page.screenshot({ path: testInfo.outputPath(side + '-today.png') })
+      await today.press('Tab')
+      await page.keyboard.press('Tab')
+      await page.keyboard.press('Tab')
+      await expect(last).toBeFocused()
+      await expect(last).toBeInViewport({ ratio: 1 })
+      await page.screenshot({ path: testInfo.outputPath(side + '-last.png') })
+    }
+  })
 
   for (const side of ['light', 'dark'] as const) {
     for (const mode of ['both', 'calendar'] as const) {

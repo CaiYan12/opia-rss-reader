@@ -12076,6 +12076,7 @@
   top: 14px;
   --rubbing-ink: #a45b3c;
   --slip-soft: #6b5e4b;
+  --slip-weekday: #766957;
   --slip-paper: #f6efdf;
   --slip-ink: #332e25;
   --slip-clay: #85432a;
@@ -12084,6 +12085,7 @@
 .issue-widget[data-issue-widget-variant='wabi-dark'] {
   --rubbing-ink: #d2906b;
   --slip-soft: #b9ae98;
+  --slip-weekday: #b1a690;
   --slip-paper: #302d26;
   --slip-ink: #f1e7d2;
   --slip-clay: #ebb48d;
@@ -12095,7 +12097,7 @@
     grid-template-columns: minmax(0, 1fr) 56px;
     column-gap: 6px;
     align-items: center;
-    padding: 28px 14px 18px;
+    padding: 31px 14px 20px;
     background: transparent;
     color: var(--slip-ink);
     border: 1px solid transparent;
@@ -12236,7 +12238,7 @@
   }
   &[data-clock-only='true'] .issue-widget-panel {
     grid-template-columns: minmax(0, 1fr);
-    padding-bottom: 0;
+    padding-bottom: 8px;
   }
   &[data-clock-only='true'] .issue-clock-wabi {
     grid-column: 1;
@@ -12257,7 +12259,7 @@
     display: block;
     width: 78%;
     height: 19px;
-    margin: 7px 0 0 -18px;
+    margin: 9px 0 0 -18px;
     overflow: hidden;
   }
   &[data-clock-only='true'] .issue-clock-wabi-rubbing > .issue-clock-wabi-rubbing-art {
@@ -12289,7 +12291,7 @@
     font: 12px/1 var(--book);
   }
   &[data-calendar-only] {
-    .issue-widget-panel { grid-template-columns: minmax(0, 1fr); padding-top: 14px; }
+    .issue-widget-panel { grid-template-columns: minmax(0, 1fr); padding-top: 13px; }
     .issue-widget-panel > .issue-clock-wabi-rubbing-art {
       width: 54%;
       height: 15px;
@@ -12383,8 +12385,16 @@
     grid-column: 1 / -1;
     margin: 4px 0 0 -18px;
   }
-  .issue-calendar-grid { grid-column: 1 / -1; font-size: 14px; row-gap: 2px; }
-  .issue-calendar-weekday { color: inherit; border-bottom: 1px solid var(--slip-hair); padding-bottom: 5px; }
+  .issue-calendar > .issue-calendar-grid { grid-column: 1 / -1; margin-top: 3px; font-size: 14px; row-gap: 2px; }
+  .issue-calendar-weekday {
+    display: grid;
+    place-items: center;
+    height: 29px;
+    margin-bottom: 4px;
+    font-size: 12px;
+    color: var(--slip-weekday);
+    border-bottom: 1px solid var(--slip-hair);
+  }
   .issue-calendar { --soft: var(--slip-soft); --wash: #be603424; --moss: var(--slip-moss); }
   &[data-issue-widget-variant='wabi-dark'] .issue-calendar {
     --wash: #d8905936;

@@ -4,15 +4,15 @@
 
 ## 选择检查
 
-- 产品代码改变后，按项目标准运行 `npm run verify`，局部迭代先用相关单测／E2E。实现子票的定向检查与收口票的全量检查由控制者分工，避免代理各跑一遍全量。
+- 产品代码改变后，按项目标准运行 `npm run verify`，局部迭代先用相关单测／E2E。实现子票的定向检查与收口票的全量检查由控制者分工，避免代理各跑一遍全量。核心主流程可用 `npm run test:e2e:core` 定向；按钮、色阶、小组件细节与逐风格视觉用 `npm run test:e2e:extended` 定向。
 - 纯文档导航或措辞变化，确认没有改变产品、测试／夹具、构建配置及环境后，只运行文档引用检查与会读取这些文档的现有守卫。不要为了文档变更启动应用。
 - 主进程行为变化需检查真实运行日志。浏览器 `window.opia` 桩只证明渲染层；真实进程与资料隔离见下文。
 - 影响渲染的 CSS 取值改变后，先运行 `scripts/nocturne-visual-walkthrough.mjs` 写入模式，再运行归档验证；只有 `--verify` 会比对而不会更新文件。无关风格的归档发生变化时先查原因，不直接接受新基线。
-- 本地 `verify` 包含机器相关归档字节比对，CI 的 `verify:ci` 按 workflow 跳过它；两者证明范围分别报告。既有 nocturne 归档不能证明所有风格逐字节不变。
+- 本地 `verify` 是完整发布前门：全量 E2E、nocturne 视觉走查与机器相关归档字节比对。远端 CI 的 `verify:ci` 只跑 typecheck、单元测试、`test:e2e:core` 核心功能 E2E 与解析式对比度审计；不跑 extended 细节／视觉 E2E，也不跑归档逐字节比对。**CI 绿灯不能代替本地 `npm run verify`**；两者证明范围分别报告。既有 nocturne 归档不能证明所有风格逐字节不变。
 
 ## 共享小组件与基线对照
 
-改动 `IssueWidget.tsx`、`IssueCalendar.tsx`、`IssueClock.tsx` 或共享阅读 CSS 时，将 `npm run test:e2e:widgets:shared` 放入当票定向验证。`@shared-widget` 用例随常规 E2E 自动执行。快速集覆盖对齐、阴影、开合、缩放、月份、键盘、日期切换与长时区，不能代替收口验证。
+改动 `IssueWidget.tsx`、`IssueCalendar.tsx`、`IssueClock.tsx` 或共享阅读 CSS 时，将 `npm run test:e2e:widgets:shared` 放入当票定向验证。`@shared-widget` 用例位于 `reading-controls.spec.ts`（本地 extended 集），不在远端 CI 核心集；本地 `npm run verify` 与 `npm run test:e2e` 仍会自动执行。快速集覆盖对齐、阴影、开合、缩放、月份、键盘、日期切换与长时区，不能代替收口验证。
 
 出现跨风格失败时用 [README 的对照命令](../../README.md#测试) 运行同一组用例。基线通过而候选失败才有本轮回归证据。两端都失败时核对断言、错误与运行条件一致后才可称基线已有同一失败。仅候选失败且无可比基线时原因待查。修复后通过只证明当前复测。跳过、环境错误和测试不兼容均不能用于归因。
 

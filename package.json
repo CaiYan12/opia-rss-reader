@@ -8,10 +8,13 @@
     "dev": "electron-vite dev",
     "start": "electron-vite preview",
     "check:electron-runtime": "node scripts/electron-runtime.mjs",
-    "build": "electron-vite build && electron-builder",
+    "check:release-artifacts": "node scripts/check-release-artifacts.mjs",
+    "build": "electron-vite build && electron-builder && node scripts/check-release-artifacts.mjs",
     "build:dir": "electron-vite build",
     "test": "vitest run",
     "test:e2e": "npm run build:dir && playwright test",
+    "test:e2e:core": "npm run build:dir && playwright test --config playwright.core.config.ts",
+    "test:e2e:extended": "npm run build:dir && playwright test --config playwright.extended.config.ts",
     "test:e2e:widgets:shared": "npm run build:dir && playwright test reading-controls.spec.ts --grep @shared-widget",
     "test:e2e:compare": "node scripts/compare-e2e.mjs",
     "typecheck": "tsc --noEmit",
@@ -20,7 +23,7 @@
     "probe:widgets": "npm run build:dir && node scripts/widget-probe.mjs",
     "archive:widgets": "node scripts/archive-widgets.mjs",
     "verify": "npm run typecheck && npm run test && npm run test:e2e && npm run verify:nocturne",
-    "verify:ci": "npm run typecheck && npm run test && npm run test:e2e && node scripts/nocturne-contrast-audit.mjs",
+    "verify:ci": "npm run typecheck && npm run test && npm run test:e2e:core && node scripts/nocturne-contrast-audit.mjs",
     "verify:nocturne": "node scripts/nocturne-contrast-audit.mjs && node scripts/nocturne-visual-walkthrough.mjs --verify && node scripts/nocturne-light-walkthrough.mjs --verify"
   },
   "build": {
@@ -56,6 +59,7 @@
     "zustand": "^5.0.15"
   },
   "devDependencies": {
+    "@electron/asar": "^3.4.1",
     "@playwright/test": "^1.62.1",
     "@types/node": "^26.2.0",
     "@types/react": "^19.2.18",

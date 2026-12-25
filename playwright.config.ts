@@ -14,6 +14,8 @@ export default defineConfig({
   timeout: 30000,
   // CI 的共享 runner 偶发帧率抖动；只给 CI 一次重试，本地仍为 0。
   retries: process.env.CI ? 1 : 0,
+  // CI 核心集使用满 4 个 vCPU；本地仍交给 Playwright 自动选择。
+  workers: process.env.CI ? 4 : undefined,
   use: {
     viewport: { width: 1280, height: 800 },
     actionTimeout: 8000,

@@ -58,7 +58,7 @@ npm run dev
 
 流程：
 
-1. 调用 `build.ps1` 完成 electron-vite + electron-builder 生产构建 → `build/OpiaRSSReader-v<version>-portable.exe`
+1. 调用 `build.ps1` 完成 electron-vite + electron-builder 生产构建 → `build/OpiaRSSReader-v<version>-portable.exe`；`npm run build` 结束自动执行 `scripts/check-release-artifacts.mjs`，校验 `app.asar` 只含运行时白名单，发现本地证据或多余文件即失败
 2. 精简 locales（仅保留 en-US / zh-CN）、删除残留 `default_app.asar` 与 `.pdb` 调试符号
 3. 组装完整可运行 app 到 `release/`，并生成 zip 与 portable exe
 
@@ -93,14 +93,16 @@ powershell -File build.ps1 -Run   # 构建并启动，tail 启动日志
 npm run verify      # = typecheck + vitest + Playwright + 对比度审计 + 归档逐字节比对
 ```
 
-CI 跑 `npm run verify:ci`：同一条链路，但跳过归档逐字节比对 —— 归档截图依赖本地字体与渲染环境，跨机器不可能逐字节一致（2026-10-22 CI 首跑实证 5 张全不一致）。本地仍用 `npm run verify` 锁死归档。
+CI 只跑核心回归 `npm run verify:ci`：typecheck + vitest + 核心功能 E2E + 解析式对比度审计。按钮/色阶/小组件细节、Wabi/Editorial 排印、各风格报头几何等扩展 E2E 留在本地；归档截图依赖本地字体与渲染环境，也不在远端跑。**发布前仍须在本地运行完整 `npm run verify`。**
 
 分项跑：
 
 ```powershell
 npm run typecheck   # tsc --noEmit
 npm test            # vitest 单元测试（解析器等纯逻辑，tests/unit）
-npm run test:e2e    # Playwright 渲染层端到端（先自动 build:dir，驱动 out/renderer + window.opia 内存桩）
+npm run test:e2e          # 全量 Playwright E2E（先自动 build:dir，驱动 out/renderer + window.opia 内存桩）
+npm run test:e2e:core     # 远端 CI 核心集：主流程、导航、设置、标签、缩放、Mini、图片放大、字体随包
+npm run test:e2e:extended # 本地细节/视觉集：按钮、色阶、小组件、Wabi/Editorial、各风格报头几何等
 npm run test:e2e:widgets:shared
 npm run test:e2e:compare -- HEAD reading-controls.spec.ts '@shared-widget'
 npm run verify:nocturne  # 两个 nocturne 专用闸门（见下）

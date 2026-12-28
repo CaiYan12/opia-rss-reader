@@ -109,6 +109,6 @@ description: 以 Opia 现有的橘鸦阅读页和订阅页为参照，描述八�
 
 ## 页面参考
 
-- [逐风格施工记录](docs/STYLE-WORKLOG.md)与[订阅页头版验收](docs/FEED-MASTHEAD-V2-ACCEPTANCE-2026-10-24.md)记录了现行页面的视觉特征。
-- 暗夜精修式可对照[亮侧破晓](docs/juyathemesworks/nocturne/nocturne-light.md)与[暗侧星尘夜空](docs/juyathemesworks/nocturne/nocturne-dark.md)。侘寂日杂式的纸面和拓印可对照[工艺验收](docs/WABI-ART-ACCEPTANCE-2026-10-24.md)。
+- [风格定稿范围](docs/STYLE-WORKLOG.md)列出各风格应保留的特征。
+- 暗夜精修式可对照[亮侧破晓](docs/juyathemesworks/nocturne/nocturne-light.md)与[暗侧星尘夜空](docs/juyathemesworks/nocturne/nocturne-dark.md)。侘寂日杂式的纸签素材见[素材台账](docs/WABI-SLIP-ASSETS.md)。
 - [UI 与橘鸦阅读参考](docs/agents/ui-reference.md)记录了组件的现有交互及作用范围。

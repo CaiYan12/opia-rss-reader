@@ -8,7 +8,7 @@ Windows 桌面 AI 新闻 RSS 阅读器。默认订阅 [橘鸦AI早报](https://d
 - **标签栏**：Chrome 式标签页——可拖动排序（全部标签自由重排）、等宽弹性宽度（少量标签铺满、溢出横向滚动）、数量上限（20）与超限提示；标签会话重启自动恢复
 - **三种布局预设**：紧凑列表、卡片网格（1–4 列可调）、杂志风；卡片字段（封面 / 摘要 / 时间 / 来源）可独立开关
 - **应用内阅读**：渲染 RSS `content:encoded` 全文（DOMPurify 消毒），图片懒加载；点击行为可在设置中切换为浏览器打开
-- **橘鸦定制阅读系统**：内置橘鸦AI早报源提供八套独立视觉风格（纸感精读式 / 千禧网页式 / 波普艺术式 / 90 年代报刊式 / 蒸汽梦核式 / 暗夜精修式 / 杂志编辑式 / 侘寂日杂式）× 亮暗双变体；每风格独立设计排版（图文并排、首图通栏、题注装裱、奇偶错位等）与场景化背景（synthwave 条纹太阳与透视网格、星空、信纸格线与印章水印等）；订阅页遵循「布局」的预设 / 列数 / 显示字段；可整体关闭回退通用样式；内置源不可删除、不可停用
+- **橘鸦定制阅读系统**：内置橘鸦AI早报源提供八套独立视觉风格（纸感精读式 / 千禧网页式 / 波普艺术式 / 90 年代报刊式 / 蒸汽梦核式 / 暗夜精修式 / 杂志编辑式 / 侘寂日杂式）× 亮暗双变体；各风格配有专属时钟和期号日历，独立设计排版（图文并排、首图通栏、题注装裱、奇偶错位等）与场景化背景（synthwave 条纹太阳与透视网格、星空、信纸格线与印章水印等）；订阅页遵循「布局」的预设 / 列数 / 显示字段；可整体关闭回退通用样式；内置源不可删除、不可停用
 - **主题系统**：内置 Windows-Light、Windows-Dark、Claude-Design、Juya-Daily 四套主题；主题编辑器支持取色、字体、字号、圆角实时预览并另存为自定义主题
 - **Mini 模式**：无边框置顶小窗，整体可拖动，日期行可展开——橘鸦源展示简报、其他源展示限长摘要，「查看更多」回正常模式阅读（不开外链），一键切回
 - **历史记录**：已读 / 收藏 / 阅读时间持久化，保留天数可配
@@ -140,7 +140,7 @@ npm run diagnose:gpu -- --help
 
 报告保存在 `out/gpu-diagnostics/run-*/report.md` 和 `report.json`，同目录保留原始日志；每次创建新目录，既有报告不覆盖。退出码：`0` = PASS，`1` = 检出软件回退或 Low 标签，`2` = 信息不足、启动失败或超时。该本机检查独立于 `verify` / CI；不是显示 FPS、应用当前实例或发行包的验收。
 
-可用 `--electron <独立 Electron 运行时的 electron.exe>` 检查另一份运行时，`--output <目录>` 指定报告父目录，`--timeout <毫秒>` 设置 5000–60000ms 的探针预算（默认 15000ms，标签查询另有 15 秒上限）。`--electron` 不用于启动打包后的 Opia exe。Windows 只读标签查询使用进程级执行策略参数运行仓库内脚本，不改变系统执行策略；查询被更高层策略拦截时报告信息不足。排障背景见 [GPU 核查记录](docs/GPU-AUDIT-2026-10-22.md)。
+可用 `--electron <独立 Electron 运行时的 electron.exe>` 检查另一份运行时，`--output <目录>` 指定报告父目录，`--timeout <毫秒>` 设置 5000–60000ms 的探针预算（默认 15000ms，标签查询另有 15 秒上限）。`--electron` 不用于启动打包后的 Opia exe。Windows 只读标签查询使用进程级执行策略参数运行仓库内脚本，不改变系统执行策略；查询被更高层策略拦截时报告信息不足。
 
 ### 本机性能探针（perf-probe）
 
@@ -166,7 +166,7 @@ npm run perf:probe -- --help
 
 隔离：探针在 require 主进程前把 `userData` / `sessionData` 指向临时目录，并在运行前后对真实 profile（`%APPDATA%/opia-rss-reader` 等）做只读 stat 快照；报告记录临时 / 真实路径与前后变化。无法隔离时立即停止，不改用真实 profile。运行前请关闭正在使用的 Opia 实例；若真实 profile 在采样期间被别的进程写入，报告会判为无法证明隔离。实现上使用 Playwright `_electron` 启动真实应用，再从页面会话开 CDP `Tracing` / `Input.synthesizeScrollGesture`；调试端口由 Playwright 以临时端口分配，不占用 `4173` / `9222`，也不需要手写 websocket CDP 客户端。采样前会把被测窗口聚焦并移到 z 序最前（不设 always-on-top），避免遮挡节流污染样本。
 
-边界：**这不是显示 FPS 验收**。rAF 回调频率不是显示 FPS；trace 的呈现 / 掉帧是 Chromium compositor 口径，不等于显示器扫描输出。每次运行是一个单段样本，机器负载或温度会带来明显波动；比较时应看同一批次的多次复跑，不要用单次数字下结论。样本是合成固定文章，不是 `docs/GPU-AUDIT-2026-10-22.md` 的缓存文章，绝对值不可跨样本比较。初版 ≥100Hz 绝对目标已撤销，100Hz 仅作历史参考，不写入测试门槛、不进 `verify` / CI 或探针退出码；旧 / 新比较按交错复跑的成对差值、中位数与组内波动判断。synthwave 本轮实现及 A/B 已完成并封稿，结果与适用范围见 `docs/GPU-AUDIT-2026-10-22.md`；代码与发行状态另行区分。
+边界：**这不是显示 FPS 验收**。rAF 回调频率不是显示 FPS；trace 的呈现 / 掉帧是 Chromium compositor 口径，不等于显示器扫描输出。每次运行是一个单段样本，机器负载或温度会带来明显波动；比较时应看同一批次的多次复跑，不要用单次数字下结论。样本是合成固定文章，不是 `docs/GPU-AUDIT-2026-10-22.md` 的缓存文章，绝对值不可跨样本比较。初版 ≥100Hz 绝对目标已撤销，100Hz 仅作历史参考，不写入测试门槛、不进 `verify` / CI 或探针退出码；旧 / 新比较按交错复跑的成对差值、中位数与组内波动判断。
 
 ### 橘鸦风格的额外闸门
 
@@ -178,7 +178,7 @@ node scripts/nocturne-visual-walkthrough.mjs         # 写入模式：重生归�
 node scripts/nocturne-visual-walkthrough.mjs --verify # 只比对不写盘（重生后必须 exit 0）
 ```
 
-> **改了影响渲染的取值时**：先跑写入模式重生归档，再跑 `--verify`。跳过重生会让 `--verify` 报旧图陈旧（曾踩过）。逐项历史见 `docs/STYLE-WORKLOG.md`。
+> **改了影响渲染的取值时**：先跑写入模式重生归档，再跑 `--verify`。跳过重生会让 `--verify` 报旧图陈旧（曾踩过）。
 
 ## 🗂️ 目录结构
 
@@ -195,7 +195,7 @@ src/
 ├── preload/index.ts      # contextBridge 类型安全 API（window.opia）
 ├── renderer/             # React 渲染层
 │   ├── components/       # TitleBar / TabStrip / HomeView / ReaderView / BrowserPage / SettingsPanel / ThemeEditor / MiniView 等
-│   ├── juya/             # 橘鸦定制阅读系统：结构化解析 / 风格注册表 / 五风格模板 / juya.css
+│   ├── juya/             # 橘鸦定制阅读系统：结构化解析 / 风格注册表 / 八套风格模板 / juya.css
 │   ├── layouts/          # 紧凑列表 / 卡片网格 / 杂志风
 │   ├── stores/           # zustand 全局状态
 │   └── theme/            # CSS 变量注入
@@ -242,13 +242,9 @@ plugins/<your-plugin>/
 
 这里的 TODO 是公开路线图，欢迎通过 [Issue](https://github.com/CaiYan12/opia-rss-reader/issues) 讨论优先级，或直接提交 PR 认领已经明确的任务。
 
-- [x] 补充 IPC、FeedService、标签会话与主题系统的自动化测试（`npm test`：契约三处同步守卫、provider 选中与源锁定、会话序列化与恢复截断、主题亮暗分类与校验）
-- [x] 完善 `FeedProvider`、`Theme`、`CardRenderer` 插件 API 文档与示例（[docs/PLUGIN_API.md](docs/PLUGIN_API.md) + `plugins/` 三个示例；CardRenderer 明确标注 v1 未接通）
-- [x] 制作阅读页面的小组件
-- [ ] 为各橘鸦定制主题分别制作定制的特色风格小组件
 - [ ] 持续优化不同 Windows 环境下的兼容性、打包与升级体验
 - [ ] 根据社区反馈完善订阅管理、阅读体验与无障碍支持
-- [ ] `nocturne-light` 字体：亮侧字体栈仍指向本机未安装的 `Inter / SF Pro`，实际落 Segoe UI + Noto Sans SC；后续尝试通过字体 CDN 加载，需评估离线可用性、许可证、首屏与缓存成本（2026-10-31 破晓设计稿 §8）
+- [ ] `nocturne-light` 字体：亮侧字体栈仍指向本机未安装的 `Inter / SF Pro`，实际落 Segoe UI + Noto Sans SC；后续尝试通过字体 CDN 加载，需评估离线可用性、许可证、首屏与缓存成本
 
 ## 🐛 Issue 与反馈
 
